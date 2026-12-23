@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { argvOf, type BindingModel } from '../src/index'
+import { argvOf, type BindingModel } from './model'
 
 type CallsField = 'account' | 'since' | 'limit' | 'missed' | 'id' | 'number'
 

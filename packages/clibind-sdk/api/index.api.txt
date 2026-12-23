@@ -2,13 +2,13 @@ AcceptedModel: interface AcceptedModel { readonly success: true; readonly model:
 ArgValue: type ArgValue = string | number | boolean;
 Binding: interface Binding<Api, Config> { readonly sdk: SdkReference<Config>; readonly operations: readonly BoundOperation<Api>[]; }
 BindingJson: interface BindingJson { readonly globals: readonly GlobalOption<string>[]; readonly operations: readonly OperationJson[]; }
-BindingJsonRead: type BindingJsonRead = { readonly success: true; readonly binding: BindingJson; } | RejectedModel;
+BindingJsonRead: type BindingJsonRead = { readonly binding: BindingJson; readonly success: true; } | RejectedModel;
 BindingModel: interface BindingModel<F extends string> { readonly command: readonly string[]; readonly input: readonly InputArg<F>[]; readonly output: OutputModel; }
 BoundOperation: interface BoundOperation<Api> { readonly select: (api: Api) => Operation; readonly model: BindingModel<string>; }
 CliOutput: interface CliOutput { readonly stdout: string; readonly exitCode: number; }
 Clibind: interface Clibind { readonly compile: (tree: Tree, bindingPath: string, sdkPath: string, runtime: RuntimeReference) => CompileResult; }
 CompileDiagnostic: interface CompileDiagnostic { readonly path: string; readonly message: string; }
-CompileResult: type CompileResult = { readonly kind: 'compiled'; readonly outputs: Tree; } | { readonly kind: 'refused'; readonly diagnostics: readonly CompileDiagnostic[]; };
+CompileResult: type CompileResult = { readonly kind: 'compiled'; readonly outputs: Tree; } | { readonly diagnostics: readonly CompileDiagnostic[]; readonly kind: 'refused'; };
 EXIT_TABLE: const EXIT_TABLE: readonly ExitRow[]
 ExitCodeResult: interface ExitCodeResult { readonly parser: 'exit-code'; readonly value: boolean; }
 ExitRow: interface ExitRow { readonly code: number; readonly outcome: Outcome; }

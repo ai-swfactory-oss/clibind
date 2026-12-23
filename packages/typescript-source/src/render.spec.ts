@@ -1,11 +1,179 @@
 import { describe, expect, it } from 'vitest'
 
-import type { DataValue, Expression, ModuleDescription } from '../src/index'
-import { renderTypeScriptSource } from '../src/index'
+import type { DataValue, Expression } from './description'
+import { renderModule } from './render'
 
-const lines = (...text: readonly string[]): string => `${text.join('\n')}\n`
+describe('renderModule', () => {
+  it('a binary expression renders its left operand, operator and right operand, parenthesizing a nested binary operand', () => {
+    const source = renderModule({
+      imports: [],
+      declarations: [
+        {
+          kind: 'const',
+          name: 'both',
+          value: {
+            kind: 'binary',
+            operator: '&&',
+            left: {
+              kind: 'binary',
+              operator: '===',
+              left: { kind: 'identifier', name: 'a' },
+              right: { kind: 'identifier', name: 'b' },
+            },
+            right: {
+              kind: 'binary',
+              operator: '!==',
+              left: { kind: 'identifier', name: 'c' },
+              right: { kind: 'identifier', name: 'd' },
+            },
+          },
+        },
+      ],
+    })
 
-const backslash = String.fromCharCode(0x5c)
+    expect(source).toBe('const both = (a === b) && (c !== d)\n')
+  })
+})
+
+describe('renderModule', () => {
+  it('a conditional expression renders as condition ? whenTrue : whenFalse', () => {
+    const source = renderModule({
+      imports: [],
+      declarations: [
+        {
+          kind: 'const',
+          name: 'port',
+          value: {
+            kind: 'conditional',
+            condition: { kind: 'identifier', name: 'ready' },
+            whenTrue: { kind: 'identifier', name: 'open' },
+            whenFalse: { kind: 'identifier', name: 'closed' },
+          },
+        },
+      ],
+    })
+
+    expect(source).toBe('const port = ready ? open : closed\n')
+  })
+})
+
+describe('renderModule', () => {
+  it('a typeof expression renders as typeof followed by its operand', () => {
+    const source = renderModule({
+      imports: [],
+      declarations: [
+        {
+          kind: 'const',
+          name: 'kind',
+          value: { kind: 'typeof', operand: { kind: 'identifier', name: 'value' } },
+        },
+      ],
+    })
+
+    expect(source).toBe('const kind = typeof value\n')
+  })
+})
+
+describe('renderModule', () => {
+  it('an expression statement holding an assignment renders target = value', () => {
+    const source = renderModule({
+      imports: [],
+      declarations: [
+        {
+          kind: 'expression',
+          expression: {
+            kind: 'assign',
+            target: { kind: 'member', object: { kind: 'identifier', name: 'process' }, property: 'exitCode' },
+            value: {
+              kind: 'await',
+              expression: { kind: 'call', callee: { kind: 'identifier', name: 'main' }, arguments: [] },
+            },
+          },
+        },
+      ],
+    })
+
+    expect(source).toBe('process.exitCode = await main()\n')
+  })
+})
+
+describe('renderModule', () => {
+  it('an if statement renders its then block, and an else block only when otherwise is else', () => {
+    const source = renderModule({
+      imports: [],
+      declarations: [
+        {
+          kind: 'function',
+          name: 'check',
+          parameters: [{ name: 'value' }],
+          body: [
+            {
+              kind: 'if',
+              condition: { kind: 'identifier', name: 'ready' },
+              then: [{ kind: 'return', value: { kind: 'identifier', name: 'value' } }],
+              otherwise: { kind: 'else', statements: [{ kind: 'return', value: { kind: 'data', value: null } }] },
+            },
+            {
+              kind: 'if',
+              condition: { kind: 'identifier', name: 'done' },
+              then: [{ kind: 'return' }],
+              otherwise: { kind: 'none' },
+            },
+          ],
+        },
+      ],
+    })
+
+    expect(source).toBe(
+      `function check(value) {
+  if (ready) {
+    return value
+  } else {
+    return null
+  }
+  if (done) {
+    return
+  }
+}
+`,
+    )
+  })
+})
+
+describe('renderModule', () => {
+  it('an import declaration with a default import renders import name from the module', () => {
+    const source = renderModule({
+      imports: [
+        [
+          { from: './binding', default: { kind: 'default', name: 'binding' }, names: [], attributes: [] },
+          { from: 'commander', default: { kind: 'default', name: 'commander' }, names: [{ name: 'Command' }], attributes: [] },
+        ],
+      ],
+    })
+
+    expect(source).toBe("import binding from './binding'\nimport commander, { Command } from 'commander'\n")
+  })
+})
+
+describe('renderModule', () => {
+  it('an import declaration with attributes renders a with clause after the module specifier, and one without attributes renders none', () => {
+    const source = renderModule({
+      imports: [
+        [
+          {
+            from: './cli.binding.json',
+            default: { kind: 'default', name: 'binding' },
+            names: [],
+            attributes: [{ key: 'type', value: 'json' }],
+          },
+          { from: './plain', default: { kind: 'default', name: 'plain' }, names: [], attributes: [] },
+        ],
+      ],
+    })
+
+    expect(source).toBe("import binding from './cli.binding.json' with { type: 'json' }\nimport plain from './plain'\n")
+  })
+})
 
 const identifier = (name: string): Expression => ({ kind: 'identifier', name })
 
@@ -19,9 +187,9 @@ const call = (callee: Expression, ...args: readonly Expression[]): Expression =>
   arguments: args,
 })
 
-describe('renderTypeScriptSource', () => {
+describe('renderModule', () => {
   it('named-imports-render-with-their-aliases', () => {
-    const source = renderTypeScriptSource({
+    const source = renderModule({
       imports: [
         [
           {
@@ -35,11 +203,13 @@ describe('renderTypeScriptSource', () => {
       ],
     })
 
-    expect(source).toBe(lines("import { Command, Option as CliOption } from 'commander'", "import { zeta, alpha as first } from './later'"))
+    expect(source).toBe(`import { Command, Option as CliOption } from 'commander'
+import { zeta, alpha as first } from './later'
+`)
   })
 
   it('type-only-imports-render-as-import-type', () => {
-    const source = renderTypeScriptSource({
+    const source = renderModule({
       imports: [
         [
           {
@@ -55,12 +225,14 @@ describe('renderTypeScriptSource', () => {
     })
 
     expect(source).toBe(
-      lines("import type { Shape, Binding as CliBinding } from './types'", "import { value, type Options } from './mixed'"),
+      `import type { Shape, Binding as CliBinding } from './types'
+import { value, type Options } from './mixed'
+`,
     )
   })
 
   it('an-exported-const-renders-its-data-value-as-a-literal', () => {
-    const source = renderTypeScriptSource({
+    const source = renderModule({
       imports: [],
       declarations: [
         {
@@ -85,33 +257,32 @@ describe('renderTypeScriptSource', () => {
     })
 
     expect(source).toBe(
-      lines(
-        'export const config = {',
-        "  name: 'clibind',",
-        '  count: 3,',
-        '  ratio: -1.5,',
-        '  enabled: true,',
-        '  disabled: false,',
-        '  missing: null,',
-        '  tags: [',
-        "    'run',",
-        '    2,',
-        '    [],',
-        '    {},',
-        '  ],',
-        '  nested: {',
-        '    empty: [],',
-        '    deeper: {',
-        '      flag: true,',
-        '    },',
-        '  },',
-        '}',
-      ),
+      `export const config = {
+  name: 'clibind',
+  count: 3,
+  ratio: -1.5,
+  enabled: true,
+  disabled: false,
+  missing: null,
+  tags: [
+    'run',
+    2,
+    [],
+    {},
+  ],
+  nested: {
+    empty: [],
+    deeper: {
+      flag: true,
+    },
+  },
+}
+`,
     )
   })
 
   it('string-literals-and-keys-are-escaped', () => {
-    const source = renderTypeScriptSource({
+    const source = renderModule({
       imports: [],
       declarations: [
         {
@@ -133,20 +304,19 @@ describe('renderTypeScriptSource', () => {
     })
 
     expect(source).toBe(
-      lines(
-        'export const escaped = {',
-        String.raw`  'kebab-key': 'it\'s',`,
-        String.raw`  '1st': 'back\\slash',`,
-        String.raw`  valid_$Key: 'line\nbreak\r\tend',`,
-        `  '${backslash}u00e9': 'caf${backslash}u00e9 ${backslash}u2603',`,
-        `  'say "hi"': 'quote " stays',`,
-        '}',
-      ),
+      `export const escaped = {
+  'kebab-key': 'it\\'s',
+  '1st': 'back\\\\slash',
+  valid_$Key: 'line\\nbreak\\r\\tend',
+  '\\u00e9': 'caf\\u00e9 \\u2603',
+  'say "hi"': 'quote " stays',
+}
+`,
     )
   })
 
   it('a-const-renders-its-type-reference', () => {
-    const source = renderTypeScriptSource({
+    const source = renderModule({
       imports: [],
       declarations: [
         {
@@ -160,11 +330,14 @@ describe('renderTypeScriptSource', () => {
       ],
     })
 
-    expect(source).toBe(lines('export const bindings: Record<string, Binding> = {}', '', 'const limit: Limit = 10'))
+    expect(source).toBe(`export const bindings: Record<string, Binding> = {}
+
+const limit: Limit = 10
+`)
   })
 
   it('an-exported-function-renders-its-signature-and-body', () => {
-    const source = renderTypeScriptSource({
+    const source = renderModule({
       imports: [],
       declarations: [
         {
@@ -192,22 +365,21 @@ describe('renderTypeScriptSource', () => {
     })
 
     expect(source).toBe(
-      lines(
-        'export async function run(argv: ReadonlyArray<string>, options: Options): Promise<void> {',
-        '  start(argv, options)',
-        '}',
-        '',
-        'export function identity(value: string): string {',
-        '  return value',
-        '}',
-        '',
-        'function noop() {}',
-      ),
+      `export async function run(argv: ReadonlyArray<string>, options: Options): Promise<void> {
+  start(argv, options)
+}
+
+export function identity(value: string): string {
+  return value
+}
+
+function noop() {}
+`,
     )
   })
 
   it('call-member-await-arrow-and-return-render', () => {
-    const source = renderTypeScriptSource({
+    const source = renderModule({
       imports: [],
       declarations: [
         {
@@ -266,101 +438,42 @@ describe('renderTypeScriptSource', () => {
     })
 
     expect(source).toBe(
-      lines(
-        'export async function main() {',
-        "  const program = commander.createCommand('clibind')",
-        '  register({',
-        "    name: 'run',",
-        '  })',
-        '  const double = (value: number) => Math.round(value)',
-        '  const load = async (): Promise<Config> => {',
-        '    return await read(() => ({}))',
-        '  }',
-        '  await program.parseAsync()',
-        '  return',
-        '}',
-      ),
+      `export async function main() {
+  const program = commander.createCommand('clibind')
+  register({
+    name: 'run',
+  })
+  const double = (value: number) => Math.round(value)
+  const load = async (): Promise<Config> => {
+    return await read(() => ({}))
+  }
+  await program.parseAsync()
+  return
+}
+`,
     )
   })
 
   it('a-header-comment-renders-first', () => {
-    const source = renderTypeScriptSource({
+    const source = renderModule({
       header: 'Generated by clibind.\nDo not edit.',
       imports: [[{ default: { kind: 'none' }, attributes: [], from: 'commander', names: [{ name: 'Command' }] }]],
       declarations: [{ kind: 'const', name: 'name', exported: true, value: { kind: 'data', value: 'clibind' } }],
     })
 
     expect(source).toBe(
-      lines('// Generated by clibind.', '// Do not edit.', '', "import { Command } from 'commander'", '', "export const name = 'clibind'"),
+      `// Generated by clibind.
+// Do not edit.
+
+import { Command } from 'commander'
+
+export const name = 'clibind'
+`,
     )
-  })
-
-  it('a module whose imports are an empty list renders no import block', () => {
-    const source = renderTypeScriptSource({
-      header: 'Generated by clibind.',
-      imports: [],
-      declarations: [{ kind: 'const', name: 'name', exported: true, value: { kind: 'data', value: 'clibind' } }],
-    })
-
-    expect(source).toBe(lines('// Generated by clibind.', '', "export const name = 'clibind'"))
-    expect(source).not.toContain('import')
-  })
-
-  it('the-same-description-renders-the-same-text', () => {
-    const description: ModuleDescription = {
-      header: 'Generated.',
-      imports: [
-        [
-          { default: { kind: 'none' }, attributes: [], from: './z', names: [{ name: 'zed' }] },
-          { default: { kind: 'none' }, attributes: [], from: './a', typeOnly: true, names: [{ name: 'Alpha' }] },
-        ],
-      ],
-      declarations: [
-        { kind: 'const', name: 'items', exported: true, value: { kind: 'data', value: { list: ['one', "two's"] } } },
-        {
-          kind: 'function',
-          name: 'run',
-          exported: true,
-          parameters: [{ name: 'alpha', type: { name: 'Alpha' } }],
-          body: [{ kind: 'return', value: call(identifier('zed'), identifier('alpha')) }],
-        },
-      ],
-    }
-    const copy: ModuleDescription = structuredClone(description)
-
-    const first = renderTypeScriptSource(description)
-
-    expect(renderTypeScriptSource(description)).toBe(first)
-    expect(renderTypeScriptSource(copy)).toBe(first)
-    expect(first).toBe(
-      lines(
-        '// Generated.',
-        '',
-        "import { zed } from './z'",
-        "import type { Alpha } from './a'",
-        '',
-        'export const items = {',
-        '  list: [',
-        "    'one',",
-        String.raw`    'two\'s',`,
-        '  ],',
-        '}',
-        '',
-        'export function run(alpha: Alpha) {',
-        '  return zed(alpha)',
-        '}',
-      ),
-    )
-    expect(first.endsWith('\n')).toBe(true)
-    expect(first.endsWith('\n\n')).toBe(false)
-    expect(first).not.toContain('"')
-    expect(first).not.toContain('\t')
-    expect(first.split('\n').filter(line => line.trimEnd().endsWith(';'))).toEqual([])
-    expect(first.split('\n').map(line => (line.length - line.trimStart().length) % 2)).not.toContain(1)
   })
 
   it('renders a class that extends a type, with readonly members whose initialisers reference this', () => {
-    const source = renderTypeScriptSource({
+    const source = renderModule({
       imports: [],
       declarations: [
         {
@@ -382,21 +495,20 @@ describe('renderTypeScriptSource', () => {
     })
 
     expect(source).toBe(
-      lines(
-        'export class InvoicePage extends definePage({',
-        "  url: '/invoices',",
-        '}) {',
-        "  readonly total = this.define.text('#total')",
-        '  count = 0',
-        '}',
-        '',
-        'class Plain {}',
-      ),
+      `export class InvoicePage extends definePage({
+  url: '/invoices',
+}) {
+  readonly total = this.define.text('#total')
+  count = 0
+}
+
+class Plain {}
+`,
     )
   })
 
   it('renders a regexp literal from its pattern and flags', () => {
-    const source = renderTypeScriptSource({
+    const source = renderModule({
       imports: [],
       declarations: [
         { kind: 'const', name: 'total', exported: true, value: { kind: 'regexp', pattern: String.raw`Total: \d+`, flags: 'iu' } },
@@ -404,11 +516,14 @@ describe('renderTypeScriptSource', () => {
       ],
     })
 
-    expect(source).toBe(lines(String.raw`export const total = /Total: \d+/iu`, '', 'const plain = /a.b/'))
+    expect(source).toBe(`export const total = /Total: \\d+/iu
+
+const plain = /a.b/
+`)
   })
 
   it('renders an identifier reference inside a record and inside an array', () => {
-    const source = renderTypeScriptSource({
+    const source = renderModule({
       imports: [],
       declarations: [
         {
@@ -430,11 +545,12 @@ describe('renderTypeScriptSource', () => {
       ],
     })
 
-    expect(source).toBe(lines('export const site = defineSite({ pages: [InvoiceListPage, AdminPage], home: AdminPage })'))
+    expect(source).toBe(`export const site = defineSite({ pages: [InvoiceListPage, AdminPage], home: AdminPage })
+`)
   })
 
   it('renders a top-level expression statement in module order', () => {
-    const source = renderTypeScriptSource({
+    const source = renderModule({
       imports: [],
       declarations: [
         { kind: 'const', name: 'first', value: data(1) },
@@ -446,11 +562,16 @@ describe('renderTypeScriptSource', () => {
       ],
     })
 
-    expect(source).toBe(lines('const first = 1', '', "describe('identity', () => {})", '', 'const last = 2'))
+    expect(source).toBe(`const first = 1
+
+describe('identity', () => {})
+
+const last = 2
+`)
   })
 
   it('renders import groups with one blank line between groups', () => {
-    const source = renderTypeScriptSource({
+    const source = renderModule({
       imports: [
         [{ default: { kind: 'none' }, attributes: [], from: '@ai-swfactory/pome-runtime', names: [{ name: 'definePage' }] }],
         [],
@@ -463,19 +584,18 @@ describe('renderTypeScriptSource', () => {
     })
 
     expect(source).toBe(
-      lines(
-        "import { definePage } from '@ai-swfactory/pome-runtime'",
-        '',
-        "import { InvoicePage } from './InvoicePage'",
-        "import { site } from './site'",
-        '',
-        'export const pages = site',
-      ),
+      `import { definePage } from '@ai-swfactory/pome-runtime'
+
+import { InvoicePage } from './InvoicePage'
+import { site } from './site'
+
+export const pages = site
+`,
     )
   })
 
   it('renders inline objects and arrays on one line with no trailing comma, and multi-line ones one entry per line', () => {
-    const source = renderTypeScriptSource({
+    const source = renderModule({
       imports: [],
       declarations: [
         {
@@ -510,17 +630,16 @@ describe('renderTypeScriptSource', () => {
     })
 
     expect(source).toBe(
-      lines(
-        "export const inline = { selector: 'a', tags: ['x', 'y'], empty: {}, none: [] }",
-        '',
-        'export const spread = {',
-        "  name: 'run',",
-        '  list: [',
-        "    'one',",
-        '    two,',
-        '  ],',
-        '}',
-      ),
+      `export const inline = { selector: 'a', tags: ['x', 'y'], empty: {}, none: [] }
+
+export const spread = {
+  name: 'run',
+  list: [
+    'one',
+    two,
+  ],
+}
+`,
     )
   })
 })

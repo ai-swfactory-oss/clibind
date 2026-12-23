@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { readOutput } from '../src/index'
+import { readOutput } from './output'
 
 const PORCELAIN = [
   '# branch.oid 1a2b3c',

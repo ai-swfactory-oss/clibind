@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { EXIT_TABLE } from '../src/index'
+import { EXIT_TABLE } from './exits'
 
 const codesOf = (outcome: string): readonly number[] => EXIT_TABLE.filter(row => row.outcome === outcome).map(row => row.code)
 
