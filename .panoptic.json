@@ -2,6 +2,15 @@
   "version": 4,
   "defaultBranch": "main",
   "guard": {},
+  "generators": {
+    "clibind-sdk-runtime-types": {
+      "kind": "module",
+      "module": "packages/clibind-sdk/tools/generate-runtime-types.mjs",
+      "inputs": ["packages/clibind-runtime/src/**", "packages/clibind-runtime/package.json", "packages/clibind-sdk/tools/**"],
+      "outputs": ["packages/clibind-sdk/tests/generated/runtime-types.json"],
+      "tool": "node"
+    }
+  },
   "packages": {
     "@ai-swfactory-oss/clibind": { "kind": "cli" },
     "@ai-swfactory-oss/clibind-runtime": { "kind": "sdk" },

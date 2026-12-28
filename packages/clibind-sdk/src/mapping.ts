@@ -1,0 +1,127 @@
+import type { DataValue } from '@ai-swfactory-oss/typescript-source'
+import { z } from 'zod'
+
+export type ScalarType = 'string' | 'number'
+
+export type OutputForm = 'json' | 'lines' | 'exit-code'
+
+export interface PositionalMapping {
+  readonly kind: 'positional'
+  readonly field: readonly string[]
+  readonly type: ScalarType
+  readonly description: string
+}
+
+export interface OptionMapping {
+  readonly kind: 'option'
+  readonly flag: string
+  readonly field: readonly string[]
+  readonly type: ScalarType
+  readonly description: string
+}
+
+export interface SwitchMapping {
+  readonly kind: 'switch'
+  readonly flag: string
+  readonly field: readonly string[]
+  readonly description: string
+}
+
+export type InputMapping = PositionalMapping | OptionMapping | SwitchMapping
+
+export interface GlobalMapping {
+  readonly flag: string
+  readonly env: string
+  readonly field: readonly string[]
+  readonly type: ScalarType
+  readonly description: string
+}
+
+export interface ConstantMapping {
+  readonly field: readonly string[]
+  readonly value: DataValue
+}
+
+export interface CommandMapping {
+  readonly words: readonly string[]
+  readonly operation: readonly string[]
+  readonly arguments?: readonly string[]
+  readonly description: string
+  readonly input: readonly InputMapping[]
+  readonly constants: readonly ConstantMapping[]
+  readonly output: OutputForm
+  readonly exits: Readonly<Record<string, number>>
+}
+
+export interface CliMapping {
+  readonly name: string
+  readonly description: string
+  readonly sdk: { readonly package: string; readonly create: string }
+  readonly globals: readonly GlobalMapping[]
+  readonly groups: Readonly<Record<string, string>>
+  readonly commands: readonly CommandMapping[]
+}
+
+export interface MappingIssue {
+  readonly path: readonly string[]
+  readonly message: string
+}
+
+export type MappingRead =
+  | { readonly kind: 'mapping'; readonly mapping: CliMapping }
+  | { readonly kind: 'invalid-mapping'; readonly issues: readonly MappingIssue[] }
+
+const FLAG = /^--?[A-Za-z0-9][-A-Za-z0-9]*$/
+
+const ENV = /^[A-Za-z_][A-Za-z0-9_]*$/
+
+const IDENTIFIER = /^[A-Za-z_$][A-Za-z0-9_$]*$/
+
+const WORD = /^[A-Za-z0-9][-A-Za-z0-9_]*$/
+
+const PACKAGE = /^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/
+
+const text = z.string().min(1)
+
+const flag = z.string().regex(FLAG)
+
+const field = z.array(z.string().regex(IDENTIFIER)).min(1)
+
+const scalar = z.enum(['string', 'number'])
+
+const inputSchema = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('positional'), field, type: scalar, description: text }),
+  z.strictObject({ kind: z.literal('option'), flag, field, type: scalar, description: text }),
+  z.strictObject({ kind: z.literal('switch'), flag, field, description: text }),
+])
+
+const commandSchema = z.strictObject({
+  words: z.array(z.string().regex(WORD)).min(1),
+  operation: field,
+  arguments: z.array(z.string().regex(IDENTIFIER)).min(1).optional(),
+  description: text,
+  input: z.array(inputSchema),
+  constants: z.array(z.strictObject({ field, value: z.json() })),
+  output: z.enum(['json', 'lines', 'exit-code']),
+  exits: z.record(text, z.number()),
+})
+
+export const mappingSchema = z.strictObject({
+  name: z.string().regex(WORD),
+  description: text,
+  sdk: z.strictObject({ package: z.string().regex(PACKAGE), create: z.string().regex(IDENTIFIER) }),
+  globals: z.array(z.strictObject({ flag, env: z.string().regex(ENV), field, type: scalar, description: text })),
+  groups: z.record(text, text),
+  commands: z.array(commandSchema).min(1),
+})
+
+export const parseMapping = (data: unknown): MappingRead => {
+  const result = mappingSchema.safeParse(data)
+  if (result.success) return { kind: 'mapping', mapping: result.data }
+  return {
+    kind: 'invalid-mapping',
+    issues: result.error.issues.map(issue => ({ path: issue.path.map(String), message: issue.message })),
+  }
+}
+
+export const mappingJsonSchema = (): z.core.JSONSchema.JSONSchema => z.toJSONSchema(mappingSchema)

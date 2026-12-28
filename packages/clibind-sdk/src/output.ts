@@ -1,5 +1,6 @@
 import type { FailureCategory } from './exits'
-import type { Parser } from './model'
+
+export type Parser = 'lines' | 'json' | 'porcelain-v2' | 'exit-code'
 
 export interface CliOutput {
   readonly stdout: string

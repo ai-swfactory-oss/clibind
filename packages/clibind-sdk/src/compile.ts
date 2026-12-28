@@ -1,57 +1,45 @@
-import type { FileEntry, Tree } from '@ai-swfactory-oss/files'
+import { joinPath, type Tree } from '@ai-swfactory-oss/files'
+import { z } from 'zod'
 
-import { compiledBindingOf } from './compile-binding'
-import {
-  BINDING_JSON_PATH,
-  bindingJson,
-  CLI_PATH,
-  cliSource,
-  type NodeAdapter,
-  OPENCLI_JSON_PATH,
-  type RuntimeReference,
-} from './compile-cli'
-import { compiledCliOf } from './compile-manifest'
-import { compiledSdkOf } from './compile-sdk'
-import { type CompileResult, each, read, refused, type Step } from './compile-step'
-import { openCliTemplateOf } from './opencli'
+import { mappingIssues } from './check-mapping'
+import { checkSdk } from './check-sdk'
+import { CLI_PATH, cliSource, KNOWN_PORTS, OPENCLI_PATH } from './compile-cli'
+import { openCliText } from './compile-opencli'
+import { type CompileResult, type GeneratedOutput, refused } from './diagnostic'
+import { packageNameAt } from './manifest'
+import { type CliMapping, mappingSchema } from './mapping'
 
-const NODE_ADAPTERS: ReadonlyMap<string, NodeAdapter> = new Map([
-  ['clock', { port: 'clock', constructorName: 'createStandardClock', from: '@ai-swfactory-oss/clock/standard' }],
-])
+export interface CompileCall {
+  readonly directory: string
+  readonly output: string
+  readonly mapping: CliMapping
+}
+
+const PATH = /^(?:[^/\\]+(?:\/[^/\\]+)*)?$/
+
+export const compileCallSchema: z.ZodType<CompileCall> = z.strictObject({
+  directory: z.string().regex(PATH),
+  output: z.string().regex(PATH),
+  mapping: mappingSchema,
+})
 
 const encoder = new TextEncoder()
 
-const output = (path: string, text: string): FileEntry => ({ path, kind: 'file', content: encoder.encode(text), executable: false })
+const outputAt = (directory: string, path: string, text: string): GeneratedOutput => ({
+  path: joinPath(directory, path),
+  bytes: encoder.encode(text),
+})
 
-const adapterOf = (sdkPath: string, port: string): Step<NodeAdapter> => {
-  const adapter = NODE_ADAPTERS.get(port)
-  return adapter === undefined
-    ? refused(sdkPath, `the sdk's create declares the port '${port}', which has no known node adapter`)
-    : read(adapter)
-}
-
-export const compile = (tree: Tree, bindingPath: string, sdkPath: string, runtime: RuntimeReference): CompileResult => {
-  const binding = compiledBindingOf(tree, bindingPath)
-  if (binding.kind === 'refused') return binding
-  const cli = compiledCliOf(tree, bindingPath)
-  if (cli.kind === 'refused') return cli
-  const sdk = compiledSdkOf(tree, sdkPath, binding.value.create)
-  if (sdk.kind === 'refused') return sdk
-  const adapters = each(sdk.value.ports.map(port => adapterOf(sdkPath, port)))
-  if (adapters.kind === 'refused') return adapters
-  const template = openCliTemplateOf(
-    cli.value.root,
-    binding.value.globals,
-    binding.value.operations.map(operation => operation.model),
-  )
+export const compile = (tree: Tree, call: CompileCall): CompileResult => {
+  const { directory, output, mapping } = call
+  const packageName = packageNameAt(tree, directory)
+  if (packageName === undefined) return refused(directory, ["the cli's package.json is missing or names no package"])
+  const issues = mappingIssues(mapping)
+  if (issues.length > 0) return refused(directory, issues)
+  const sdk = checkSdk(tree, directory, mapping, KNOWN_PORTS)
+  if (sdk.kind === 'differs') return refused(directory, sdk.messages)
   return {
     kind: 'compiled',
-    outputs: {
-      entries: [
-        output(BINDING_JSON_PATH, bindingJson(binding.value.globals, binding.value.operations)),
-        output(OPENCLI_JSON_PATH, `${JSON.stringify(template, null, 2)}\n`),
-        output(CLI_PATH, cliSource(runtime, cli.value.packageName, sdk.value.packageName, sdk.value.create, adapters.value)),
-      ],
-    },
+    outputs: [outputAt(output, OPENCLI_PATH, openCliText(mapping)), outputAt(output, CLI_PATH, cliSource(mapping, packageName, sdk.ports))],
   }
 }

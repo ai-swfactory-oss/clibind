@@ -1,6 +1,8 @@
 # clibind
 
-clibind binds a command line to an existing TypeScript SDK's typed operations, the way OpenAPI binds an HTTP API to code, and compiles the CLI from that binding. The SDK stays unaware of the CLI: the binding lives beside it.
+clibind binds a command line to an existing TypeScript SDK's typed operations, the way OpenAPI binds an HTTP API to code, and compiles the CLI from that binding. The binding is a mapping, which is plain JSON: which command calls which operation, with which flags, output form and exit codes. The compiler checks it against the SDK's types and writes the whole CLI. The SDK stays unaware of the CLI.
+
+An operation a command calls returns `Promise<Result<T, F>>`, where every failure in `F` has a `kind` and a `message`. A command's `exits` gives a failure kind its exit code. A `field` is a path into what the operation takes. When an operation takes one object, the path starts inside it. When it takes several arguments, `arguments` lists their names in order, and each path starts with one of them.
 
 ## Packages
 

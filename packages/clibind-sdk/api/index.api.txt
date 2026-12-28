@@ -1,44 +1,29 @@
-AcceptedModel: interface AcceptedModel { readonly success: true; readonly model: BindingModel<string>; }
-ArgValue: type ArgValue = string | number | boolean;
-Binding: interface Binding<Api, Config> { readonly sdk: SdkReference<Config>; readonly operations: readonly BoundOperation<Api>[]; }
-BindingJson: interface BindingJson { readonly globals: readonly GlobalOption<string>[]; readonly operations: readonly OperationJson[]; }
-BindingJsonRead: type BindingJsonRead = { readonly binding: BindingJson; readonly success: true; } | RejectedModel;
-BindingModel: interface BindingModel<F extends string> { readonly command: readonly string[]; readonly input: readonly InputArg<F>[]; readonly output: OutputModel; }
-BoundOperation: interface BoundOperation<Api> { readonly select: (api: Api) => Operation; readonly model: BindingModel<string>; }
+CliMapping: interface CliMapping { readonly name: string; readonly description: string; readonly sdk: { readonly create: string; readonly package: string; }; readonly globals: readonly GlobalMapping[]; readonly groups: Readonly<Record<string, string>>; readonly commands: readonly CommandMapping[]; }
 CliOutput: interface CliOutput { readonly stdout: string; readonly exitCode: number; }
-Clibind: interface Clibind { readonly compile: (tree: Tree, bindingPath: string, sdkPath: string, runtime: RuntimeReference) => CompileResult; }
+Clibind: interface Clibind { readonly compile: (tree: Tree, call: CompileCall) => CompileResult; }
+CommandMapping: interface CommandMapping { readonly words: readonly string[]; readonly operation: readonly string[]; readonly arguments?: readonly string[]; readonly description: string; readonly input: readonly InputMapping[]; readonly constants: readonly ConstantMapping[]; readonly output: OutputForm; readonly exits: Readonly<Record<string, number>>; }
+CompileCall: interface CompileCall { readonly directory: string; readonly output: string; readonly mapping: CliMapping; }
 CompileDiagnostic: interface CompileDiagnostic { readonly path: string; readonly message: string; }
-CompileResult: type CompileResult = { readonly kind: 'compiled'; readonly outputs: Tree; } | { readonly diagnostics: readonly CompileDiagnostic[]; readonly kind: 'refused'; };
+CompileResult: type CompileResult = { readonly kind: 'compiled'; readonly outputs: readonly GeneratedOutput[]; } | Refused;
+ConstantMapping: interface ConstantMapping { readonly field: readonly string[]; readonly value: DataValue; }
 EXIT_TABLE: const EXIT_TABLE: readonly ExitRow[]
 ExitCodeResult: interface ExitCodeResult { readonly parser: 'exit-code'; readonly value: boolean; }
 ExitRow: interface ExitRow { readonly code: number; readonly outcome: Outcome; }
 FAILURE_CATEGORIES: const FAILURE_CATEGORIES: readonly FailureCategory[]
 FailureCategory: type FailureCategory = 'failed' | 'unreadable-output' | 'usage' | 'broken-pipe';
-FieldOf: type FieldOf<O> = O extends (data: infer D) => unknown ? Extract<keyof D, string> : string;
-GlobalOption: interface GlobalOption<F extends string> { readonly flag: string; readonly env: string; readonly field: F; readonly type: ScalarType; }
-GlobalOptions: type GlobalOptions<Config> = { readonly [F in keyof Config]-?: GlobalOption<Extract<F, string>>; };
-InputArg: type InputArg<F extends string> = PositionalArg<F> | OptionArg<F> | SwitchArg<F>;
+GeneratedOutput: interface GeneratedOutput { readonly path: string; readonly bytes: Uint8Array; }
+GlobalMapping: interface GlobalMapping { readonly flag: string; readonly env: string; readonly field: readonly string[]; readonly type: ScalarType; readonly description: string; }
+InputMapping: type InputMapping = PositionalMapping | OptionMapping | SwitchMapping;
 JsonResult: interface JsonResult { readonly parser: 'json'; readonly value: unknown; }
 LinesResult: interface LinesResult { readonly parser: 'lines'; readonly value: readonly string[]; }
-ModelIssue: interface ModelIssue { readonly path: readonly string[]; readonly message: string; }
-Op: type Op<Api> = <O extends Operation>(select: (api: Api) => O, model: BindingModel<FieldOf<O>>) => BoundOperation<Api>;
-OpenCliArgument: interface OpenCliArgument { readonly name: string; readonly required: boolean; }
-OpenCliCommand: interface OpenCliCommand { readonly name: string; readonly options: readonly OpenCliOption[]; readonly arguments: readonly OpenCliArgument[]; readonly commands: readonly OpenCliCommand[]; }
-OpenCliDocument: interface OpenCliDocument { readonly opencli: string; readonly info: { readonly title: string; readonly version: string; }; readonly command: OpenCliRootCommand; }
-OpenCliExitCode: interface OpenCliExitCode { readonly code: number; readonly description: string; }
-OpenCliOption: interface OpenCliOption { readonly name: string; readonly required: boolean; readonly arguments: readonly OpenCliArgument[]; }
-OpenCliRootCommand: interface OpenCliRootCommand extends OpenCliCommand { readonly exitCodes: readonly OpenCliExitCode[]; }
-OpenCliTemplate: interface OpenCliTemplate { readonly opencli: string; readonly info: { readonly title: string; }; readonly command: OpenCliRootCommand; }
-OpenCliTemplateRead: type OpenCliTemplateRead = { readonly success: true; readonly template: OpenCliTemplate; } | RejectedModel;
-Operation: type Operation = (data: never) => unknown;
-OperationJson: interface OperationJson extends BindingModel<string> { readonly operation: readonly string[]; }
+MappingIssue: interface MappingIssue { readonly path: readonly string[]; readonly message: string; }
+MappingRead: type MappingRead = { readonly kind: 'mapping'; readonly mapping: CliMapping; } | { readonly issues: readonly MappingIssue[]; readonly kind: 'invalid-mapping'; };
 OperationResult: type OperationResult = LinesResult | JsonResult | PorcelainResult | ExitCodeResult;
-OptionArg: interface OptionArg<F extends string> { readonly kind: 'option'; readonly flag: string; readonly field: F; readonly type: ScalarType; }
+OptionMapping: interface OptionMapping { readonly kind: 'option'; readonly flag: string; readonly field: readonly string[]; readonly type: ScalarType; readonly description: string; }
 Outcome: type Outcome = 'success' | FailureCategory;
 OutputFailed: interface OutputFailed { readonly success: false; readonly category: FailureCategory; readonly message: string; }
-OutputModel: interface OutputModel { readonly parser: Parser; }
+OutputForm: type OutputForm = 'json' | 'lines' | 'exit-code';
 OutputRead: interface OutputRead { readonly success: true; readonly result: OperationResult; }
-PARSERS: const PARSERS: readonly [ Parser, ...Parser[] ]
 Parser: type Parser = 'lines' | 'json' | 'porcelain-v2' | 'exit-code';
 PorcelainChanged: interface PorcelainChanged { readonly kind: 'changed' | 'unmerged'; readonly xy: string; readonly path: string; }
 PorcelainEntry: type PorcelainEntry = PorcelainHeader | PorcelainChanged | PorcelainRenamed | PorcelainPath;
@@ -46,18 +31,11 @@ PorcelainHeader: interface PorcelainHeader { readonly kind: 'header'; readonly k
 PorcelainPath: interface PorcelainPath { readonly kind: 'untracked' | 'ignored'; readonly path: string; }
 PorcelainRenamed: interface PorcelainRenamed { readonly kind: 'renamed'; readonly xy: string; readonly path: string; readonly origPath: string; }
 PorcelainResult: interface PorcelainResult { readonly parser: 'porcelain-v2'; readonly value: readonly PorcelainEntry[]; }
-PositionalArg: interface PositionalArg<F extends string> { readonly kind: 'positional'; readonly field: F; readonly type: ScalarType; }
-RejectedModel: interface RejectedModel { readonly success: false; readonly issues: readonly ModelIssue[]; }
-RuntimeReference: interface RuntimeReference { readonly module: string; }
+PositionalMapping: interface PositionalMapping { readonly kind: 'positional'; readonly field: readonly string[]; readonly type: ScalarType; readonly description: string; }
+Refused: interface Refused { readonly kind: 'refused'; readonly diagnostics: readonly CompileDiagnostic[]; }
 ScalarType: type ScalarType = 'string' | 'number';
-SdkReference: interface SdkReference<Config> { readonly create: string; readonly globals: GlobalOptions<Config>; }
-SwitchArg: interface SwitchArg<F extends string> { readonly kind: 'switch'; readonly flag: string; readonly field: F; }
-argvOf: const argvOf: <F extends string>(model: BindingModel<F>, input: Readonly<Record<F, ArgValue>>) => readonly string[]
-bind: const bind: <Api, Config>(sdk: SdkReference<Config>, define: (op: Op<Api>) => readonly BoundOperation<Api>[]) => Binding<Api, Config>
-bindingModelJsonSchema: const bindingModelJsonSchema: () => z.core.JSONSchema.JSONSchema
+SwitchMapping: interface SwitchMapping { readonly kind: 'switch'; readonly flag: string; readonly field: readonly string[]; readonly description: string; }
 createClibind: const createClibind: () => Clibind
-openCliDocument: const openCliDocument: (template: OpenCliTemplate, version: string) => OpenCliDocument
-parseBindingJson: const parseBindingJson: (data: unknown) => BindingJsonRead
-parseBindingModel: const parseBindingModel: (data: unknown) => AcceptedModel | RejectedModel
-parseOpenCliTemplate: const parseOpenCliTemplate: (data: unknown) => OpenCliTemplateRead
+mappingJsonSchema: const mappingJsonSchema: () => z.core.JSONSchema.JSONSchema
+parseMapping: const parseMapping: (data: unknown) => MappingRead
 readOutput: const readOutput: (parser: Parser, output: CliOutput) => OutputRead | OutputFailed

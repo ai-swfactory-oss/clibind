@@ -1,45 +1,27 @@
 import type { Tree } from '@ai-swfactory-oss/files'
 
-import { compile } from './compile'
-import type { RuntimeReference } from './compile-cli'
-import type { CompileResult } from './compile-step'
+import { compile, type CompileCall } from './compile'
+import type { CompileResult } from './diagnostic'
 
-export type { Binding, BoundOperation, FieldOf, GlobalOptions, Op, Operation, SdkReference } from './binding'
-export { bind } from './binding'
-export type { RuntimeReference } from './compile-cli'
-export type { CompileDiagnostic, CompileResult } from './compile-step'
+export type { CompileCall } from './compile'
+export type { CompileDiagnostic, CompileResult, GeneratedOutput, Refused } from './diagnostic'
 export type { ExitRow, FailureCategory, Outcome } from './exits'
 export { EXIT_TABLE, FAILURE_CATEGORIES } from './exits'
 export type {
-  AcceptedModel,
-  ArgValue,
-  BindingJson,
-  BindingJsonRead,
-  BindingModel,
-  GlobalOption,
-  InputArg,
-  ModelIssue,
-  OperationJson,
-  OptionArg,
-  OutputModel,
-  Parser,
-  PositionalArg,
-  RejectedModel,
+  CliMapping,
+  CommandMapping,
+  ConstantMapping,
+  GlobalMapping,
+  InputMapping,
+  MappingIssue,
+  MappingRead,
+  OptionMapping,
+  OutputForm,
+  PositionalMapping,
   ScalarType,
-  SwitchArg,
-} from './model'
-export { argvOf, bindingModelJsonSchema, parseBindingJson, parseBindingModel, PARSERS } from './model'
-export type {
-  OpenCliArgument,
-  OpenCliCommand,
-  OpenCliDocument,
-  OpenCliExitCode,
-  OpenCliOption,
-  OpenCliRootCommand,
-  OpenCliTemplate,
-  OpenCliTemplateRead,
-} from './opencli'
-export { openCliDocument, parseOpenCliTemplate } from './opencli'
+  SwitchMapping,
+} from './mapping'
+export { mappingJsonSchema, parseMapping } from './mapping'
 export type {
   CliOutput,
   ExitCodeResult,
@@ -48,6 +30,7 @@ export type {
   OperationResult,
   OutputFailed,
   OutputRead,
+  Parser,
   PorcelainChanged,
   PorcelainEntry,
   PorcelainHeader,
@@ -58,7 +41,7 @@ export type {
 export { readOutput } from './output'
 
 export interface Clibind {
-  readonly compile: (tree: Tree, bindingPath: string, sdkPath: string, runtime: RuntimeReference) => CompileResult
+  readonly compile: (tree: Tree, call: CompileCall) => CompileResult
 }
 
 export const createClibind = (): Clibind => ({ compile })
