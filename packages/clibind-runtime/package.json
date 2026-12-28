@@ -1,6 +1,6 @@
 {
   "name": "@ai-swfactory-oss/clibind-runtime",
-  "description": "Runs every CLI clibind generates: createClibindRuntime takes the terminal port, and its main takes the compiled binding, argv, env and createSdk, runs the bound SDK operation and resolves to the exit code.",
+  "description": "The runtime of a generated CLI: createClibindRuntime takes the terminal and process ports, and its main reads argv into typed commands and options, runs the operation the command calls, prints its result or its failure, and sets the exit code.",
   "type": "module",
   "license": "MIT",
   "repository": {
@@ -33,12 +33,12 @@
     "!dist/**/*.tgz"
   ],
   "dependencies": {
-    "@ai-swfactory-oss/clibind-sdk": "workspace:*",
     "@ai-swfactory-oss/files": "^6.0.1",
+    "@ai-swfactory-oss/fp": "2.0.0",
+    "@ai-swfactory-oss/process": "8.1.0",
     "@ai-swfactory-oss/terminal": "^1.0.0"
   },
   "devDependencies": {
-    "@ai-swfactory-oss/clock": "^2.1.1",
     "@types/node": "^24.0.0"
   }
 }

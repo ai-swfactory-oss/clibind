@@ -33,19 +33,19 @@ importers:
 
   packages/clibind-runtime:
     dependencies:
-      '@ai-swfactory-oss/clibind-sdk':
-        specifier: workspace:*
-        version: link:../clibind-sdk
       '@ai-swfactory-oss/files':
         specifier: ^6.0.1
         version: 6.0.1
+      '@ai-swfactory-oss/fp':
+        specifier: 2.0.0
+        version: 2.0.0
+      '@ai-swfactory-oss/process':
+        specifier: 8.1.0
+        version: 8.1.0
       '@ai-swfactory-oss/terminal':
         specifier: ^1.0.0
         version: 1.0.0
     devDependencies:
-      '@ai-swfactory-oss/clock':
-        specifier: ^2.1.1
-        version: 2.1.1
       '@types/node':
         specifier: ^24.0.0
         version: 24.19.2
@@ -77,14 +77,23 @@ importers:
 
 packages:
 
+  '@ai-swfactory-oss/archive@1.0.2':
+    resolution: {integrity: sha512-PTenrwa2lGXpy4NQmLLbXqf/IwudP7tCWsWOhs3VRpnl94tZyxaGGjXdbDcEBynQlANdGUgg6V+YAO/Ii+Em6A==, tarball: https://npm.pkg.github.com/download/@ai-swfactory-oss/archive/1.0.2/be98c2f39e2bcc05fc47edf6cb0aa674700ea17a}
+
   '@ai-swfactory-oss/bytes@1.0.2':
     resolution: {integrity: sha512-mh8WRYff0cke4blSxlodfd85OBva2nrsVq6oPGyko/boEzchg75QHAO8E+3cAlaI3Owht1TEGUyb1VCh1lI+GQ==, tarball: https://npm.pkg.github.com/download/@ai-swfactory-oss/bytes/1.0.2/1454f493fda299eff49e9d59572f936c7121b0b3}
 
-  '@ai-swfactory-oss/clock@2.1.1':
-    resolution: {integrity: sha512-VfsboMvfmrQCY9XeEiL0au8qTP1rFNbVAHYj0Nxpan9WN3w4PWQPSszIKRa7nbsCc3l8AauE24CKSB9mh7/eHw==, tarball: https://npm.pkg.github.com/download/@ai-swfactory-oss/clock/2.1.1/720bc0e39ccc317ee8480ff82c7c596abb6d55a0}
-
   '@ai-swfactory-oss/files@6.0.1':
     resolution: {integrity: sha512-lkEhd5DXZ9qEcvyB2s8qPoOI3wS/9PhpMi4/Z7udAqlmW6DO73UnQQ+B+QLzOo8jaHwfdA4m2ieyPcjS9Guwyg==, tarball: https://npm.pkg.github.com/download/@ai-swfactory-oss/files/6.0.1/7941df195ffd50690b5a4b4e483627cb55e65ae5}
+
+  '@ai-swfactory-oss/files@7.0.2':
+    resolution: {integrity: sha512-3S5vUMKmKIXe0yQLcURgeERkdp+zxaUFeC6OHN9eVDVDRzmLEMYCzSZVZJcN6hbmfQ6Zg9q0q7jiID7uK5Bc3Q==, tarball: https://npm.pkg.github.com/download/@ai-swfactory-oss/files/7.0.2/becdbd27b3b984ca1f4f3ad83debae4e93fbd814}
+
+  '@ai-swfactory-oss/fp@2.0.0':
+    resolution: {integrity: sha512-lRpN6fQkzv63kZM93g/JVbwaJjUM+Qrb1U4WS85HlepiYipWa7+cIkHWxSlyRZLqzh1dOt0cGSDPa1YJ/pjERQ==, tarball: https://npm.pkg.github.com/download/@ai-swfactory-oss/fp/2.0.0/7b3a15c2982264e79cbaed97f7c53b761a1a6381}
+
+  '@ai-swfactory-oss/process@8.1.0':
+    resolution: {integrity: sha512-ggOG7MyXH3c7qaM6BUhh40nyVjP4CuFOXAEperYvET+6uyTIFlwsfGVoMvb2Uy4tJuw/vuB8hibMIuUFLY6CHA==, tarball: https://npm.pkg.github.com/download/@ai-swfactory-oss/process/8.1.0/8d4bee2159ff24de493b8a0a5a71b5df8c124b5f}
 
   '@ai-swfactory-oss/terminal@1.0.0':
     resolution: {integrity: sha512-15EhD4hXnv+Rz0V92FOccDsiGEbQRoAqEezYhf5UkmIta7Yzhrbec2Vl52mU9JhHFskKcja9M1/jozFpCINn0g==, tarball: https://npm.pkg.github.com/download/@ai-swfactory-oss/terminal/1.0.0/c92682ddb796b07d2f1e27891de9cb980213620b}
@@ -112,13 +121,29 @@ packages:
 
 snapshots:
 
-  '@ai-swfactory-oss/bytes@1.0.2': {}
+  '@ai-swfactory-oss/archive@1.0.2':
+    dependencies:
+      '@ai-swfactory-oss/bytes': 1.0.2
+      '@ai-swfactory-oss/files': 7.0.2
 
-  '@ai-swfactory-oss/clock@2.1.1': {}
+  '@ai-swfactory-oss/bytes@1.0.2': {}
 
   '@ai-swfactory-oss/files@6.0.1':
     dependencies:
       '@ai-swfactory-oss/bytes': 1.0.2
+
+  '@ai-swfactory-oss/files@7.0.2':
+    dependencies:
+      '@ai-swfactory-oss/bytes': 1.0.2
+
+  '@ai-swfactory-oss/fp@2.0.0': {}
+
+  '@ai-swfactory-oss/process@8.1.0':
+    dependencies:
+      '@ai-swfactory-oss/archive': 1.0.2
+      '@ai-swfactory-oss/bytes': 1.0.2
+      '@ai-swfactory-oss/files': 7.0.2
+      '@ai-swfactory-oss/fp': 2.0.0
 
   '@ai-swfactory-oss/terminal@1.0.0': {}
 

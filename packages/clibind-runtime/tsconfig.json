@@ -55,11 +55,6 @@
       ]
     }
   },
-  "references": [
-    {
-      "path": "../clibind-sdk"
-    }
-  ],
   "include": [
     "src",
     "tests",
