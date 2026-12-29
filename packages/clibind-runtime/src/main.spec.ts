@@ -91,7 +91,7 @@ describe('main', () => {
                 input: {
                   account: { kind: 'positional', type: 'string', presence: { kind: 'required' } },
                   limit: { kind: 'option', flag: '--limit', type: 'number', presence: { kind: 'required' } },
-                  missed: { kind: 'switch', flag: '--missed' },
+                  missed: { kind: 'switch', flag: '--missed', default: false, negation: { kind: 'none' } },
                 },
                 output: 'json',
                 exits: [],

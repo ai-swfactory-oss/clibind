@@ -54,12 +54,12 @@ export const nameIn = (all: readonly { readonly field: readonly string[] }[], fi
 
 const typeText = (type: TypeMapping): string => (typeof type === 'string' ? type : type.values.map(compactJson).join(' | '))
 
-export const valueTypeOf = ({ type, presence }: { readonly type: TypeMapping; readonly presence: PresenceMapping }): string =>
+const valueTypeOf = ({ type, presence }: { readonly type: TypeMapping; readonly presence: PresenceMapping }): string =>
   presence.kind === 'optional'
     ? `{ readonly kind: 'given'; readonly value: ${typeText(type)} } | { readonly kind: 'absent' }`
     : typeText(type)
 
-export const inputTypeOf = (input: InputMapping): string => (input.kind === 'switch' ? 'boolean' : valueTypeOf(input))
+export const inputTypeOf = (input: InputMapping | GlobalMapping): string => (input.kind === 'switch' ? 'boolean' : valueTypeOf(input))
 
 export const constantTypeOf = (constant: ConstantMapping): string => compactJson(constant.value)
 
@@ -107,5 +107,5 @@ export const argumentShapes = (command: CommandMapping): readonly Shape[] => {
 
 export const configShape = (globals: readonly GlobalMapping[]): Shape =>
   shapeOf(
-    globals.map(global => ({ path: global.field, value: readFrom('config', nameIn(globals, global.field)), type: valueTypeOf(global) })),
+    globals.map(global => ({ path: global.field, value: readFrom('config', nameIn(globals, global.field)), type: inputTypeOf(global) })),
   )

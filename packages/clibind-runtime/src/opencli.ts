@@ -4,7 +4,7 @@ import { jsonDocument, type NotJson } from './json'
 
 export interface OpenCliMetadata {
   readonly name: string
-  readonly value: string | number
+  readonly value: string | number | boolean
 }
 
 export interface OpenCliArgument {

@@ -16,14 +16,16 @@ ExitCodeResult: interface ExitCodeResult { readonly parser: 'exit-code'; readonl
 ExitRow: interface ExitRow { readonly code: number; readonly outcome: Outcome; }
 FAILURE_CATEGORIES: const FAILURE_CATEGORIES: readonly FailureCategory[]
 FailureCategory: type FailureCategory = 'failed' | 'unreadable-output' | 'usage' | 'broken-pipe';
-GlobalMapping: type GlobalMapping = GlobalOptionMapping | EnvironmentMapping;
+GlobalMapping: type GlobalMapping = GlobalOptionMapping | GlobalSwitchMapping | EnvironmentMapping;
 GlobalOptionMapping: interface GlobalOptionMapping { readonly kind: 'option'; readonly flag: string; readonly env: string; readonly field: readonly string[]; readonly type: TypeMapping; readonly presence: PresenceMapping; readonly description: string; }
+GlobalSwitchMapping: interface GlobalSwitchMapping extends SwitchMapping { readonly env: string; }
 InputMapping: type InputMapping = PositionalMapping | OptionMapping | SwitchMapping;
 InvalidMapping: interface InvalidMapping { readonly kind: 'invalid-mapping'; readonly issues: readonly MappingIssue[]; }
 JsonResult: interface JsonResult { readonly parser: 'json'; readonly value: unknown; }
 LinesResult: interface LinesResult { readonly parser: 'lines'; readonly value: readonly string[]; }
 MappingIssue: interface MappingIssue { readonly path: readonly string[]; readonly message: string; }
 MappingJsonSchema: type MappingJsonSchema = Readonly<Record<string, unknown>>;
+NegationMapping: type NegationMapping = { readonly kind: 'none'; } | { readonly flag: string; readonly kind: 'flag'; };
 OperationResult: type OperationResult = LinesResult | JsonResult | PorcelainResult | ExitCodeResult;
 OptionMapping: interface OptionMapping { readonly kind: 'option'; readonly flag: string; readonly field: readonly string[]; readonly type: TypeMapping; readonly presence: PresenceMapping; readonly description: string; }
 Outcome: type Outcome = 'success' | FailureCategory;
@@ -42,7 +44,7 @@ PresenceMapping: type PresenceMapping = { readonly kind: 'required'; } | { reado
 RefusedCompile: interface RefusedCompile { readonly kind: 'refused-compile'; readonly diagnostics: readonly CompileDiagnostic[]; readonly message: string; }
 RefusedMapping: interface RefusedMapping { readonly kind: 'refused-mapping'; readonly path: string; readonly issues: readonly MappingIssue[]; readonly message: string; }
 ScalarType: type ScalarType = 'string' | 'number';
-SwitchMapping: interface SwitchMapping { readonly kind: 'switch'; readonly flag: string; readonly field: readonly string[]; readonly description: string; }
+SwitchMapping: interface SwitchMapping { readonly kind: 'switch'; readonly flag: string; readonly field: readonly string[]; readonly default: boolean; readonly negation: NegationMapping; readonly description: string; }
 TypeMapping: type TypeMapping = ScalarType | ChoiceMapping;
 UnreadableMapping: interface UnreadableMapping { readonly kind: 'unreadable-mapping'; readonly path: string; readonly message: string; }
 createClibind: const createClibind: (_config: ClibindConfig, { ports }: ClibindOptions) => Ok<Clibind>

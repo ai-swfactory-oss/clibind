@@ -3,6 +3,7 @@ import { err, mapErr, ok, type Result } from '@ai-swfactory-oss/fp'
 import { type CommandFailure, type Ending, failureEnding, type FailureExit, type OutputFormOf, successEnding } from './ending'
 import { firstOf, type Found, lastOf } from './found'
 import { END_OF_OPTIONS } from './scalar'
+import { type Switch, switchedBy, switchFlagsOf } from './switch'
 import { type InputError, isTypedValue, type TypedInput, type TypedValue, type TypedValueOf, typedValueOf } from './typed-value'
 import type { CommandUsageError } from './usage'
 
@@ -10,9 +11,8 @@ export type PositionalInput = TypedInput & { readonly kind: 'positional' }
 
 export type OptionInput = TypedInput & { readonly kind: 'option'; readonly flag: string }
 
-export interface SwitchInput {
+export interface SwitchInput extends Switch {
   readonly kind: 'switch'
-  readonly flag: string
 }
 
 export type CommandInput = PositionalInput | OptionInput | SwitchInput
@@ -54,7 +54,7 @@ interface GivenOption {
 interface ReadWords {
   readonly positionals: readonly string[]
   readonly options: readonly GivenOption[]
-  readonly switches: ReadonlySet<string>
+  readonly switches: readonly string[]
 }
 
 const isValueOf = (input: CommandInput, value: InputValue): boolean =>
@@ -63,15 +63,12 @@ const isValueOf = (input: CommandInput, value: InputValue): boolean =>
 const isInputValues = <I extends CommandInputs>(inputs: I, values: Readonly<Record<string, InputValue>>): values is InputValues<I> =>
   Object.entries(inputs).every(([name, input]) => Object.entries(values).some(([read, value]) => read === name && isValueOf(input, value)))
 
-const flagsOf = (inputs: CommandInputs, kind: 'option' | 'switch'): ReadonlySet<string> =>
-  new Set(Object.values(inputs).flatMap(input => (input.kind !== 'positional' && input.kind === kind ? [input.flag] : [])))
-
 const readWords = (inputs: CommandInputs, words: readonly string[]): Result<ReadWords, CommandUsageError> => {
-  const optionFlags = flagsOf(inputs, 'option')
-  const switchFlags = flagsOf(inputs, 'switch')
+  const optionFlags = new Set(Object.values(inputs).flatMap(input => (input.kind === 'option' ? [input.flag] : [])))
+  const switchFlags = new Set(Object.values(inputs).flatMap(input => (input.kind === 'switch' ? switchFlagsOf(input) : [])))
   const positionals: string[] = []
   const options: GivenOption[] = []
-  const switches = new Set<string>()
+  const switches: string[] = []
   let pending: Pending = { kind: 'none' }
   let open = true
   for (const word of words) {
@@ -80,7 +77,7 @@ const readWords = (inputs: CommandInputs, words: readonly string[]): Result<Read
       pending = { kind: 'none' }
     } else if (!open) positionals.push(word)
     else if (optionFlags.has(word)) pending = { kind: 'option', flag: word }
-    else if (switchFlags.has(word)) switches.add(word)
+    else if (switchFlags.has(word)) switches.push(word)
     else if (word === END_OF_OPTIONS) open = false
     else if (word.startsWith('-')) return err({ kind: 'unknown-option', flag: word })
     else positionals.push(word)
@@ -123,8 +120,10 @@ const readInput = (name: string, input: CommandInput, argument: Found<string>, r
       return mapErr(argumentError(name))(typedValueOf(input, argument))
     case 'option':
       return mapErr(optionError(input.flag))(typedValueOf(input, textOf(input.flag, read.options)))
-    case 'switch':
-      return ok(read.switches.has(input.flag))
+    case 'switch': {
+      const switched = switchedBy(input, read.switches)
+      return ok(switched.kind === 'found' ? switched.value : input.default)
+    }
   }
 }
 

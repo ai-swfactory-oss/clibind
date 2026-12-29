@@ -148,6 +148,82 @@ describe('a mapping that is wrong by itself', () => {
     ])
   })
 
+  it('a switch that is on by default and has no negation is refused naming the switch', () => {
+    expect(
+      mappingIssues({
+        ...CALLS_MAPPING,
+        globals: [
+          {
+            kind: 'switch',
+            flag: '--verbose',
+            env: 'CALLS_VERBOSE',
+            field: ['verbose'],
+            default: true,
+            negation: { kind: 'none' },
+            description: 'Say more.',
+          },
+        ],
+        commands: [
+          {
+            ...LIST,
+            input: [
+              {
+                kind: 'switch',
+                flag: '--color',
+                field: ['color'],
+                default: true,
+                negation: { kind: 'none' },
+                description: 'Use colours.',
+              },
+              {
+                kind: 'switch',
+                flag: '--missed',
+                field: ['missed'],
+                default: false,
+                negation: { kind: 'none' },
+                description: 'Only missed calls.',
+              },
+            ],
+          },
+        ],
+      }),
+    ).toStrictEqual([
+      'the global switch --verbose is on by default and has no negation to turn it off',
+      "the switch --color of the command 'calls list' is on by default and has no negation to turn it off",
+    ])
+  })
+
+  it('a negation spelled like another flag of the command is refused naming the flag', () => {
+    expect(
+      mappingIssues({
+        ...CALLS_MAPPING,
+        commands: [
+          {
+            ...LIST,
+            input: [
+              {
+                kind: 'switch',
+                flag: '--color',
+                field: ['color'],
+                default: true,
+                negation: { kind: 'flag', flag: '--plain' },
+                description: 'Use colours.',
+              },
+              {
+                kind: 'switch',
+                flag: '--plain',
+                field: ['plain'],
+                default: false,
+                negation: { kind: 'none' },
+                description: 'Print plain text.',
+              },
+            ],
+          },
+        ],
+      }),
+    ).toStrictEqual(["the command 'calls list' declares the flag --plain, which is taken"])
+  })
+
   it('a required positional after an optional or a defaulted one is refused naming both', () => {
     expect(
       mappingIssues({

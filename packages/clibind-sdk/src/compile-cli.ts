@@ -7,7 +7,7 @@ import {
 } from '@ai-swfactory-oss/typescript-source'
 
 import { compactJson } from './json'
-import type { CliMapping, CommandMapping, InputMapping, PresenceMapping, TypeMapping } from './mapping'
+import type { CliMapping, CommandMapping, GlobalMapping, InputMapping, PresenceMapping, SwitchMapping, TypeMapping } from './mapping'
 import { argumentShapes, configShape, nameIn, shapeExpression } from './shape'
 
 export type KnownPort = 'clock' | 'files'
@@ -58,7 +58,7 @@ const member = (object: Expression, property: string): Expression => ({ kind: 'm
 
 const call = (callee: Expression, args: readonly Expression[]): Expression => ({ kind: 'call', callee, arguments: args })
 
-const data = (value: string | number): Expression => ({ kind: 'data', value })
+const data = (value: string | number | boolean): Expression => ({ kind: 'data', value })
 
 const text = (value: string): Expression => data(value)
 
@@ -129,16 +129,34 @@ const typeExpression = (type: TypeMapping, valuesIndent: number): Expression =>
         { key: 'values', value: { kind: 'array', layout: valuesLayout(type.values, valuesIndent), elements: type.values.map(text) } },
       ])
 
+const switchStates = ({ default: initial, negation }: SwitchMapping): readonly RecordEntry[] => [
+  { key: 'default', value: data(initial) },
+  {
+    key: 'negation',
+    value: inline([
+      { key: 'kind', value: text(negation.kind) },
+      ...(negation.kind === 'flag' ? [{ key: 'flag', value: text(negation.flag) }] : []),
+    ]),
+  },
+]
+
+const globalEntries = (global: GlobalMapping): readonly RecordEntry[] =>
+  global.kind === 'switch'
+    ? switchStates(global)
+    : [
+        { key: 'type', value: typeExpression(global.type, GLOBAL_VALUES_INDENT) },
+        { key: 'presence', value: presenceRecord(global.presence) },
+      ]
+
 const globalsRecord = ({ globals }: CliMapping): Expression =>
   block(
     globals.map(global => ({
       key: nameIn(globals, global.field),
       value: block([
         { key: 'kind', value: text(global.kind) },
-        ...(global.kind === 'option' ? [{ key: 'flag', value: text(global.flag) }] : []),
+        ...(global.kind === 'environment' ? [] : [{ key: 'flag', value: text(global.flag) }]),
         { key: 'env', value: text(global.env) },
-        { key: 'type', value: typeExpression(global.type, GLOBAL_VALUES_INDENT) },
-        { key: 'presence', value: presenceRecord(global.presence) },
+        ...globalEntries(global),
       ]),
     })),
   )
@@ -159,10 +177,7 @@ const inputEntry = (input: InputMapping): Expression => {
         { key: 'presence', value: presenceRecord(input.presence) },
       ])
     case 'switch':
-      return inline([
-        { key: 'kind', value: text(input.kind) },
-        { key: 'flag', value: text(input.flag) },
-      ])
+      return block([{ key: 'kind', value: text(input.kind) }, { key: 'flag', value: text(input.flag) }, ...switchStates(input)])
   }
 }
 

@@ -1,7 +1,8 @@
-import { err, ok, type Result } from '@ai-swfactory-oss/fp'
+import { err, mapErr, ok, type Result } from '@ai-swfactory-oss/fp'
 
 import { type Found, lastOf } from './found'
 import { END_OF_OPTIONS } from './scalar'
+import { type Switch, SWITCH_WORDS, switchedBy, switchFlagsOf, switchOf } from './switch'
 import { type InputError, isTypedValue, type TypedInput, type TypedValue, type TypedValueOf, typedValueOf } from './typed-value'
 import type { GlobalUsageError } from './usage'
 
@@ -9,13 +10,22 @@ export type Env = Readonly<Record<string, string | undefined>>
 
 export type GlobalOptionInput = TypedInput & { readonly kind: 'option'; readonly flag: string; readonly env: string }
 
+export interface GlobalSwitchInput extends Switch {
+  readonly kind: 'switch'
+  readonly env: string
+}
+
 export type EnvironmentInput = TypedInput & { readonly kind: 'environment'; readonly env: string }
 
-export type GlobalInput = GlobalOptionInput | EnvironmentInput
+export type GlobalInput = GlobalOptionInput | GlobalSwitchInput | EnvironmentInput
 
 export type GlobalInputs = Readonly<Record<string, GlobalInput>>
 
-export type ConfigOf<G extends GlobalInputs> = { readonly [K in keyof G]: TypedValueOf<G[K]> }
+type GlobalValueOf<G extends GlobalInput> = G extends TypedInput ? TypedValueOf<G> : boolean
+
+export type ConfigOf<G extends GlobalInputs> = { readonly [K in keyof G]: GlobalValueOf<G[K]> }
+
+type GlobalValue = TypedValue | boolean
 
 interface GlobalsRead<G extends GlobalInputs> {
   readonly config: Result<ConfigOf<G>, GlobalUsageError>
@@ -31,13 +41,17 @@ type Pending = { readonly kind: 'none' } | { readonly kind: 'global'; readonly f
 
 interface SplitWords {
   readonly given: readonly GivenGlobal[]
+  readonly switches: readonly string[]
   readonly rest: readonly string[]
   readonly pending: Pending
 }
 
-const isConfig = <G extends GlobalInputs>(globals: G, values: Readonly<Record<string, TypedValue>>): values is ConfigOf<G> =>
+const isValueOf = (global: GlobalInput, value: GlobalValue): boolean =>
+  global.kind === 'switch' ? typeof value === 'boolean' : isTypedValue(global, value)
+
+const isConfig = <G extends GlobalInputs>(globals: G, values: Readonly<Record<string, GlobalValue>>): values is ConfigOf<G> =>
   Object.entries(globals).every(([name, global]) =>
-    Object.entries(values).some(([read, value]) => read === name && isTypedValue(global, value)),
+    Object.entries(values).some(([read, value]) => read === name && isValueOf(global, value)),
   )
 
 const optionError = ({ flag, env }: GlobalOptionInput, error: InputError): GlobalUsageError => {
@@ -62,11 +76,16 @@ const environmentError = ({ env }: EnvironmentInput, error: InputError): GlobalU
   }
 }
 
-const globalError = (global: GlobalInput, error: InputError): GlobalUsageError =>
-  global.kind === 'option' ? optionError(global, error) : environmentError(global, error)
+const globalError =
+  (global: GlobalOptionInput | EnvironmentInput) =>
+  (error: InputError): GlobalUsageError =>
+    global.kind === 'option' ? optionError(global, error) : environmentError(global, error)
 
-const splitWords = (flags: ReadonlySet<string>, argv: readonly string[]): SplitWords => {
+const splitWords = (globals: GlobalInputs, argv: readonly string[]): SplitWords => {
+  const optionFlags = new Set(Object.values(globals).flatMap(global => (global.kind === 'option' ? [global.flag] : [])))
+  const switchFlags = new Set(Object.values(globals).flatMap(global => (global.kind === 'switch' ? switchFlagsOf(global) : [])))
   const given: GivenGlobal[] = []
+  const switches: string[] = []
   const rest: string[] = []
   let pending: Pending = { kind: 'none' }
   let open = true
@@ -74,40 +93,50 @@ const splitWords = (flags: ReadonlySet<string>, argv: readonly string[]): SplitW
     if (pending.kind === 'global') {
       given.push({ flag: pending.flag, text: word })
       pending = { kind: 'none' }
-    } else if (open && flags.has(word)) pending = { kind: 'global', flag: word }
+    } else if (open && optionFlags.has(word)) pending = { kind: 'global', flag: word }
+    else if (open && switchFlags.has(word)) switches.push(word)
     else {
       if (word === END_OF_OPTIONS) open = false
       rest.push(word)
     }
   }
-  return { given, rest, pending }
+  return { given, switches, rest, pending }
 }
 
-const flagsOf = (global: GlobalInput): readonly string[] => (global.kind === 'option' ? [global.flag] : [])
+const variablesOf = (name: string, env: Env): readonly string[] =>
+  Object.entries(env).flatMap(([variable, value]) => (variable === name && typeof value === 'string' ? [value] : []))
 
-const textOf = (global: GlobalInput, given: readonly GivenGlobal[], env: Env): Found<string> => {
-  const flags = flagsOf(global)
-  const fromEnv = Object.entries(env).flatMap(([name, value]) => (name === global.env && typeof value === 'string' ? [value] : []))
-  const fromFlag = given.filter(({ flag }) => flags.includes(flag)).map(({ text }) => text)
-  return lastOf([...fromEnv, ...fromFlag])
+const textOf = (global: GlobalOptionInput | EnvironmentInput, given: readonly GivenGlobal[], env: Env): Found<string> => {
+  const fromFlag = global.kind === 'option' ? given.filter(({ flag }) => flag === global.flag).map(({ text }) => text) : []
+  return lastOf([...variablesOf(global.env, env), ...fromFlag])
 }
 
-const readConfig = <G extends GlobalInputs>(
-  globals: G,
-  { given, pending }: SplitWords,
-  env: Env,
-): Result<ConfigOf<G>, GlobalUsageError> => {
-  if (pending.kind === 'global') return err({ kind: 'global-option-without-value', flag: pending.flag })
-  const values: Record<string, TypedValue> = {}
+const readSwitch = (global: GlobalSwitchInput, switches: readonly string[], env: Env): Result<boolean, GlobalUsageError> => {
+  const switched = switchedBy(global, switches)
+  if (switched.kind === 'found') return ok(switched.value)
+  const text = lastOf(variablesOf(global.env, env))
+  if (text.kind === 'not-found') return ok(global.default)
+  const value = switchOf(text.value)
+  return value.kind === 'found' ? ok(value.value) : err({ kind: 'unlisted-variable', env: global.env, values: SWITCH_WORDS })
+}
+
+const readGlobal = (global: GlobalInput, { given, switches }: SplitWords, env: Env): Result<GlobalValue, GlobalUsageError> =>
+  global.kind === 'switch'
+    ? readSwitch(global, switches, env)
+    : mapErr(globalError(global))(typedValueOf(global, textOf(global, given, env)))
+
+const readConfig = <G extends GlobalInputs>(globals: G, split: SplitWords, env: Env): Result<ConfigOf<G>, GlobalUsageError> => {
+  if (split.pending.kind === 'global') return err({ kind: 'global-option-without-value', flag: split.pending.flag })
+  const values: Record<string, GlobalValue> = {}
   for (const [name, global] of Object.entries(globals)) {
-    const value = typedValueOf(global, textOf(global, given, env))
-    if (!value.ok) return err(globalError(global, value.error))
+    const value = readGlobal(global, split, env)
+    if (!value.ok) return value
     values[name] = value.value
   }
   return isConfig(globals, values) ? ok(values) : err({ kind: 'unreadable-global-options' })
 }
 
 export const readGlobals = <G extends GlobalInputs>(globals: G, argv: readonly string[], env: Env): GlobalsRead<G> => {
-  const split = splitWords(new Set(Object.values(globals).flatMap(flagsOf)), argv)
+  const split = splitWords(globals, argv)
   return { config: readConfig(globals, split, env), rest: split.rest }
 }

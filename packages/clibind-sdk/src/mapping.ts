@@ -35,10 +35,14 @@ export interface OptionMapping {
   readonly description: string
 }
 
+export type NegationMapping = { readonly kind: 'none' } | { readonly kind: 'flag'; readonly flag: string }
+
 export interface SwitchMapping {
   readonly kind: 'switch'
   readonly flag: string
   readonly field: readonly string[]
+  readonly default: boolean
+  readonly negation: NegationMapping
   readonly description: string
 }
 
@@ -63,7 +67,11 @@ export interface EnvironmentMapping {
   readonly description: string
 }
 
-export type GlobalMapping = GlobalOptionMapping | EnvironmentMapping
+export interface GlobalSwitchMapping extends SwitchMapping {
+  readonly env: string
+}
+
+export type GlobalMapping = GlobalOptionMapping | GlobalSwitchMapping | EnvironmentMapping
 
 export interface ConstantMapping {
   readonly field: readonly string[]
@@ -134,16 +142,22 @@ const presence = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('optional') }),
 ])
 
+const negation = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('none') }),
+  z.strictObject({ kind: z.literal('flag'), flag }),
+])
+
 const inputSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('positional'), field, type, presence, description: text }),
   z.strictObject({ kind: z.literal('option'), flag, field, type, presence, description: text }),
-  z.strictObject({ kind: z.literal('switch'), flag, field, description: text }),
+  z.strictObject({ kind: z.literal('switch'), flag, field, default: z.boolean(), negation, description: text }),
 ])
 
 const env = z.string().regex(ENV)
 
 const globalSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('option'), flag, env, field, type, presence, description: text }),
+  z.strictObject({ kind: z.literal('switch'), flag, env, field, default: z.boolean(), negation, description: text }),
   z.strictObject({ kind: z.literal('environment'), env, field, type, presence, description: text }),
 ])
 

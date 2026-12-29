@@ -13,7 +13,7 @@ describe('a command', () => {
         input: {
           account: { kind: 'positional', type: 'string', presence: { kind: 'required' } },
           limit: { kind: 'option', flag: '--limit', type: 'number', presence: { kind: 'required' } },
-          missed: { kind: 'switch', flag: '--missed' },
+          missed: { kind: 'switch', flag: '--missed', default: false, negation: { kind: 'none' } },
         },
         output: 'json',
         exits: [],
@@ -140,6 +140,46 @@ describe('a command whose options may be left out', () => {
 
   it('a defaulted option given a value of the wrong type is refused and not replaced by its default', () => {
     expect(mistyped).toStrictEqual({ ok: false, error: { kind: 'mistyped-option', flag: '--limit', type: 'number', text: 'five' } })
+  })
+})
+
+const SWITCHED = [[], ['--color'], ['--no-color'], ['--color', '--no-color'], ['--no-color', '--color'], ['--missed']]
+
+describe('a command with a switch that is on by default', () => {
+  let read: readonly string[]
+
+  beforeAll(async () => {
+    const print = command(
+      {
+        words: ['calls', 'print'],
+        input: {
+          color: { kind: 'switch', flag: '--color', default: true, negation: { kind: 'flag', flag: '--no-color' } },
+          missed: { kind: 'switch', flag: '--missed', default: false, negation: { kind: 'none' } },
+        },
+        output: 'json',
+        exits: [],
+      },
+      (_: string, input) => Promise.resolve({ ok: true, value: input }),
+    )
+    read = await Promise.all(
+      SWITCHED.map(async words => {
+        const call = print.prepare(words)
+        assert(call.ok, 'the words are refused')
+        const ending = await call.value('sdk')
+        return ending.text
+      }),
+    )
+  })
+
+  it('a switch holds its default when absent, and the last of its flag and its negation when given', () => {
+    expect(read).toStrictEqual([
+      '{"color":true,"missed":false}\n',
+      '{"color":true,"missed":false}\n',
+      '{"color":false,"missed":false}\n',
+      '{"color":false,"missed":false}\n',
+      '{"color":true,"missed":false}\n',
+      '{"color":true,"missed":true}\n',
+    ])
   })
 })
 

@@ -1,7 +1,7 @@
 import type { DataValue } from '@ai-swfactory-oss/typescript-source'
 
 import { jsonDocument } from './json'
-import type { CliMapping, CommandMapping, InputMapping, PresenceMapping, TypeMapping } from './mapping'
+import type { CliMapping, CommandMapping, GlobalMapping, InputMapping, PresenceMapping, SwitchMapping, TypeMapping } from './mapping'
 import { startsWith } from './path-segments'
 import { nameIn } from './shape'
 
@@ -22,6 +22,11 @@ const RUNTIME_EXITS: readonly ExitMeaning[] = [
 const metadataOf = (presence: PresenceMapping): readonly DataValue[] =>
   presence.kind === 'defaulted' ? [{ name: 'default', value: presence.value }] : []
 
+const switchMetadataOf = (input: SwitchMapping): readonly DataValue[] => [
+  ...(input.negation.kind === 'flag' ? [{ name: 'negation', value: input.negation.flag }] : []),
+  ...(input.default ? [{ name: 'default', value: true }] : []),
+]
+
 const acceptedValuesOf = (type: TypeMapping): readonly string[] => (typeof type === 'string' ? [] : type.values)
 
 const optionsOf = (command: CommandMapping, input: InputMapping): readonly DataValue[] => {
@@ -39,7 +44,7 @@ const optionsOf = (command: CommandMapping, input: InputMapping): readonly DataV
         },
       ]
     case 'switch':
-      return [{ name: input.flag, description: input.description, required: false, arguments: [], metadata: [] }]
+      return [{ name: input.flag, description: input.description, required: false, arguments: [], metadata: switchMetadataOf(input) }]
   }
 }
 
@@ -91,20 +96,34 @@ const exitCodesOf = (mapping: CliMapping): readonly DataValue[] => {
     }))
 }
 
-const globalOptionsOf = ({ globals }: CliMapping): readonly DataValue[] =>
-  globals.flatMap(global =>
-    global.kind === 'option'
-      ? [
-          {
-            name: global.flag,
-            description: `${global.description} Read from ${global.env} when absent.`,
-            required: false,
-            arguments: [{ name: nameIn(globals, global.field), required: true, acceptedValues: acceptedValuesOf(global.type) }],
-            metadata: metadataOf(global.presence),
-          },
-        ]
-      : [],
-  )
+const globalOptionOf = (globals: readonly GlobalMapping[], global: GlobalMapping): readonly DataValue[] => {
+  switch (global.kind) {
+    case 'option':
+      return [
+        {
+          name: global.flag,
+          description: `${global.description} Read from ${global.env} when absent.`,
+          required: false,
+          arguments: [{ name: nameIn(globals, global.field), required: true, acceptedValues: acceptedValuesOf(global.type) }],
+          metadata: metadataOf(global.presence),
+        },
+      ]
+    case 'switch':
+      return [
+        {
+          name: global.flag,
+          description: `${global.description} Read from ${global.env} when absent.`,
+          required: false,
+          arguments: [],
+          metadata: switchMetadataOf(global),
+        },
+      ]
+    case 'environment':
+      return []
+  }
+}
+
+const globalOptionsOf = ({ globals }: CliMapping): readonly DataValue[] => globals.flatMap(global => globalOptionOf(globals, global))
 
 const settingsOf = ({ globals }: CliMapping): readonly DataValue[] =>
   globals.flatMap(global =>

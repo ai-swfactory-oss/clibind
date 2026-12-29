@@ -400,6 +400,70 @@ const STATED_LONG_CHOICE = `            type: {
             },
 `
 
+const STATED_GLOBAL_SWITCH = `    globals: {
+      account: {
+        kind: 'option',
+        flag: '--account',
+        env: 'CALLS_ACCOUNT',
+        type: 'string',
+        presence: { kind: 'required' },
+      },
+      verbose: {
+        kind: 'switch',
+        flag: '--verbose',
+        env: 'CALLS_VERBOSE',
+        default: false,
+        negation: { kind: 'flag', flag: '--quiet' },
+      },
+    },
+  },
+  config =>
+    createCalls({
+      account: config.account,
+      verbose: config.verbose,
+    }),
+`
+
+const STATED_SWITCH = `          details: {
+            kind: 'switch',
+            flag: '--details',
+            default: true,
+            negation: { kind: 'flag', flag: '--no-details' },
+          },
+`
+
+const DOCUMENTED_GLOBAL_SWITCH = `      {
+        "name": "--verbose",
+        "description": "Say more. Read from CALLS_VERBOSE when absent.",
+        "required": false,
+        "arguments": [],
+        "metadata": [
+          {
+            "name": "negation",
+            "value": "--quiet"
+          }
+        ]
+      }
+`
+
+const DOCUMENTED_SWITCH = `              {
+                "name": "--details",
+                "description": "Print details.",
+                "required": false,
+                "arguments": [],
+                "metadata": [
+                  {
+                    "name": "negation",
+                    "value": "--no-details"
+                  },
+                  {
+                    "name": "default",
+                    "value": true
+                  }
+                ]
+              }
+`
+
 const CALL: CompileCall = { directory: 'packages/calls-cli', output: 'packages/calls-cli/src', mapping: CALLS_MAPPING }
 
 const SDK_MANIFEST = '{"name":"@example/calls-sdk","type":"module","exports":{".":{"source":"./src/index.ts"}}}'
@@ -415,6 +479,7 @@ describe('compiling a mapping', () => {
   let longChoice: string
   let settingDocument: string
   let settingSource: string
+  let switched: string
 
   beforeAll(() => {
     const encoder = new TextEncoder()
@@ -501,6 +566,62 @@ describe('compiling a mapping', () => {
     const written = environment.value.map(({ bytes }) => decoder.decode(bytes))
     settingDocument = written.slice(0, 1).join('')
     settingSource = written.slice(1).join('')
+    const withSwitches = compile(
+      {
+        entries: [
+          ...tree.entries.slice(0, 3),
+          {
+            path: 'packages/calls-sdk/src/index.ts',
+            kind: 'file',
+            content: encoder.encode(
+              CALLS_SDK.replace(
+                '(config: { readonly account: string })',
+                '(config: { readonly account: string; readonly verbose: boolean })',
+              ),
+            ),
+            executable: false,
+            links: 1,
+          },
+        ],
+      },
+      {
+        ...CALL,
+        mapping: {
+          ...CALLS_MAPPING,
+          globals: [
+            ...CALLS_MAPPING.globals,
+            {
+              kind: 'switch',
+              flag: '--verbose',
+              env: 'CALLS_VERBOSE',
+              field: ['verbose'],
+              default: false,
+              negation: { kind: 'flag', flag: '--quiet' },
+              description: 'Say more.',
+            },
+          ],
+          commands: [
+            {
+              ...LIST,
+              input: [
+                ...LIST.input,
+                {
+                  kind: 'switch',
+                  flag: '--details',
+                  field: ['options', 'details'],
+                  default: true,
+                  negation: { kind: 'flag', flag: '--no-details' },
+                  description: 'Print details.',
+                },
+              ],
+              constants: [],
+            },
+          ],
+        },
+      },
+    )
+    assert(withSwitches.ok, 'the mapping with switches is refused')
+    switched = withSwitches.value.map(({ bytes }) => decoder.decode(bytes)).join('')
     const withClock = compile(
       {
         entries: [
@@ -569,6 +690,22 @@ describe('compiling a mapping', () => {
 
   it('the opencli document lists an environment global as metadata of the root command and not as an option', () => {
     expect(settingDocument).toBe(DOCUMENTED_SETTING)
+  })
+
+  it('a global switch compiles to a cli.ts that names its flag, its negation and its variable', () => {
+    expect(switched).toContain(STATED_GLOBAL_SWITCH)
+  })
+
+  it('a switch of a command compiles to a cli.ts that states its default and its negation', () => {
+    expect(switched).toContain(STATED_SWITCH)
+  })
+
+  it('the opencli document lists the negation of a switch', () => {
+    expect(switched).toContain(DOCUMENTED_SWITCH)
+  })
+
+  it('the opencli document lists a global switch with its variable and its negation', () => {
+    expect(switched).toContain(DOCUMENTED_GLOBAL_SWITCH)
   })
 
   it('an sdk that takes a clock port is created with the standard clock', () => {

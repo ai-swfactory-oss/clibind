@@ -1,5 +1,5 @@
 import { compactJson } from './json'
-import type { CliMapping, CommandMapping, GlobalMapping, InputMapping, PresenceMapping, TypeMapping } from './mapping'
+import type { CliMapping, CommandMapping, GlobalMapping, InputMapping, PresenceMapping, SwitchMapping, TypeMapping } from './mapping'
 import { headOf, startsWith } from './path-segments'
 
 const RUNTIME_FLAGS: readonly string[] = ['--help', '-h', '--version', '--opencli']
@@ -23,23 +23,34 @@ export const inputLabelOf = (command: CommandMapping, input: InputMapping): stri
   `the ${input.kind} ${input.kind === 'positional' ? input.field.join('.') : input.flag} of ${labelOf(command)}`
 
 export const globalLabelOf = (global: GlobalMapping): string =>
-  global.kind === 'option' ? `the global option ${global.flag}` : `the environment variable ${global.env}`
+  global.kind === 'environment' ? `the environment variable ${global.env}` : `the global ${global.kind} ${global.flag}`
 
 const repeated = (values: readonly string[]): readonly string[] => [
   ...new Set(values.filter((value, index) => values.indexOf(value) !== index)),
 ]
 
-const flagsOf = (command: CommandMapping): readonly string[] =>
-  command.input.flatMap(input => (input.kind === 'positional' ? [] : [input.flag]))
+const flagsOf = (input: InputMapping | GlobalMapping): readonly string[] => {
+  switch (input.kind) {
+    case 'positional':
+    case 'environment':
+      return []
+    case 'option':
+      return [input.flag]
+    case 'switch':
+      return input.negation.kind === 'flag' ? [input.flag, input.negation.flag] : [input.flag]
+  }
+}
 
 const flagIssues = (mapping: CliMapping): readonly string[] => {
-  const globals = mapping.globals.flatMap(global => (global.kind === 'option' ? [global.flag] : []))
-  const all = [...new Set([...globals, ...mapping.commands.flatMap(flagsOf)])]
+  const globals = mapping.globals.flatMap(flagsOf)
+  const all = [...new Set([...globals, ...mapping.commands.flatMap(command => command.input.flatMap(flagsOf))])]
   return [
     ...all.filter(flag => RUNTIME_FLAGS.includes(flag)).map(flag => `the flag ${flag} belongs to the runtime`),
     ...repeated(globals).map(flag => `the global option ${flag} is declared twice`),
     ...mapping.commands.flatMap(command =>
-      repeated([...new Set(globals), ...flagsOf(command)]).map(flag => `${labelOf(command)} declares the flag ${flag}, which is taken`),
+      repeated([...new Set(globals), ...command.input.flatMap(flagsOf)]).map(
+        flag => `${labelOf(command)} declares the flag ${flag}, which is taken`,
+      ),
     ),
   ]
 }
@@ -79,8 +90,11 @@ const defaultIssues = (label: string, { type, presence }: Typed): readonly strin
     ? [`${label} has the default ${compactJson(presence.value)}, which is not ${typeLabel(type)}`]
     : []
 
-const inputDefaultIssues = (command: CommandMapping): readonly string[] =>
-  command.input.flatMap(input => (input.kind === 'switch' ? [] : defaultIssues(inputLabelOf(command, input), input)))
+const switchIssues = (label: string, input: SwitchMapping): readonly string[] =>
+  input.default && input.negation.kind === 'none' ? [`${label} is on by default and has no negation to turn it off`] : []
+
+const valueIssues = (label: string, input: InputMapping | GlobalMapping): readonly string[] =>
+  input.kind === 'switch' ? switchIssues(label, input) : defaultIssues(label, input)
 
 const orderIssues = (command: CommandMapping): readonly string[] => {
   const positionals = command.input.flatMap(input => (input.kind === 'positional' ? [input] : []))
@@ -100,7 +114,7 @@ const commandIssues = (command: CommandMapping): readonly string[] => {
   return [
     ...overlapIssues(labelOf(command), fills),
     ...argumentIssues(command, fills),
-    ...inputDefaultIssues(command),
+    ...command.input.flatMap(input => valueIssues(inputLabelOf(command, input), input)),
     ...orderIssues(command),
     ...exitIssues(command),
   ]
@@ -124,6 +138,6 @@ export const mappingIssues = (mapping: CliMapping): readonly string[] => [
   ...flagIssues(mapping),
   ...groupIssues(mapping),
   ...overlapIssues('the global options', mapping.globals),
-  ...mapping.globals.flatMap(global => defaultIssues(globalLabelOf(global), global)),
+  ...mapping.globals.flatMap(global => valueIssues(globalLabelOf(global), global)),
   ...mapping.commands.flatMap(commandIssues),
 ]

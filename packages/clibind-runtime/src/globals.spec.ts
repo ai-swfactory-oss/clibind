@@ -29,6 +29,16 @@ const ENVIRONMENT: GlobalInputs = {
   token: { kind: 'environment', env: 'CALLS_TOKEN', type: 'string', presence: { kind: 'required' } },
 }
 
+const SWITCHES: GlobalInputs = {
+  verbose: {
+    kind: 'switch',
+    flag: '--verbose',
+    env: 'CALLS_VERBOSE',
+    default: false,
+    negation: { kind: 'flag', flag: '--quiet' },
+  },
+}
+
 const ENV = { CALLS_ACCOUNT: 'from-env', CALLS_TIMEOUT: '30' }
 
 describe('the global options', () => {
@@ -112,6 +122,41 @@ describe('the global options that may be left out', () => {
     { env: { CALLS_REGION: 'north' }, region: { kind: 'given', value: 'north' } },
   ])('an optional global with the environment $env is $region.kind', ({ env, region }) => {
     expect(readGlobals(OPTIONAL, [], env)).toStrictEqual({ config: { ok: true, value: { region } }, rest: [] })
+  })
+})
+
+describe('a global switch', () => {
+  let read: readonly unknown[]
+
+  beforeAll(() => {
+    read = [
+      readGlobals(SWITCHES, [], {}),
+      readGlobals(SWITCHES, [], { CALLS_VERBOSE: '1' }),
+      readGlobals(SWITCHES, [], { CALLS_VERBOSE: 'true' }),
+      readGlobals(SWITCHES, [], { CALLS_VERBOSE: '0' }),
+      readGlobals(SWITCHES, [], { CALLS_VERBOSE: 'false' }),
+      readGlobals(SWITCHES, ['--quiet'], { CALLS_VERBOSE: 'true' }),
+      readGlobals(SWITCHES, [], { CALLS_VERBOSE: 'yes' }),
+    ].map(({ config }) => config)
+  })
+
+  it('a global switch leaves the word after it to the command', () => {
+    expect(readGlobals(SWITCHES, ['--verbose', 'calls', '--', '--quiet'], {})).toStrictEqual({
+      config: { ok: true, value: { verbose: true } },
+      rest: ['calls', '--', '--quiet'],
+    })
+  })
+
+  it('a global switch that is not given is read from its variable, and refuses a value that is not one of the four', () => {
+    expect(read).toStrictEqual([
+      { ok: true, value: { verbose: false } },
+      { ok: true, value: { verbose: true } },
+      { ok: true, value: { verbose: true } },
+      { ok: true, value: { verbose: false } },
+      { ok: true, value: { verbose: false } },
+      { ok: true, value: { verbose: false } },
+      { ok: false, error: { kind: 'unlisted-variable', env: 'CALLS_VERBOSE', values: ['1', 'true', '0', 'false'] } },
+    ])
   })
 })
 

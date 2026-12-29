@@ -112,6 +112,42 @@ const WITH_SETTINGS: OpenCliTemplate = {
   },
 }
 
+const WITH_SWITCH: OpenCliTemplate = {
+  opencli: '0.1',
+  info: { title: 'calls' },
+  command: {
+    name: 'calls',
+    description: 'Reads phone calls.',
+    options: [
+      {
+        name: '--color',
+        description: 'Use colours.',
+        required: false,
+        arguments: [],
+        metadata: [
+          { name: 'negation', value: '--no-color' },
+          { name: 'default', value: true },
+        ],
+      },
+    ],
+    arguments: [],
+    commands: [],
+    exitCodes: [],
+    metadata: [],
+  },
+}
+
+const SWITCH_HELP = `Usage: calls [options]
+
+Reads phone calls.
+
+Global options:
+  [--color | --no-color]  Use colours. Default: true.
+  -h, --help              Print this help.
+  --version               Print the version.
+  --opencli               Print the OpenCLI document.
+`
+
 const SETTINGS_HELP = `Usage: calls [options]
 
 Reads phone calls.
@@ -211,6 +247,10 @@ describe('help', () => {
 
   it('--help lists an environment global under Environment and not under the global options', () => {
     expect(helpText(WITH_SETTINGS, ['--help'])).toBe(SETTINGS_HELP)
+  })
+
+  it('--help shows the negation of a switch beside its flag', () => {
+    expect(helpText(WITH_SWITCH, ['--help'])).toBe(SWITCH_HELP)
   })
 
   it('--help with no command prints the help of the whole cli', () => {

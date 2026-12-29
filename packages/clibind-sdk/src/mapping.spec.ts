@@ -108,8 +108,41 @@ describe('the mapping schema', () => {
       error: {
         kind: 'invalid-mapping',
         issues: [
-          { path: ['globals', '0', 'kind'], message: "Invalid discriminator value. Expected 'option' | 'environment'" },
+          { path: ['globals', '0', 'kind'], message: "Invalid discriminator value. Expected 'option' | 'switch' | 'environment'" },
           { path: ['globals', '1'], message: 'Unrecognized key: "flag"' },
+        ],
+      },
+    })
+  })
+
+  it('a switch with no default or no negation is refused naming the path', () => {
+    expect(
+      parseMapping({
+        ...CALLS_MAPPING,
+        globals: [
+          {
+            kind: 'switch',
+            flag: '--verbose',
+            env: 'CALLS_VERBOSE',
+            field: ['verbose'],
+            negation: { kind: 'none' },
+            description: 'Say more.',
+          },
+        ],
+        commands: [
+          {
+            ...LIST,
+            input: [{ kind: 'switch', flag: '--details', field: ['options', 'details'], default: false, description: 'Print details.' }],
+          },
+        ],
+      }),
+    ).toStrictEqual({
+      ok: false,
+      error: {
+        kind: 'invalid-mapping',
+        issues: [
+          { path: ['globals', '0', 'default'], message: 'Invalid input: expected boolean, received undefined' },
+          { path: ['commands', '0', 'input', '0', 'negation'], message: 'Invalid input: expected object, received undefined' },
         ],
       },
     })

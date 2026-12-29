@@ -10,6 +10,8 @@ An entry of `globals` states its `kind`. An `"option"` is read from its flag, th
 
 Each of them also states its `type`: `"string"`, `"number"` or a list of accepted words, such as `{ "kind": "choice", "values": ["open", "closed"] }`. The words are checked against the SDK's field, and the SDK receives them as their literal types. Any other word is a usage error that lists the accepted ones, and upper and lower case matter.
 
+A `"switch"`, in a command or in `globals`, takes no value and fills its field with `true` or `false`. It states its `default`, and in `negation` the flag that turns it off, such as `{ "kind": "flag", "flag": "--no-color" }`, or `{ "kind": "none" }`. A switch that is on by default needs a negation. When both flags are given, the last one wins. A global switch that is not given is read from its environment variable, which holds `1`, `true`, `0` or `false`.
+
 ## Packages
 
 The workspace's packages:
