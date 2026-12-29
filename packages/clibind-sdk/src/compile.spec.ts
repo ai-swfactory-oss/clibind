@@ -110,6 +110,26 @@ const WITH_CLOCK = `    createCalls(
     ),
 `
 
+const WITH_REPORT = `  (config, report) =>
+    createCalls(
+      {
+        account: config.account,
+      },
+      { onProgress: report },
+    ),
+  (command, stream) =>
+    stream(
+      {
+        words: ['calls', 'watch'],
+        input: {},
+        output: 'line-stream',
+        exits: [],
+      },
+      sdk => sdk.calls.watch(),
+    ),
+)
+`
+
 const OPENCLI = `{
   "opencli": "0.1",
   "info": {
@@ -635,6 +655,7 @@ describe('compiling a mapping', () => {
   let again: readonly unknown[]
   let oneObject: string
   let clocked: string
+  let reporting: string
   let recent: string
   let byState: string
   let longChoice: string
@@ -829,6 +850,45 @@ describe('compiling a mapping', () => {
     )
     assert(withClock.ok, 'the mapping of the sdk with a clock is refused')
     clocked = withClock.value.map(({ bytes }) => decoder.decode(bytes)).join('')
+    const withReport = compile(
+      {
+        entries: [
+          ...tree.entries.slice(0, 3),
+          {
+            path: 'packages/calls-sdk/src/index.ts',
+            kind: 'file',
+            content: encoder.encode(
+              CALLS_SDK.replace(
+                '(config: { readonly account: string })',
+                '(config: { readonly account: string }, options: { readonly onProgress: (message: string) => void })',
+              ).replace('readonly count: () => Promise<number>', 'readonly watch: () => AsyncIterable<Result<string, NotFound>>'),
+            ),
+            executable: false,
+            links: 1,
+          },
+        ],
+      },
+      {
+        ...CALL,
+        mapping: {
+          ...CALLS_MAPPING,
+          sdk: { package: '@example/calls-sdk', create: 'createCalls', report: { kind: 'option', name: 'onProgress' } },
+          commands: [
+            {
+              ...LIST,
+              words: ['calls', 'watch'],
+              operation: ['calls', 'watch'],
+              input: [],
+              constants: [],
+              output: 'line-stream',
+              exits: {},
+            },
+          ],
+        },
+      },
+    )
+    assert(withReport.ok, 'the mapping of the sdk that reports is refused')
+    reporting = withReport.value.map(({ bytes }) => decoder.decode(bytes)).join('')
   })
 
   it('compiling the calls mapping returns the cli.ts and opencli document written out in the spec', () => {
@@ -903,6 +963,10 @@ describe('compiling a mapping', () => {
 
   it('an sdk that takes a clock port is created with the standard clock', () => {
     expect(clocked).toContain(WITH_CLOCK)
+  })
+
+  it('an sdk with a report option is created with the function of the runtime', () => {
+    expect(reporting).toContain(WITH_REPORT)
   })
 
   it('a package with no package.json is refused naming its directory', () => {

@@ -6,6 +6,7 @@ import type { CliMapping, CommandMapping } from './mapping'
 import { headOf } from './path-segments'
 import { argumentShapes, configShape, constantTypeOf, inputTypeOf, shapeType } from './shape'
 import { STANDARD_TYPES } from './standard-types'
+import { isStreamForm } from './stream-form'
 
 export type SdkCheck<P extends string> =
   | { readonly kind: 'fits'; readonly ports: readonly P[] }
@@ -54,6 +55,7 @@ const HELPERS = [
   'type OptionsOf<F> = F extends (config: never, options: infer O) => unknown ? O : never',
   'type PortsOf<O> = O extends { readonly ports: infer P } ? P : {}',
   'type Ports = PortsOf<OptionsOf<typeof create>>',
+  'type ItemOf<S> = S extends AsyncIterable<infer R> ? R : never',
 ]
 
 const encoder = new TextEncoder()
@@ -126,6 +128,20 @@ const portsCheck = (known: readonly string[]): TypeCheck => ({
   message: detail => `the sdk takes a port that has no known adapter: ${detail}`,
 })
 
+const reportChecks = ({ sdk: { create, report } }: CliMapping): readonly TypeCheck[] =>
+  report.kind === 'none'
+    ? []
+    : [
+        {
+          line: `type Report = ${within('OptionsOf<typeof create>', [report.name])}`,
+          message: () => `the mapping reports to the option ${report.name}, which the sdk's ${create} does not take`,
+        },
+        {
+          line: 'type ReportValue = Must<(message: string) => void, Report>',
+          message: detail => `the option ${report.name} of the sdk's ${create} cannot take the reported messages: ${detail}`,
+        },
+      ]
+
 const CONFIG = 'Parameters<typeof create>[0]'
 
 const globalStages = (mapping: CliMapping): Stages => [
@@ -158,12 +174,52 @@ const fieldBase = (command: CommandMapping, operation: string, field: readonly s
   return within(`Parameters<${operation}>[${String(command.arguments.indexOf(headOf(field)))}]`, field.slice(1))
 }
 
+const returnedCheck = (command: CommandMapping, operation: string, returned: string): TypeCheck => {
+  const names = `${labelOf(command)} names the operation ${command.operation.join('.')}`
+  return isStreamForm(command.output)
+    ? {
+        line: `type ${returned} = Must<ReturnType<${operation}>, AsyncIterable<Ok<unknown> | Err<Failure>>>`,
+        message: detail => `${names}, which must return AsyncIterable<Result<T, F>> for a stream, with kind and message in F: ${detail}`,
+      }
+    : {
+        line: `type ${returned} = Must<ReturnType<${operation}>, Promise<Ok<unknown> | Err<Failure>>>`,
+        message: detail => `${names}, which must return Promise<Result<T, F>> with kind and message in F: ${detail}`,
+      }
+}
+
+const printedChecks = (command: CommandMapping, id: string, result: string): readonly TypeCheck[] => {
+  const label = labelOf(command)
+  const operationName = command.operation.join('.')
+  const value = `Extract<${result}, { readonly ok: true }>['value']`
+  switch (command.output) {
+    case 'lines':
+      return [
+        {
+          line: `type Lines${id} = Must<${value}, readonly string[]>`,
+          message: detail => `${label} prints lines, but the operation ${operationName} does not return a list of strings: ${detail}`,
+        },
+      ]
+    case 'line-stream':
+      return [
+        {
+          line: `type Lines${id} = Must<${value}, string>`,
+          message: detail => `${label} prints a stream of lines, but an item of the operation ${operationName} is not a string: ${detail}`,
+        },
+      ]
+    case 'json':
+    case 'json-stream':
+    case 'exit-code':
+      return []
+  }
+}
+
 const commandStages = (command: CommandMapping, index: number): Stages => {
   const id = String(index)
   const label = labelOf(command)
   const operationName = command.operation.join('.')
   const operation = `Operation${id}`
   const returned = `Returned${id}`
+  const result = `${isStreamForm(command.output) ? 'ItemOf' : 'Awaited'}<${returned}>`
   const fills = [
     ...command.input.map(input => ({ filler: inputLabelOf(command, input), field: input.field, type: inputTypeOf(input) })),
     ...command.constants.map(constant => ({ filler: label, field: constant.field, type: constantTypeOf(constant) })),
@@ -175,13 +231,7 @@ const commandStages = (command: CommandMapping, index: number): Stages => {
         message: () => `${label} names the operation ${operationName}, which the sdk does not have`,
       },
     ],
-    [
-      {
-        line: `type ${returned} = Must<ReturnType<${operation}>, Promise<Ok<unknown> | Err<Failure>>>`,
-        message: detail =>
-          `${label} names the operation ${operationName}, which must return Promise<Result<T, F>> with kind and message in F: ${detail}`,
-      },
-    ],
+    [returnedCheck(command, operation, returned)],
     [
       ...fills.flatMap(({ filler, field, type }, at): readonly TypeCheck[] => {
         const name = field.join('.')
@@ -199,19 +249,11 @@ const commandStages = (command: CommandMapping, index: number): Stages => {
       }),
       ...Object.keys(command.exits).map(
         (kind, at): TypeCheck => ({
-          line: `type Exit${id}_${String(at)} = Must<${JSON.stringify(kind)}, Extract<Awaited<${returned}>, { readonly ok: false }>['error']['kind']>`,
+          line: `type Exit${id}_${String(at)} = Must<${JSON.stringify(kind)}, Extract<${result}, { readonly ok: false }>['error']['kind']>`,
           message: () => `${label} declares an exit code for the failure ${kind}, which the operation ${operationName} cannot return`,
         }),
       ),
-      ...(command.output === 'lines'
-        ? [
-            {
-              line: `type Lines${id} = Must<Extract<Awaited<${returned}>, { readonly ok: true }>['value'], readonly string[]>`,
-              message: (detail: string) =>
-                `${label} prints lines, but the operation ${operationName} does not return a list of strings: ${detail}`,
-            },
-          ]
-        : []),
+      ...printedChecks(command, id, result),
     ],
     [
       {
@@ -223,7 +265,13 @@ const commandStages = (command: CommandMapping, index: number): Stages => {
 }
 
 export const checkSdk = <P extends string>(tree: Tree, directory: string, mapping: CliMapping, knownPorts: readonly P[]): SdkCheck<P> => {
-  const sdkStages: Stages = [[importCheck(mapping)], [createdCheck(mapping)], [portsCheck(knownPorts)], ...globalStages(mapping)]
+  const sdkStages: Stages = [
+    [importCheck(mapping)],
+    [createdCheck(mapping)],
+    [portsCheck(knownPorts)],
+    reportChecks(mapping),
+    ...globalStages(mapping),
+  ]
   const commands = mapping.commands.map(commandStages)
   const failures = failuresOf(tree, directory, [
     ...linesOf(sdkStages),

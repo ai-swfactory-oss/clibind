@@ -59,3 +59,57 @@ describe('a failure with a declared exit code', () => {
     expect(run).toStrictEqual({ exitCodes: [3], output: [{ stream: 'stderr', text: 'there is no such number\n' }] })
   })
 })
+
+describe('a stream that fails with a declared exit code', () => {
+  let run: unknown
+
+  beforeAll(async () => {
+    const terminal = createMemoryTerminal({ input: '', output: [], closed: [], writes: { kind: 'immediate' } })
+    const process = createMemoryOwnProcess({ exitCodes: [] })
+    const created = createMemoryFiles({ entries: [] })
+    assert(created.kind === 'files', 'the empty tree is refused')
+    await published.createClibindRuntime({ ports: { terminal, process, files: created.files } }).main(
+      {
+        argv: ['follow'],
+        env: {},
+        versionFrom: { packageName: 'numbers', fromPath: 'numbers/dist/cli.js' },
+        opencli: {
+          opencli: '0.1',
+          info: { title: 'numbers' },
+          command: {
+            name: 'numbers',
+            description: 'Holds numbers.',
+            hidden: false,
+            options: [],
+            arguments: [],
+            commands: [],
+            exitCodes: [],
+            metadata: [],
+          },
+        },
+        globals: {},
+      },
+      config => ({ ok: true, value: config }),
+      (_, stream) =>
+        stream(
+          { words: ['follow'], input: {}, output: 'line-stream', exits: [{ kind: 'offline', code: published.failureCodeOf(4) }] },
+          async function* () {
+            await Promise.resolve()
+            yield { ok: true, value: '+15550100' }
+            yield { ok: false, error: { kind: 'offline', message: 'the exchange is offline' } }
+          },
+        ),
+    )
+    run = { exitCodes: process.state().exitCodes, output: terminal.state().output }
+  })
+
+  it('a stream that fails with the kind offline, declared as 4, keeps its first item on stdout and exits 4', () => {
+    expect(run).toStrictEqual({
+      exitCodes: [4],
+      output: [
+        { stream: 'stdout', text: '+15550100\n' },
+        { stream: 'stderr', text: 'the exchange is offline\n' },
+      ],
+    })
+  })
+})

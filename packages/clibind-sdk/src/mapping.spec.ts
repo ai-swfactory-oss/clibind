@@ -17,6 +17,16 @@ describe('the mapping schema', () => {
     })
   })
 
+  it('an sdk with no report is refused naming its path', () => {
+    expect(parseMapping({ ...CALLS_MAPPING, sdk: { package: '@example/calls-sdk', create: 'createCalls' } })).toStrictEqual({
+      ok: false,
+      error: {
+        kind: 'invalid-mapping',
+        issues: [{ path: ['sdk', 'report'], message: 'Invalid input: expected object, received undefined' }],
+      },
+    })
+  })
+
   it('a command with no arguments key is refused naming its path', () => {
     expect(
       parseMapping({

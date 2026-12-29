@@ -19,7 +19,9 @@ export type {
   OutputForm,
   PositionalMapping,
   PresenceMapping,
+  ReportMapping,
   ScalarType,
+  SdkMapping,
   SwitchMapping,
   TypeMapping,
 } from './mapping'

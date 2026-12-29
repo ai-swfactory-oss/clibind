@@ -12,6 +12,8 @@ export interface CommandFailure {
 
 export type OutputForm = 'json' | 'lines' | 'exit-code'
 
+export type StreamForm = 'line-stream' | 'json-stream'
+
 export type OutputFormOf<T> = unknown extends T ? OutputForm : [T] extends [readonly string[]] ? OutputForm : Exclude<OutputForm, 'lines'>
 
 export interface Ending {
@@ -29,12 +31,14 @@ interface NotLines {
   readonly kind: 'not-lines'
 }
 
-export const exitCodeOr = (value: number, otherwise: ExitCode): ExitCode => {
+const exitCodeOr = (value: number, otherwise: ExitCode): ExitCode => {
   const checked = exitCodeOf(value)
   return checked.ok ? checked.value : otherwise
 }
 
 const EXIT_USAGE = exitCodeOr(64, EXIT_FAILURE)
+
+export const EXIT_BROKEN_PIPE = exitCodeOr(141, EXIT_FAILURE)
 
 export const printed = (text: string): Ending => ({ kind: 'result', text, exitCode: EXIT_SUCCESS })
 
@@ -86,12 +90,12 @@ const declaredCode = (exits: readonly FailureExit<string>[], kind: string): Exit
   return exitCodeOr(exit.value.code.failureCode, EXIT_FAILURE)
 }
 
-const failureText = (form: OutputForm, failure: CommandFailure): string => {
+const failureText = (form: OutputForm | StreamForm, failure: CommandFailure): string => {
   const json = jsonLine({ error: failure })
-  return form === 'json' && json.ok ? json.value : `${failure.message}\n`
+  return (form === 'json' || form === 'json-stream') && json.ok ? json.value : `${failure.message}\n`
 }
 
-export const failureEnding = (form: OutputForm, exits: readonly FailureExit<string>[], failure: CommandFailure): Ending => ({
+export const failureEnding = (form: OutputForm | StreamForm, exits: readonly FailureExit<string>[], failure: CommandFailure): Ending => ({
   kind: 'stopped',
   text: failureText(form, failure),
   exitCode: declaredCode(exits, failure.kind),

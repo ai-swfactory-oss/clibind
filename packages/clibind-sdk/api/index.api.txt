@@ -1,5 +1,5 @@
 ChoiceMapping: interface ChoiceMapping { readonly kind: 'choice'; readonly values: readonly string[]; }
-CliMapping: interface CliMapping { readonly name: string; readonly description: string; readonly sdk: { readonly create: string; readonly package: string; }; readonly globals: readonly GlobalMapping[]; readonly groups: Readonly<Record<string, string>>; readonly commands: readonly CommandMapping[]; }
+CliMapping: interface CliMapping { readonly name: string; readonly description: string; readonly sdk: SdkMapping; readonly globals: readonly GlobalMapping[]; readonly groups: Readonly<Record<string, string>>; readonly commands: readonly CommandMapping[]; }
 CliOutput: interface CliOutput { readonly stdout: string; readonly exitCode: number; }
 Clibind: interface Clibind { readonly compile: (request: CompileRequest) => Promise<Result<readonly string[], CompileFailure>>; }
 ClibindConfig: type ClibindConfig = Readonly<Record<string, never>>;
@@ -30,7 +30,7 @@ OperationResult: type OperationResult = LinesResult | JsonResult | PorcelainResu
 OptionMapping: interface OptionMapping { readonly kind: 'option'; readonly flag: string; readonly field: readonly string[]; readonly type: TypeMapping; readonly presence: PresenceMapping; readonly description: string; readonly hidden: boolean; }
 Outcome: type Outcome = 'success' | FailureCategory;
 OutputFailed: interface OutputFailed { readonly success: false; readonly category: FailureCategory; readonly message: string; }
-OutputForm: type OutputForm = 'json' | 'lines' | 'exit-code';
+OutputForm: type OutputForm = 'json' | 'lines' | 'exit-code' | 'line-stream' | 'json-stream';
 OutputRead: interface OutputRead { readonly success: true; readonly result: OperationResult; }
 Parser: type Parser = 'lines' | 'json' | 'porcelain-v2' | 'exit-code';
 PorcelainChanged: interface PorcelainChanged { readonly kind: 'changed' | 'unmerged'; readonly xy: string; readonly path: string; }
@@ -43,7 +43,9 @@ PositionalMapping: interface PositionalMapping { readonly kind: 'positional'; re
 PresenceMapping: type PresenceMapping = { readonly kind: 'required'; } | { readonly kind: 'defaulted'; readonly value: string | number; } | { readonly kind: 'optional'; };
 RefusedCompile: interface RefusedCompile { readonly kind: 'refused-compile'; readonly diagnostics: readonly CompileDiagnostic[]; readonly message: string; }
 RefusedMapping: interface RefusedMapping { readonly kind: 'refused-mapping'; readonly path: string; readonly issues: readonly MappingIssue[]; readonly message: string; }
+ReportMapping: type ReportMapping = { readonly kind: 'none'; } | { readonly kind: 'option'; readonly name: string; };
 ScalarType: type ScalarType = 'string' | 'number';
+SdkMapping: interface SdkMapping { readonly package: string; readonly create: string; readonly report: ReportMapping; }
 SwitchMapping: interface SwitchMapping { readonly kind: 'switch'; readonly flag: string; readonly field: readonly string[]; readonly default: boolean; readonly negation: NegationMapping; readonly description: string; readonly hidden: boolean; }
 TypeMapping: type TypeMapping = ScalarType | ChoiceMapping;
 UnreadableMapping: interface UnreadableMapping { readonly kind: 'unreadable-mapping'; readonly path: string; readonly message: string; }

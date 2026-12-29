@@ -127,7 +127,7 @@ const readInput = (name: string, input: CommandInput, argument: Found<string>, r
   }
 }
 
-const readInputs = <I extends CommandInputs>(inputs: I, words: readonly string[]): Result<InputValues<I>, CommandUsageError> => {
+export const readInputs = <I extends CommandInputs>(inputs: I, words: readonly string[]): Result<InputValues<I>, CommandUsageError> => {
   const read = readWords(inputs, words)
   if (!read.ok) return read
   const { positionals } = read.value

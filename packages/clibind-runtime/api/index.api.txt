@@ -6,7 +6,7 @@ ClibindRuntime: interface ClibindRuntime { readonly main: <const G extends Globa
 ClibindRuntimeOptions: interface ClibindRuntimeOptions { readonly ports: ClibindRuntimePorts; }
 ClibindRuntimePorts: interface ClibindRuntimePorts { readonly terminal: Terminal; readonly process: OwnProcess; readonly files: Files; }
 Command: interface Command<Sdk> { readonly words: readonly string[]; readonly prepare: (words: readonly string[]) => Result<CommandCall<Sdk>, CommandUsageError>; }
-CommandArgument: type CommandArgument<Sdk> = (command: DefineCommand<Sdk>) => Command<Sdk>;
+CommandArgument: type CommandArgument<Sdk> = (command: DefineCommand<Sdk>, stream: DefineStreamCommand<Sdk>) => Command<Sdk>;
 CommandCall: type CommandCall<Sdk> = (sdk: Sdk) => Promise<Ending>;
 CommandDefinition: interface CommandDefinition<I extends CommandInputs, T, F extends CommandFailure> { readonly words: readonly string[]; readonly input: I; readonly output: OutputFormOf<T>; readonly exits: readonly FailureExit<F['kind']>[]; }
 CommandFailure: interface CommandFailure { readonly kind: string; readonly message: string; }
@@ -14,8 +14,9 @@ CommandInput: type CommandInput = PositionalInput | OptionInput | SwitchInput;
 CommandInputs: type CommandInputs = Readonly<Record<string, CommandInput>>;
 CommandUsageError: type CommandUsageError = { readonly flag: string; readonly kind: 'missing-option'; } | { readonly flag: string; readonly kind: 'option-without-value'; } | { readonly flag: string; readonly kind: 'unknown-option'; } | { readonly flag: string; readonly kind: 'mistyped-option'; readonly text: string; readonly type: ScalarType; } | { readonly flag: string; readonly kind: 'unlisted-option'; readonly text: string; readonly values: readonly string[]; } | { readonly kind: 'missing-argument'; readonly name: string; } | { readonly kind: 'mistyped-argument'; readonly name: string; readonly text: string; readonly type: ScalarType; } | { readonly kind: 'unlisted-argument'; readonly name: string; readonly text: string; readonly values: readonly string[]; } | { readonly kind: 'unexpected-arguments'; readonly words: readonly string[]; } | { readonly kind: 'unreadable-input'; };
 ConfigOf: type ConfigOf<G extends GlobalInputs> = { readonly [K in keyof G]: GlobalValueOf<G[K]>; };
-CreateSdk: type CreateSdk<G extends GlobalInputs, Sdk, F extends CommandFailure> = (config: ConfigOf<G>) => Result<Sdk, F>;
+CreateSdk: type CreateSdk<G extends GlobalInputs, Sdk, F extends CommandFailure> = (config: ConfigOf<G>, report: Report) => Result<Sdk, F>;
 DefineCommand: type DefineCommand<Sdk> = <const I extends CommandInputs, T, F extends CommandFailure>(definition: CommandDefinition<I, T, F>, run: (sdk: Sdk, input: InputValues<I>) => Promise<Result<T, F>>) => Command<Sdk>;
+DefineStreamCommand: type DefineStreamCommand<Sdk> = <const I extends CommandInputs, T, F extends CommandFailure>(definition: StreamDefinition<I, T, F>, run: (sdk: Sdk, input: InputValues<I>) => AsyncIterable<Result<T, F>>) => Command<Sdk>;
 Ending: interface Ending { readonly kind: 'result' | 'stopped'; readonly text: string; readonly exitCode: ExitCode; }
 Env: type Env = Readonly<Record<string, string | undefined>>;
 EnvironmentInput: type EnvironmentInput = TypedInput & { readonly env: string; readonly kind: 'environment'; };
@@ -48,8 +49,12 @@ OutputFormOf: type OutputFormOf<T> = unknown extends T ? OutputForm : [ T ] exte
 OwnVersionRequest: interface OwnVersionRequest { readonly packageName: string; readonly fromPath: string; }
 PositionalInput: type PositionalInput = TypedInput & { readonly kind: 'positional'; };
 Presence: type Presence<T> = { readonly kind: 'required'; } | { readonly kind: 'defaulted'; readonly value: T; } | { readonly kind: 'optional'; };
+Report: type Report = (message: string) => void;
 ScalarOf: type ScalarOf<T extends ScalarType> = T extends 'number' ? number : string;
 ScalarType: type ScalarType = 'string' | 'number';
+StreamDefinition: interface StreamDefinition<I extends CommandInputs, T, F extends CommandFailure> { readonly words: readonly string[]; readonly input: I; readonly output: StreamFormOf<T>; readonly exits: readonly FailureExit<F['kind']>[]; }
+StreamForm: type StreamForm = 'line-stream' | 'json-stream';
+StreamFormOf: type StreamFormOf<T> = unknown extends T ? StreamForm : [ T ] extends [ string ] ? StreamForm : Exclude<StreamForm, 'line-stream'>;
 StringInput: interface StringInput { readonly type: 'string'; readonly presence: Presence<string>; }
 Switch: interface Switch { readonly flag: string; readonly default: boolean; readonly negation: Negation; }
 SwitchInput: interface SwitchInput extends Switch { readonly kind: 'switch'; }

@@ -16,7 +16,15 @@ export type PresenceMapping =
   | { readonly kind: 'defaulted'; readonly value: string | number }
   | { readonly kind: 'optional' }
 
-export type OutputForm = 'json' | 'lines' | 'exit-code'
+export type OutputForm = 'json' | 'lines' | 'exit-code' | 'line-stream' | 'json-stream'
+
+export type ReportMapping = { readonly kind: 'none' } | { readonly kind: 'option'; readonly name: string }
+
+export interface SdkMapping {
+  readonly package: string
+  readonly create: string
+  readonly report: ReportMapping
+}
 
 export interface PositionalMapping {
   readonly kind: 'positional'
@@ -102,7 +110,7 @@ export interface CommandMapping {
 export interface CliMapping {
   readonly name: string
   readonly description: string
-  readonly sdk: { readonly package: string; readonly create: string }
+  readonly sdk: SdkMapping
   readonly globals: readonly GlobalMapping[]
   readonly groups: Readonly<Record<string, string>>
   readonly commands: readonly CommandMapping[]
@@ -181,14 +189,19 @@ const commandSchema = z.strictObject({
   hidden,
   input: z.array(inputSchema),
   constants: z.array(z.strictObject({ field, value: z.json() })),
-  output: z.enum(['json', 'lines', 'exit-code']),
+  output: z.enum(['json', 'lines', 'exit-code', 'line-stream', 'json-stream']),
   exits: z.record(text, z.number()),
 })
+
+const report = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('none') }),
+  z.strictObject({ kind: z.literal('option'), name: z.string().regex(IDENTIFIER) }),
+])
 
 export const mappingSchema = z.strictObject({
   name: z.string().regex(WORD),
   description: text,
-  sdk: z.strictObject({ package: z.string().regex(PACKAGE), create: z.string().regex(IDENTIFIER) }),
+  sdk: z.strictObject({ package: z.string().regex(PACKAGE), create: z.string().regex(IDENTIFIER), report }),
   globals: z.array(globalSchema),
   groups: z.record(text, text),
   commands: z.array(commandSchema).min(1),

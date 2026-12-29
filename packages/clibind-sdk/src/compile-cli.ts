@@ -14,10 +14,12 @@ import type {
   GlobalSwitchMapping,
   InputMapping,
   PresenceMapping,
+  ReportMapping,
   SwitchMapping,
   TypeMapping,
 } from './mapping'
 import { argumentShapes, configShape, nameIn, shapeExpression } from './shape'
+import { isStreamForm } from './stream-form'
 
 export type KnownPort = 'clock' | 'files'
 
@@ -94,20 +96,25 @@ const PORT_ADAPTERS: Readonly<Record<KnownPort, PortAdapter>> = {
   files: { create: NODE_FILES, arguments: [inline([{ key: 'root', value: call(member(identifier('process'), 'cwd'), []) }])] },
 }
 
-const portsRecord = (ports: readonly KnownPort[]): Expression =>
-  inline([
-    {
-      key: 'ports',
-      value: inline(ports.map(port => ({ key: port, value: created(PORT_ADAPTERS[port].create, PORT_ADAPTERS[port].arguments) }))),
-    },
-  ])
+const portsEntry = (ports: readonly KnownPort[]): RecordEntry => ({
+  key: 'ports',
+  value: inline(ports.map(port => ({ key: port, value: created(PORT_ADAPTERS[port].create, PORT_ADAPTERS[port].arguments) }))),
+})
+
+const sdkOptions = (report: ReportMapping, ports: readonly KnownPort[]): readonly RecordEntry[] => [
+  ...(ports.length === 0 ? [] : [portsEntry(ports)]),
+  ...(report.kind === 'option' ? [{ key: report.name, value: identifier('report') }] : []),
+]
+
+const sdkParameters = ({ sdk, globals }: CliMapping): readonly string[] => {
+  if (sdk.report.kind === 'option') return ['config', 'report']
+  return globals.length === 0 ? [] : ['config']
+}
 
 const createSdk = (mapping: CliMapping, ports: readonly KnownPort[]): Expression => {
-  const config = mapping.globals.length === 0 && ports.length === 0 ? [] : [shapeExpression(configShape(mapping.globals))]
-  return arrow(
-    mapping.globals.length === 0 ? [] : ['config'],
-    call(identifier(mapping.sdk.create), ports.length === 0 ? config : [...config, portsRecord(ports)]),
-  )
+  const options = sdkOptions(mapping.sdk.report, ports)
+  const config = mapping.globals.length === 0 && options.length === 0 ? [] : [shapeExpression(configShape(mapping.globals))]
+  return arrow(sdkParameters(mapping), call(identifier(mapping.sdk.create), options.length === 0 ? config : [...config, inline(options)]))
 }
 
 const versionFrom = (packageName: string): Expression =>
@@ -218,8 +225,10 @@ const operationCall = (command: CommandMapping): Expression =>
     call(command.operation.reduce(member, identifier('sdk')), argumentShapes(command).map(shapeExpression)),
   )
 
-const commandArgument = (command: CommandMapping): Expression =>
-  arrow(['command'], call(identifier('command'), [definition(command), operationCall(command)]))
+const commandArgument = (command: CommandMapping): Expression => {
+  const names = isStreamForm(command.output) ? ['command', 'stream'] : ['command']
+  return arrow(names, call(identifier(names.slice(-1).join('')), [definition(command), operationCall(command)]))
+}
 
 const runtime = (): Expression =>
   created(CREATE_RUNTIME, [

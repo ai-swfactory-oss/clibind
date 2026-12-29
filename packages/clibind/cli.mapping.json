@@ -1,7 +1,7 @@
 {
   "name": "clibind",
   "description": "Compile a CLI from a mapping and the SDK it names.",
-  "sdk": { "package": "@ai-swfactory-oss/clibind-sdk", "create": "createClibind" },
+  "sdk": { "package": "@ai-swfactory-oss/clibind-sdk", "create": "createClibind", "report": { "kind": "none" } },
   "globals": [],
   "groups": {},
   "commands": [

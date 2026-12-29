@@ -111,7 +111,7 @@ export const BY_STATE: CommandMapping = {
 export const CALLS_MAPPING: CliMapping = {
   name: 'calls',
   description: 'Reads phone calls.',
-  sdk: { package: '@example/calls-sdk', create: 'createCalls' },
+  sdk: { package: '@example/calls-sdk', create: 'createCalls', report: { kind: 'none' } },
   globals: [
     {
       kind: 'option',
@@ -165,7 +165,7 @@ export const CALLS_MAPPING: CliMapping = {
 export const CLOCK_MAPPING: CliMapping = {
   name: 'clock',
   description: 'Tells the time.',
-  sdk: { package: '@example/clock-sdk', create: 'createClock' },
+  sdk: { package: '@example/clock-sdk', create: 'createClock', report: { kind: 'none' } },
   globals: [],
   groups: {},
   commands: [

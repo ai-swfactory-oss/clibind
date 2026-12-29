@@ -321,6 +321,192 @@ describe('main with a setting that is read only from the environment', () => {
   })
 })
 
+const STREAM_CASES: readonly Case[] = [
+  { name: 'reported', argv: ['calls', 'count'], closed: [] },
+  { name: 'reported failure', argv: ['calls', 'lost'], closed: [] },
+  { name: 'reported to nobody', argv: ['calls', 'count'], closed: ['stderr'] },
+  { name: 'followed', argv: ['calls', 'follow'], closed: [] },
+  { name: 'closed', argv: ['calls', 'follow'], closed: ['stdout'] },
+  { name: 'failed part way', argv: ['calls', 'break'], closed: [] },
+  { name: 'empty', argv: ['calls', 'none'], closed: [] },
+  { name: 'json', argv: ['calls', 'export'], closed: [] },
+]
+
+describe('main with progress and streams', () => {
+  let runs: Readonly<Record<string, unknown>>
+
+  beforeAll(async () => {
+    const created = createMemoryFiles({ entries: [] })
+    assert(created.kind === 'files', 'the empty tree is refused')
+    const { files } = created
+    const entries = await Promise.all(
+      STREAM_CASES.map(async ({ name, argv, closed }) => {
+        const terminal = createMemoryTerminal({ input: '', output: [], closed, writes: { kind: 'immediate' } })
+        const process = createMemoryOwnProcess({ exitCodes: [] })
+        const writtenBeforeRead: number[] = []
+        const reports: ((message: string) => void)[] = []
+        await createClibindRuntime({ ports: { terminal, process, files } }).main(
+          {
+            argv,
+            env: {},
+            versionFrom: { packageName: 'calls', fromPath: 'calls/dist/cli.js' },
+            opencli: {
+              opencli: '0.1',
+              info: { title: 'calls' },
+              command: {
+                name: 'calls',
+                description: 'Reads calls.',
+                hidden: false,
+                options: [],
+                arguments: [],
+                commands: [],
+                exitCodes: [],
+                metadata: [],
+              },
+            },
+            globals: {},
+          },
+          (config, report) => {
+            reports.push(report)
+            return { ok: true, value: config }
+          },
+          command =>
+            command({ words: ['calls', 'count'], input: {}, output: 'json', exits: [] }, async () => {
+              reports.forEach(report => {
+                report('reading page 1')
+              })
+              await Promise.resolve()
+              reports.forEach(report => {
+                report('reading page 2')
+              })
+              return { ok: true, value: 2 }
+            }),
+          command =>
+            command({ words: ['calls', 'lost'], input: {}, output: 'lines', exits: [] }, async () => {
+              reports.forEach(report => {
+                report('reading page 1')
+              })
+              await Promise.resolve()
+              return { ok: false, error: { kind: 'not-found', message: 'there is no such call' } }
+            }),
+          (_, stream) =>
+            stream({ words: ['calls', 'follow'], input: {}, output: 'line-stream', exits: [] }, async function* () {
+              await Promise.resolve()
+              writtenBeforeRead.push(terminal.state().output.length)
+              yield { ok: true, value: 'one' }
+              writtenBeforeRead.push(terminal.state().output.length)
+              yield { ok: true, value: 'two' }
+              writtenBeforeRead.push(terminal.state().output.length)
+              yield { ok: true, value: 'three' }
+            }),
+          (_, stream) =>
+            stream(
+              {
+                words: ['calls', 'break'],
+                input: {},
+                output: 'line-stream',
+                exits: [],
+              },
+              async function* () {
+                await Promise.resolve()
+                yield { ok: true, value: 'one' }
+                yield { ok: true, value: 'two' }
+                yield { ok: false, error: { kind: 'offline', message: 'the exchange is offline' } }
+                yield { ok: true, value: 'three' }
+              },
+            ),
+          (_, stream) =>
+            stream({ words: ['calls', 'none'], input: {}, output: 'json-stream', exits: [] }, async function* () {
+              yield* await Promise.resolve([])
+            }),
+          (_, stream) =>
+            stream({ words: ['calls', 'export'], input: {}, output: 'json-stream', exits: [] }, async function* () {
+              await Promise.resolve()
+              yield { ok: true, value: { id: 'call-1' } }
+              yield { ok: true, value: { id: 'call-2' } }
+            }),
+        )
+        return [name, { exitCodes: process.state().exitCodes, output: terminal.state().output, writtenBeforeRead }] as const
+      }),
+    )
+    runs = Object.fromEntries(entries)
+  })
+
+  it('reported messages are lines on stderr in their order, and stdout holds only the result', () => {
+    expect(runs.reported).toStrictEqual({
+      exitCodes: [0],
+      output: [
+        { stream: 'stderr', text: 'reading page 1\n' },
+        { stream: 'stderr', text: 'reading page 2\n' },
+        { stream: 'stdout', text: '2\n' },
+      ],
+      writtenBeforeRead: [],
+    })
+  })
+
+  it('reported messages come before the failure message of the command', () => {
+    expect(runs['reported failure']).toStrictEqual({
+      exitCodes: [1],
+      output: [
+        { stream: 'stderr', text: 'reading page 1\n' },
+        { stream: 'stderr', text: 'there is no such call\n' },
+      ],
+      writtenBeforeRead: [],
+    })
+  })
+
+  it('messages reported to a closed stderr change neither the result nor the exit code', () => {
+    expect(runs['reported to nobody']).toStrictEqual({
+      exitCodes: [0],
+      output: [{ stream: 'stdout', text: '2\n' }],
+      writtenBeforeRead: [],
+    })
+  })
+
+  it('each item of a stream is written before the next one is read', () => {
+    expect(runs.followed).toStrictEqual({
+      exitCodes: [0],
+      output: [
+        { stream: 'stdout', text: 'one\n' },
+        { stream: 'stdout', text: 'two\n' },
+        { stream: 'stdout', text: 'three\n' },
+      ],
+      writtenBeforeRead: [0, 1, 2],
+    })
+  })
+
+  it('a stream that fails part way keeps its first items on stdout and exits the code of the failure', () => {
+    expect(runs['failed part way']).toStrictEqual({
+      exitCodes: [1],
+      output: [
+        { stream: 'stdout', text: 'one\n' },
+        { stream: 'stdout', text: 'two\n' },
+        { stream: 'stderr', text: 'the exchange is offline\n' },
+      ],
+      writtenBeforeRead: [],
+    })
+  })
+
+  it('a stream stops being read when stdout is closed and the cli exits 141', () => {
+    expect(runs.closed).toStrictEqual({ exitCodes: [141], output: [], writtenBeforeRead: [0] })
+  })
+
+  it('a stream with no items writes nothing and exits 0', () => {
+    expect(runs.empty).toStrictEqual({ exitCodes: [0], output: [], writtenBeforeRead: [] })
+  })
+
+  it('each item of a json stream is one line of JSON', () => {
+    expect(runs.json).toStrictEqual({
+      exitCodes: [0],
+      output: [
+        { stream: 'stdout', text: '{"id":"call-1"}\n' },
+        { stream: 'stdout', text: '{"id":"call-2"}\n' },
+      ],
+      writtenBeforeRead: [],
+    })
+  })
+})
+
 const ROOT_HELP = `Usage: notes <command> [options]
 
 Keeps notes.

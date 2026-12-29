@@ -4,6 +4,10 @@ clibind binds a command line to an existing TypeScript SDK's typed operations, t
 
 An operation a command calls returns `Promise<Result<T, F>>`, where every failure in `F` has a `kind` and a `message`. A command's `exits` gives a failure kind its exit code. A `field` is a path into what the operation takes. When an operation takes one object, the path starts inside it. When it takes several arguments, `arguments` lists their names in order, and each path starts with one of them.
 
+A command's `output` says how its result is printed: `"json"`, `"lines"` (a list of strings, one per line) or `"exit-code"`, which prints nothing. With `"json-stream"` or `"line-stream"`, the operation returns `AsyncIterable<Result<T, F>>` instead, and each item is one line, written as it arrives. The first failure ends the stream and gives the exit code. When stdout is closed, no more items are read.
+
+An SDK that reports progress takes a function, `(message: string) => void`, as an option of its `create`. The mapping names that option in `sdk.report`, such as `{ "kind": "option", "name": "report" }`, or says `{ "kind": "none" }`. Each message is one line on stderr, and changes neither stdout nor the exit code.
+
 Every positional, option and global option states its `presence`. An input with `{ "kind": "required" }` must be given. One with `{ "kind": "defaulted", "value": 20 }` takes the default when it is left out. One with `{ "kind": "optional" }` may be left out, and its field receives `{ kind: 'given', value }` or `{ kind: 'absent' }`, never `undefined`.
 
 An entry of `globals` states its `kind`. An `"option"` is read from its flag, then from its environment variable, and only then from its presence. An `"environment"` setting, such as a token, has no flag and is read only from its environment variable. No message prints its value.

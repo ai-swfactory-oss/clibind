@@ -4,13 +4,15 @@ import { EXIT_FAILURE, type ExitCode, type OwnProcess } from '@ai-swfactory-oss/
 import type { Terminal, TerminalStream } from '@ai-swfactory-oss/terminal'
 
 import { type Command, command, commandFor, type DefineCommand } from './command'
-import { type CommandFailure, type Ending, exitCodeOr, failed, printed, usageEnding, usageHelp } from './ending'
+import { type CommandFailure, type Ending, EXIT_BROKEN_PIPE, failed, printed, usageEnding, usageHelp } from './ending'
 import type { Found } from './found'
 import { type ConfigOf, type Env, type GlobalInputs, readGlobals } from './globals'
 import { helpText } from './help'
 import { type OpenCliTemplate, openCliText } from './opencli'
 import { createOwnVersionReader, type OwnVersion, type OwnVersionRequest } from './own-version'
+import { createProgress, type Report } from './progress'
 import { readArgv } from './read-argv'
+import { createStreamCommand, type DefineStreamCommand } from './stream-command'
 import { usageMessage } from './usage'
 
 export interface ClibindRuntimePorts {
@@ -31,9 +33,9 @@ export interface MainInput<G extends GlobalInputs> {
   readonly globals: G
 }
 
-export type CreateSdk<G extends GlobalInputs, Sdk, F extends CommandFailure> = (config: ConfigOf<G>) => Result<Sdk, F>
+export type CreateSdk<G extends GlobalInputs, Sdk, F extends CommandFailure> = (config: ConfigOf<G>, report: Report) => Result<Sdk, F>
 
-export type CommandArgument<Sdk> = (command: DefineCommand<Sdk>) => Command<Sdk>
+export type CommandArgument<Sdk> = (command: DefineCommand<Sdk>, stream: DefineStreamCommand<Sdk>) => Command<Sdk>
 
 export interface ClibindRuntime {
   readonly main: <const G extends GlobalInputs, Sdk, F extends CommandFailure>(
@@ -46,8 +48,6 @@ export interface ClibindRuntime {
 interface Defect {
   readonly kind: 'defect'
 }
-
-const EXIT_BROKEN_PIPE = exitCodeOr(141, EXIT_FAILURE)
 
 const openCliEnding = (opencli: OpenCliTemplate, version: string): Ending => {
   const text = openCliText(opencli, version)
@@ -77,23 +77,25 @@ const unmatchedEnding = (opencli: OpenCliTemplate, words: readonly string[]): En
     : usageEnding(usageMessage({ kind: 'unknown-command', words }))
 
 const run = async <G extends GlobalInputs, Sdk, F extends CommandFailure>(
-  files: Files,
+  { files, terminal }: ClibindRuntimePorts,
   input: MainInput<G>,
   createSdk: CreateSdk<G, Sdk, F>,
   commands: readonly CommandArgument<Sdk>[],
+  report: Report,
 ): Promise<Ending> => {
   const answered = await runtimeEnding(files, input.argv, input.versionFrom, input.opencli)
   if (answered.kind === 'found') return answered.value
   const { config, rest } = readGlobals(input.globals, input.argv, input.env)
+  const stream = createStreamCommand<Sdk>(terminal)
   const matched = commandFor(
-    commands.map(define => define(command)),
+    commands.map(define => define(command, stream)),
     rest,
   )
   if (matched.kind === 'not-found') return unmatchedEnding(input.opencli, rest)
   if (!config.ok) return usageEnding(usageMessage(config.error))
   const call = matched.value.prepare(rest.slice(matched.value.words.length))
   if (!call.ok) return usageEnding(usageMessage(call.error))
-  const sdk = createSdk(config.value)
+  const sdk = createSdk(config.value, report)
   return sdk.ok ? call.value(sdk.value) : usageEnding(sdk.error.message)
 }
 
@@ -114,8 +116,10 @@ const written = async (terminal: Terminal, ending: Ending): Promise<ExitCode> =>
 
 export const createClibindRuntime = ({ ports }: ClibindRuntimeOptions): ClibindRuntime => ({
   main: async (input, createSdk, ...commands) => {
-    const ended = await fromPromise(run(ports.files, input, createSdk, commands), (): Defect => ({ kind: 'defect' }))
+    const progress = createProgress(ports.terminal)
+    const ended = await fromPromise(run(ports, input, createSdk, commands, progress.report), (): Defect => ({ kind: 'defect' }))
     const ending = ended.ok ? ended.value : failed('the command stopped on an unexpected error')
+    await progress.settled()
     ports.process.setExitCode(await written(ports.terminal, ending))
   },
 })
