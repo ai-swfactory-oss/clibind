@@ -22,11 +22,9 @@
   ],
   "dependencies": {
     "@ai-swfactory-oss/clibind-sdk": "workspace:*",
-    "@ai-swfactory-oss/files": "^6.0.1",
-    "@ai-swfactory-oss/terminal": "^1.0.0",
-    "commander": "^14.0.3"
-  },
-  "devDependencies": {
-    "@types/node": "^24.0.0"
+    "@ai-swfactory-oss/clibind-runtime": "workspace:*",
+    "@ai-swfactory-oss/files": "8.0.0",
+    "@ai-swfactory-oss/process": "10.0.0",
+    "@ai-swfactory-oss/terminal": "3.0.0"
   }
 }

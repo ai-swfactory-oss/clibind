@@ -1,3 +1,4 @@
+import { err, ok, type Result } from '@ai-swfactory-oss/fp'
 import type { DataValue } from '@ai-swfactory-oss/typescript-source'
 import { z } from 'zod'
 
@@ -45,7 +46,7 @@ export interface ConstantMapping {
 export interface CommandMapping {
   readonly words: readonly string[]
   readonly operation: readonly string[]
-  readonly arguments?: readonly string[]
+  readonly arguments: readonly string[]
   readonly description: string
   readonly input: readonly InputMapping[]
   readonly constants: readonly ConstantMapping[]
@@ -67,9 +68,12 @@ export interface MappingIssue {
   readonly message: string
 }
 
-export type MappingRead =
-  | { readonly kind: 'mapping'; readonly mapping: CliMapping }
-  | { readonly kind: 'invalid-mapping'; readonly issues: readonly MappingIssue[] }
+export interface InvalidMapping {
+  readonly kind: 'invalid-mapping'
+  readonly issues: readonly MappingIssue[]
+}
+
+export type MappingJsonSchema = Readonly<Record<string, unknown>>
 
 const FLAG = /^--?[A-Za-z0-9][-A-Za-z0-9]*$/
 
@@ -98,7 +102,7 @@ const inputSchema = z.discriminatedUnion('kind', [
 const commandSchema = z.strictObject({
   words: z.array(z.string().regex(WORD)).min(1),
   operation: field,
-  arguments: z.array(z.string().regex(IDENTIFIER)).min(1).optional(),
+  arguments: z.array(z.string().regex(IDENTIFIER)),
   description: text,
   input: z.array(inputSchema),
   constants: z.array(z.strictObject({ field, value: z.json() })),
@@ -115,13 +119,15 @@ export const mappingSchema = z.strictObject({
   commands: z.array(commandSchema).min(1),
 })
 
-export const parseMapping = (data: unknown): MappingRead => {
+const JSON_SCHEMA: MappingJsonSchema = z.toJSONSchema(mappingSchema)
+
+export const parseMapping = (data: unknown): Result<CliMapping, InvalidMapping> => {
   const result = mappingSchema.safeParse(data)
-  if (result.success) return { kind: 'mapping', mapping: result.data }
-  return {
+  if (result.success) return ok(result.data)
+  return err({
     kind: 'invalid-mapping',
     issues: result.error.issues.map(issue => ({ path: issue.path.map(String), message: issue.message })),
-  }
+  })
 }
 
-export const mappingJsonSchema = (): z.core.JSONSchema.JSONSchema => z.toJSONSchema(mappingSchema)
+export const mappingJsonSchema = (): MappingJsonSchema => JSON_SCHEMA

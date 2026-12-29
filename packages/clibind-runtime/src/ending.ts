@@ -1,7 +1,9 @@
+import { err, ok, type Result } from '@ai-swfactory-oss/fp'
 import { EXIT_FAILURE, EXIT_SUCCESS, type ExitCode, exitCodeOf } from '@ai-swfactory-oss/process'
-import type { Terminal, TerminalStream } from '@ai-swfactory-oss/terminal'
 
 import type { CheckedFailureCode } from './failure-code'
+import { firstOf } from './found'
+import { jsonLine, type NotJson } from './json'
 
 export interface CommandFailure {
   readonly kind: string
@@ -10,58 +12,85 @@ export interface CommandFailure {
 
 export type OutputForm = 'json' | 'lines' | 'exit-code'
 
+export type OutputFormOf<T> = unknown extends T ? OutputForm : [T] extends [readonly string[]] ? OutputForm : Exclude<OutputForm, 'lines'>
+
 export interface Ending {
-  readonly stream: TerminalStream
+  readonly kind: 'result' | 'stopped'
   readonly text: string
   readonly exitCode: ExitCode
 }
 
-const exitCode = (value: number): ExitCode => {
-  const checked = exitCodeOf(value)
-  return checked.kind === 'exit-code' ? checked.exitCode : EXIT_FAILURE
+export interface FailureExit<K extends string> {
+  readonly kind: K
+  readonly code: CheckedFailureCode
 }
 
-const EXIT_USAGE = exitCode(64)
+interface NotLines {
+  readonly kind: 'not-lines'
+}
 
-const EXIT_BROKEN_PIPE = exitCode(141)
+export const exitCodeOr = (value: number, otherwise: ExitCode): ExitCode => {
+  const checked = exitCodeOf(value)
+  return checked.ok ? checked.value : otherwise
+}
 
-export const printed = (text: string): Ending => ({ stream: 'stdout', text, exitCode: EXIT_SUCCESS })
+const EXIT_USAGE = exitCodeOr(64, EXIT_FAILURE)
 
-export const failed = (message: string): Ending => ({ stream: 'stderr', text: `${message}\n`, exitCode: EXIT_FAILURE })
+export const printed = (text: string): Ending => ({ kind: 'result', text, exitCode: EXIT_SUCCESS })
 
-export const usageError = (message: string): Ending => ({ stream: 'stderr', text: `${message}\n`, exitCode: EXIT_USAGE })
+export const failed = (message: string): Ending => ({ kind: 'stopped', text: `${message}\n`, exitCode: EXIT_FAILURE })
 
-export const DEFECT: Ending = failed('the command stopped on an unexpected error')
+export const usageEnding = (message: string): Ending => ({ kind: 'stopped', text: `${message}\n`, exitCode: EXIT_USAGE })
 
-const isLines = (value: unknown): value is readonly string[] =>
-  Array.isArray(value) && value.every((line: unknown) => typeof line === 'string')
+const linesText = (value: unknown): Result<string, NotLines> => {
+  if (!Array.isArray(value)) return err({ kind: 'not-lines' })
+  const items: readonly unknown[] = value
+  const lines: string[] = []
+  for (const item of items) {
+    if (typeof item !== 'string') return err({ kind: 'not-lines' })
+    lines.push(`${item}\n`)
+  }
+  return ok(lines.join(''))
+}
 
-export const successEnding = (form: OutputForm, value: unknown): Ending => {
+const resultText = (form: OutputForm, value: unknown): Result<string, NotLines | NotJson> => {
   switch (form) {
     case 'json':
-      return printed(`${JSON.stringify(value ?? null)}\n`)
+      return jsonLine(value)
     case 'lines':
-      return isLines(value) ? printed(value.map(line => `${line}\n`).join('')) : failed('the lines result is not a list of strings')
+      return linesText(value)
     case 'exit-code':
-      return printed('')
+      return ok('')
   }
 }
 
-type DeclaredExits = ReadonlyMap<string, CheckedFailureCode | undefined>
-
-const declaredCode = (exits: DeclaredExits, kind: string): ExitCode => {
-  const declared = exits.get(kind)
-  return declared?.kind === 'failure-code' ? exitCode(declared.failureCode) : EXIT_FAILURE
+const unprintedMessage = (error: NotLines | NotJson): string => {
+  switch (error.kind) {
+    case 'not-lines':
+      return 'the lines result is not a list of strings'
+    case 'not-json':
+      return 'the json result cannot be written as JSON'
+  }
 }
 
-export const failureEnding = (form: OutputForm, exits: DeclaredExits, failure: CommandFailure): Ending => ({
-  stream: 'stderr',
-  text: form === 'json' ? `${JSON.stringify({ error: failure })}\n` : `${failure.message}\n`,
+export const successEnding = <T>(form: OutputFormOf<T>, value: T): Ending => {
+  const text = resultText(form, value)
+  return text.ok ? printed(text.value) : failed(unprintedMessage(text.error))
+}
+
+const declaredCode = (exits: readonly FailureExit<string>[], kind: string): ExitCode => {
+  const exit = firstOf(exits.filter(declared => declared.kind === kind))
+  if (exit.kind === 'not-found' || exit.value.code.kind === 'invalid-failure-code') return EXIT_FAILURE
+  return exitCodeOr(exit.value.code.failureCode, EXIT_FAILURE)
+}
+
+const failureText = (form: OutputForm, failure: CommandFailure): string => {
+  const json = jsonLine({ error: failure })
+  return form === 'json' && json.ok ? json.value : `${failure.message}\n`
+}
+
+export const failureEnding = (form: OutputForm, exits: readonly FailureExit<string>[], failure: CommandFailure): Ending => ({
+  kind: 'stopped',
+  text: failureText(form, failure),
   exitCode: declaredCode(exits, failure.kind),
 })
-
-export const written = async (terminal: Terminal, ending: Ending): Promise<ExitCode> => {
-  if (ending.text === '') return ending.exitCode
-  const outcome = await terminal.write(ending.stream, ending.text)
-  return outcome.kind === 'closed' && ending.stream === 'stdout' ? EXIT_BROKEN_PIPE : ending.exitCode
-}

@@ -1,6 +1,8 @@
 import { err, ok, type Result } from '@ai-swfactory-oss/fp'
 
+import { type Found, lastOf } from './found'
 import { END_OF_OPTIONS, type ScalarOf, scalarOf, type ScalarType } from './scalar'
+import type { GlobalUsageError } from './usage'
 
 export type Env = Readonly<Record<string, string | undefined>>
 
@@ -19,42 +21,60 @@ interface GlobalsRead<G extends GlobalInputs> {
   readonly rest: readonly string[]
 }
 
+interface GivenGlobal {
+  readonly flag: string
+  readonly text: string
+}
+
 interface SplitWords {
-  readonly given: ReadonlyMap<string, string>
+  readonly given: readonly GivenGlobal[]
   readonly rest: readonly string[]
 }
 
-const isConfig = <G extends GlobalInputs>(globals: G, values: Readonly<Record<string, unknown>>): values is ConfigOf<G> =>
+type Pending = { readonly kind: 'none' } | { readonly kind: 'global'; readonly flag: string }
+
+const isConfig = <G extends GlobalInputs>(globals: G, values: Readonly<Record<string, string | number>>): values is ConfigOf<G> =>
   Object.entries(globals).every(([name, global]) => typeof values[name] === global.type)
 
-const splitWords = (flags: ReadonlySet<string>, argv: readonly string[]): Result<SplitWords, string> => {
-  const given = new Map<string, string>()
+const splitWords = (flags: ReadonlySet<string>, argv: readonly string[]): Result<SplitWords, GlobalUsageError> => {
+  const given: GivenGlobal[] = []
   const rest: string[] = []
-  let pending: string | undefined
+  let pending: Pending = { kind: 'none' }
   let open = true
   for (const word of argv) {
-    if (pending !== undefined) {
-      given.set(pending, word)
-      pending = undefined
-    } else if (open && flags.has(word)) pending = word
+    if (pending.kind === 'global') {
+      given.push({ flag: pending.flag, text: word })
+      pending = { kind: 'none' }
+    } else if (open && flags.has(word)) pending = { kind: 'global', flag: word }
     else {
       if (word === END_OF_OPTIONS) open = false
       rest.push(word)
     }
   }
-  return pending === undefined ? ok({ given, rest }) : err(`the global option ${pending} needs a value`)
+  return pending.kind === 'none' ? ok({ given, rest }) : err({ kind: 'global-option-without-value', flag: pending.flag })
 }
 
-export const readGlobals = <G extends GlobalInputs>(globals: G, argv: readonly string[], env: Env): Result<GlobalsRead<G>, string> => {
+const textOf = (global: GlobalInput, given: readonly GivenGlobal[], env: Env): Found<string> => {
+  const fromEnv = Object.entries(env).flatMap(([name, value]) => (name === global.env && typeof value === 'string' ? [value] : []))
+  const fromFlag = given.filter(({ flag }) => flag === global.flag).map(({ text }) => text)
+  return lastOf([...fromEnv, ...fromFlag])
+}
+
+export const readGlobals = <G extends GlobalInputs>(
+  globals: G,
+  argv: readonly string[],
+  env: Env,
+): Result<GlobalsRead<G>, GlobalUsageError> => {
   const split = splitWords(new Set(Object.values(globals).map(global => global.flag)), argv)
   if (!split.ok) return split
-  const values: Record<string, unknown> = {}
-  for (const [name, { flag, env: variable, type }] of Object.entries(globals)) {
-    const text = split.value.given.get(flag) ?? env[variable]
-    if (text === undefined) return err(`the global option ${flag} is missing: pass ${flag} or set ${variable}`)
-    const value = scalarOf(type, text)
-    if (value === undefined) return err(`the global option ${flag} takes a ${type}, not '${text}'`)
-    values[name] = value
+  const values: Record<string, string | number> = {}
+  for (const [name, global] of Object.entries(globals)) {
+    const { flag, type } = global
+    const text = textOf(global, split.value.given, env)
+    if (text.kind === 'not-found') return err({ kind: 'missing-global-option', flag, env: global.env })
+    const value = scalarOf(type, text.value)
+    if (!value.ok) return err({ kind: 'mistyped-global-option', flag, type, text: text.value })
+    values[name] = value.value
   }
-  return isConfig(globals, values) ? ok({ config: values, rest: split.value.rest }) : err('the global options could not be read')
+  return isConfig(globals, values) ? ok({ config: values, rest: split.value.rest }) : err({ kind: 'unreadable-global-options' })
 }

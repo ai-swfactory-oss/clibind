@@ -1,24 +1,27 @@
 CheckedFailureCode: type CheckedFailureCode = { readonly failureCode: FailureCode; readonly kind: 'failure-code'; } | { readonly kind: 'invalid-failure-code'; readonly value: number; };
-ClibindRuntime: interface ClibindRuntime { readonly main: <const G extends GlobalInputs, Sdk>(input: MainInput<G, Sdk>) => Promise<void>; }
+ClibindRuntime: interface ClibindRuntime { readonly main: <const G extends GlobalInputs, Sdk, F extends CommandFailure>(input: MainInput<G>, createSdk: CreateSdk<G, Sdk, F>, ...commands: readonly CommandArgument<Sdk>[]) => Promise<void>; }
 ClibindRuntimeOptions: interface ClibindRuntimeOptions { readonly ports: ClibindRuntimePorts; }
-ClibindRuntimePorts: interface ClibindRuntimePorts { readonly terminal: Terminal; readonly process: OwnProcess; }
-Command: interface Command<Sdk> { readonly words: readonly string[]; readonly prepare: (words: readonly string[]) => Result<CommandCall<Sdk>, string>; }
+ClibindRuntimePorts: interface ClibindRuntimePorts { readonly terminal: Terminal; readonly process: OwnProcess; readonly files: Files; }
+Command: interface Command<Sdk> { readonly words: readonly string[]; readonly prepare: (words: readonly string[]) => Result<CommandCall<Sdk>, CommandUsageError>; }
+CommandArgument: type CommandArgument<Sdk> = (command: DefineCommand<Sdk>) => Command<Sdk>;
 CommandCall: type CommandCall<Sdk> = (sdk: Sdk) => Promise<Ending>;
-CommandDefinition: interface CommandDefinition<Sdk, I extends CommandInputs, T, F extends CommandFailure> { readonly words: readonly string[]; readonly input: I; readonly run: (sdk: Sdk, input: InputValues<I>) => Promise<Result<T, F>>; readonly output: OutputFormOf<T>; readonly exits: ExitsOf<F>; }
+CommandDefinition: interface CommandDefinition<I extends CommandInputs, T, F extends CommandFailure> { readonly words: readonly string[]; readonly input: I; readonly output: OutputFormOf<T>; readonly exits: readonly FailureExit<F['kind']>[]; }
 CommandFailure: interface CommandFailure { readonly kind: string; readonly message: string; }
 CommandInput: type CommandInput = PositionalInput | OptionInput | SwitchInput;
 CommandInputs: type CommandInputs = Readonly<Record<string, CommandInput>>;
+CommandUsageError: type CommandUsageError = { readonly flag: string; readonly kind: 'missing-option'; } | { readonly flag: string; readonly kind: 'option-without-value'; } | { readonly flag: string; readonly kind: 'unknown-option'; } | { readonly flag: string; readonly kind: 'mistyped-option'; readonly text: string; readonly type: ScalarType; } | { readonly kind: 'missing-argument'; readonly name: string; } | { readonly kind: 'mistyped-argument'; readonly name: string; readonly text: string; readonly type: ScalarType; } | { readonly kind: 'unexpected-arguments'; readonly words: readonly string[]; } | { readonly kind: 'unreadable-input'; };
 ConfigOf: type ConfigOf<G extends GlobalInputs> = { readonly [K in keyof G]: ScalarOf<G[K]['type']>; };
-DefineCommand: type DefineCommand<Sdk> = <const I extends CommandInputs, T, F extends CommandFailure>(definition: CommandDefinition<Sdk, I, T, F>) => Command<Sdk>;
-Ending: interface Ending { readonly stream: TerminalStream; readonly text: string; readonly exitCode: ExitCode; }
+CreateSdk: type CreateSdk<G extends GlobalInputs, Sdk, F extends CommandFailure> = (config: ConfigOf<G>) => Result<Sdk, F>;
+DefineCommand: type DefineCommand<Sdk> = <const I extends CommandInputs, T, F extends CommandFailure>(definition: CommandDefinition<I, T, F>, run: (sdk: Sdk, input: InputValues<I>) => Promise<Result<T, F>>) => Command<Sdk>;
+Ending: interface Ending { readonly kind: 'result' | 'stopped'; readonly text: string; readonly exitCode: ExitCode; }
 Env: type Env = Readonly<Record<string, string | undefined>>;
-ExitsOf: type ExitsOf<F extends CommandFailure> = Readonly<Partial<Record<F['kind'], CheckedFailureCode>>>;
 FailureCode: type FailureCode = number & { readonly __brand: 'FailureCode'; };
+FailureExit: interface FailureExit<K extends string> { readonly kind: K; readonly code: CheckedFailureCode; }
 GlobalInput: interface GlobalInput { readonly flag: string; readonly env: string; readonly type: ScalarType; }
 GlobalInputs: type GlobalInputs = Readonly<Record<string, GlobalInput>>;
 InputValueOf: type InputValueOf<A extends CommandInput> = A extends { readonly type: infer T extends ScalarType; } ? ScalarOf<T> : boolean;
 InputValues: type InputValues<I extends CommandInputs> = { readonly [K in keyof I]: InputValueOf<I[K]>; };
-MainInput: interface MainInput<G extends GlobalInputs, Sdk> { readonly argv: readonly string[]; readonly env: Env; readonly version: OwnVersion; readonly opencli: OpenCliTemplate; readonly globals: G; readonly createSdk: (config: ConfigOf<G>) => Result<Sdk, CommandFailure>; readonly commands: (command: DefineCommand<Sdk>) => readonly Command<Sdk>[]; }
+MainInput: interface MainInput<G extends GlobalInputs> { readonly argv: readonly string[]; readonly env: Env; readonly versionFrom: OwnVersionRequest; readonly opencli: OpenCliTemplate; readonly globals: G; }
 OpenCliArgument: interface OpenCliArgument { readonly name: string; readonly description: string; readonly required: boolean; }
 OpenCliCommand: interface OpenCliCommand { readonly name: string; readonly description: string; readonly options: readonly OpenCliOption[]; readonly arguments: readonly OpenCliArgument[]; readonly commands: readonly OpenCliCommand[]; }
 OpenCliExitCode: interface OpenCliExitCode { readonly code: number; readonly description: string; }
@@ -29,7 +32,7 @@ OpenCliTemplate: interface OpenCliTemplate { readonly opencli: string; readonly 
 OptionInput: interface OptionInput { readonly kind: 'option'; readonly flag: string; readonly type: ScalarType; }
 OutputForm: type OutputForm = 'json' | 'lines' | 'exit-code';
 OutputFormOf: type OutputFormOf<T> = unknown extends T ? OutputForm : [ T ] extends [ readonly string[] ] ? OutputForm : Exclude<OutputForm, 'lines'>;
-OwnVersion: type OwnVersion = { readonly kind: 'found'; readonly version: string; } | { readonly kind: 'no-version'; };
+OwnVersionRequest: interface OwnVersionRequest { readonly packageName: string; readonly fromPath: string; }
 PositionalInput: interface PositionalInput { readonly kind: 'positional'; readonly type: ScalarType; }
 ScalarOf: type ScalarOf<T extends ScalarType> = T extends 'number' ? number : string;
 ScalarType: type ScalarType = 'string' | 'number';

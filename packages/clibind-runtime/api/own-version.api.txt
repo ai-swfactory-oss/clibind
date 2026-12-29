@@ -3,4 +3,4 @@ OwnVersionReader: interface OwnVersionReader { readonly read: (request: OwnVersi
 OwnVersionReaderOptions: interface OwnVersionReaderOptions { readonly ports: OwnVersionReaderPorts; }
 OwnVersionReaderPorts: interface OwnVersionReaderPorts { readonly files: Files; }
 OwnVersionRequest: interface OwnVersionRequest { readonly packageName: string; readonly fromPath: string; }
-createOwnVersionReader: const createOwnVersionReader: (options: OwnVersionReaderOptions) => OwnVersionReader
+createOwnVersionReader: const createOwnVersionReader: ({ ports }: OwnVersionReaderOptions) => OwnVersionReader

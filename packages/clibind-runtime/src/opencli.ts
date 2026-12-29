@@ -1,3 +1,7 @@
+import type { Result } from '@ai-swfactory-oss/fp'
+
+import { jsonDocument, type NotJson } from './json'
+
 export interface OpenCliArgument {
   readonly name: string
   readonly description: string
@@ -39,5 +43,5 @@ export interface OpenCliTemplate {
   readonly command: OpenCliRootCommand
 }
 
-export const openCliText = (template: OpenCliTemplate, version: string): string =>
-  `${JSON.stringify({ opencli: template.opencli, info: { title: template.info.title, version }, command: template.command }, null, 2)}\n`
+export const openCliText = (template: OpenCliTemplate, version: string): Result<string, NotJson> =>
+  jsonDocument({ opencli: template.opencli, info: { title: template.info.title, version }, command: template.command })

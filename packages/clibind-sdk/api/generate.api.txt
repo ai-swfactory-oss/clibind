@@ -1,4 +1,6 @@
-CliGenerator: interface CliGenerator { readonly callSchema: z.ZodType<CompileCall>; readonly ports: readonly 'files'[]; readonly keyDependencies: (call: unknown) => readonly string[]; readonly needs: { readonly accounts: readonly string[]; readonly network: boolean; readonly platform: readonly string[]; }; readonly generate: (call: CompileCall, ports: GeneratePorts) => Promise<GenerateResult | Refused>; }
+CallCheck: type CallCheck = { readonly value: CompileCall; } | { readonly issues: readonly MappingIssue[]; };
+CallSchema: interface CallSchema { readonly '~standard': { readonly validate: (call: unknown) => CallCheck; readonly vendor: string; readonly version: 1; }; }
+CliGenerator: interface CliGenerator { readonly callSchema: CallSchema; readonly ports: readonly 'files'[]; readonly keyDependencies: (call: unknown) => readonly string[]; readonly needs: { readonly accounts: readonly string[]; readonly network: boolean; readonly platform: readonly string[]; }; readonly generate: (call: CompileCall, ports: GeneratePorts) => Promise<GenerateResult | Refused>; }
 CompileCall: interface CompileCall { readonly directory: string; readonly output: string; readonly mapping: CliMapping; }
 CompileDiagnostic: interface CompileDiagnostic { readonly path: string; readonly message: string; }
 GeneratePorts: interface GeneratePorts { readonly files: Files; }

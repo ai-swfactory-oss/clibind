@@ -1,3 +1,4 @@
+import { firstOf } from './found'
 import type { OpenCliCommand, OpenCliOption, OpenCliTemplate } from './opencli'
 
 interface Row {
@@ -16,13 +17,19 @@ const RUNTIME_ROWS: readonly Row[] = [
   { label: '--opencli', description: 'Print the OpenCLI document.' },
 ]
 
-const matchedFrom = (matched: Matched, valued: ReadonlySet<string>, words: readonly string[]): Matched => {
-  const [word, ...rest] = words
-  if (word === undefined) return matched
-  if (valued.has(word)) return matchedFrom(matched, valued, rest.slice(1))
-  if (word.startsWith('-')) return matchedFrom(matched, valued, rest)
-  const child = matched.command.commands.find(candidate => candidate.name === word)
-  return child === undefined ? matched : matchedFrom({ path: [...matched.path, word], command: child }, valued, rest)
+const matchedIn = (root: OpenCliCommand, valued: ReadonlySet<string>, words: readonly string[]): Matched => {
+  let matched: Matched = { path: [root.name], command: root }
+  let isValue = false
+  for (const word of words) {
+    if (isValue) isValue = false
+    else if (valued.has(word)) isValue = true
+    else if (!word.startsWith('-')) {
+      const child = firstOf(matched.command.commands.filter(candidate => candidate.name === word))
+      if (child.kind === 'not-found') return matched
+      matched = { path: [...matched.path, word], command: child.value }
+    }
+  }
+  return matched
 }
 
 const optionRow = (option: OpenCliOption): Row => ({
@@ -39,7 +46,7 @@ const section = (title: string, rows: readonly Row[]): readonly string[] => {
 export const helpText = (template: OpenCliTemplate, words: readonly string[]): string => {
   const root = template.command
   const valued = new Set(root.options.filter(option => option.arguments.length > 0).map(option => option.name))
-  const { path, command } = matchedFrom({ path: [root.name], command: root }, valued, words)
+  const { path, command } = matchedIn(root, valued, words)
   const usage = [
     ...path,
     ...(command.commands.length > 0 ? ['<command>'] : []),

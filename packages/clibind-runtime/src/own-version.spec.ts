@@ -1,53 +1,67 @@
-import type { TreeEntryJson } from '@ai-swfactory-oss/files'
 import { createMemoryFiles } from '@ai-swfactory-oss/files/memory'
-import { describe, expect, it } from 'vitest'
+import { assert, beforeAll, describe, expect, it } from 'vitest'
 
-import { createOwnVersionReader } from './own-version'
-
-const CLI_PACKAGE = '@acme/calls-cli'
-
-const CLI_ROOT = 'install/node_modules/@acme/calls-cli'
-
-const RUNNING_MODULE = `${CLI_ROOT}/dist/cli.js`
-
-const manifest = (path: string, fields: Readonly<Record<string, string>>): TreeEntryJson => ({
-  path,
-  kind: 'file',
-  content: btoa(JSON.stringify(fields)),
-  executable: false,
-})
+import { createOwnVersionReader, type OwnVersionReader } from './own-version'
 
 describe('the own-version reader finds the installed version', () => {
-  it('the own-version reader over memory files returns found with the version from the nearest package.json up the tree whose name is the given package', async () => {
+  let reader: OwnVersionReader
+
+  beforeAll(() => {
     const created = createMemoryFiles({
       entries: [
-        manifest(`${CLI_ROOT}/dist/package.json`, { name: 'calls-cli-dist', version: '9.9.9' }),
-        manifest(`${CLI_ROOT}/package.json`, { name: CLI_PACKAGE, version: '2.0.22' }),
-        manifest('install/package.json', { name: 'consumer', version: '1.0.0' }),
+        {
+          path: 'install/node_modules/@acme/calls-cli/dist/package.json',
+          kind: 'file',
+          content: btoa('{"name":"calls-cli-dist","version":"9.9.9"}'),
+          executable: false,
+          links: 1,
+        },
+        {
+          path: 'install/node_modules/@acme/calls-cli/package.json',
+          kind: 'file',
+          content: btoa('{"name":"@acme/calls-cli","version":"2.0.22"}'),
+          executable: false,
+          links: 1,
+        },
+        {
+          path: 'install/package.json',
+          kind: 'file',
+          content: btoa('{"name":"consumer","version":"1.0.0"}'),
+          executable: false,
+          links: 1,
+        },
       ],
     })
+    assert(created.kind === 'files', 'the initial tree is refused')
+    reader = createOwnVersionReader({ ports: { files: created.files } })
+  })
 
-    const read =
-      created.kind === 'files'
-        ? await createOwnVersionReader({ ports: { files: created.files } }).read({ packageName: CLI_PACKAGE, fromPath: RUNNING_MODULE })
-        : created
-
-    expect(read).toEqual({ kind: 'found', version: '2.0.22' })
+  it('the own-version reader over memory files returns found with the version from the nearest package.json up the tree whose name is the given package', async () => {
+    expect(
+      await reader.read({ packageName: '@acme/calls-cli', fromPath: 'install/node_modules/@acme/calls-cli/dist/cli.js' }),
+    ).toMatchObject({ version: '2.0.22' })
   })
 })
 
-const readOver = async (entries: readonly TreeEntryJson[]): Promise<unknown> => {
-  const created = createMemoryFiles({ entries })
-  return created.kind === 'files'
-    ? createOwnVersionReader({ ports: { files: created.files } }).read({ packageName: CLI_PACKAGE, fromPath: RUNNING_MODULE })
-    : created
-}
-
 describe('the own-version reader reports no version', () => {
-  it('the own-version reader returns no-version when no package.json up the tree names the given package with a version', async () => {
-    expect([
-      await readOver([manifest(`${CLI_ROOT}/package.json`, { name: CLI_PACKAGE })]),
-      await readOver([manifest('install/package.json', { name: 'consumer', version: '1.0.0' })]),
-    ]).toEqual([{ kind: 'no-version' }, { kind: 'no-version' }])
+  let reader: OwnVersionReader
+
+  beforeAll(() => {
+    const created = createMemoryFiles({
+      entries: [
+        { path: 'broken/package.json', kind: 'file', content: btoa('{'), executable: false, links: 1 },
+        { path: 'unversioned/package.json', kind: 'file', content: btoa('{"name":"@acme/calls-cli"}'), executable: false, links: 1 },
+        { path: 'other/package.json', kind: 'file', content: btoa('{"name":"consumer","version":"1.0.0"}'), executable: false, links: 1 },
+      ],
+    })
+    assert(created.kind === 'files', 'the initial tree is refused')
+    reader = createOwnVersionReader({ ports: { files: created.files } })
   })
+
+  it.each(['broken/cli.js', 'unversioned/cli.js', 'other/cli.js', 'absent/cli.js'])(
+    'the own-version reader returns no-version from %s, where no package.json up the tree names the given package with a version',
+    async fromPath => {
+      expect(await reader.read({ packageName: '@acme/calls-cli', fromPath })).toStrictEqual({ kind: 'no-version' })
+    },
+  )
 })

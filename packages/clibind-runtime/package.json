@@ -1,6 +1,6 @@
 {
   "name": "@ai-swfactory-oss/clibind-runtime",
-  "description": "The runtime of a generated CLI: createClibindRuntime takes the terminal and process ports, and its main reads argv into typed commands and options, runs the operation the command calls, prints its result or its failure, and sets the exit code.",
+  "description": "The runtime of a generated CLI: createClibindRuntime takes the terminal, process and files ports, and its main reads argv into typed commands and options, runs the operation the command calls, prints its result or its failure, and sets the exit code.",
   "type": "module",
   "license": "MIT",
   "repository": {
@@ -20,25 +20,19 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
-    "./own-version": {
-      "source": "./src/own-version.ts",
-      "types": "./dist/own-version.d.ts",
-      "import": "./dist/own-version.js"
-    },
     "./package.json": "./package.json"
   },
   "files": [
     "dist",
     "src",
+    "!src/**/*.spec.ts",
+    "!dist/**/*.spec.*",
     "!dist/**/*.tgz"
   ],
   "dependencies": {
-    "@ai-swfactory-oss/files": "^6.0.1",
+    "@ai-swfactory-oss/files": "8.0.0",
     "@ai-swfactory-oss/fp": "2.0.0",
-    "@ai-swfactory-oss/process": "8.1.0",
-    "@ai-swfactory-oss/terminal": "^1.0.0"
-  },
-  "devDependencies": {
-    "@types/node": "^24.0.0"
+    "@ai-swfactory-oss/process": "10.0.0",
+    "@ai-swfactory-oss/terminal": "3.0.0"
   }
 }

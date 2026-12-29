@@ -1,4 +1,5 @@
 import type { CliMapping, CommandMapping } from './mapping'
+import { headOf, startsWith } from './path-segments'
 
 const RUNTIME_FLAGS: readonly string[] = ['--help', '-h', '--version', '--opencli']
 
@@ -31,9 +32,6 @@ const flagIssues = (mapping: CliMapping): readonly string[] => {
   ]
 }
 
-const startsWith = (field: readonly string[], prefix: readonly string[]): boolean =>
-  prefix.every((segment, index) => field[index] === segment)
-
 const overlapIssues = (label: string, fills: readonly Filled[]): readonly string[] =>
   fills
     .filter((fill, index) => fills.some((other, at) => at !== index && startsWith(other.field, fill.field)))
@@ -41,11 +39,11 @@ const overlapIssues = (label: string, fills: readonly Filled[]): readonly string
 
 const argumentIssues = (command: CommandMapping, fills: readonly Filled[]): readonly string[] => {
   const names = command.arguments
-  if (names === undefined) return []
+  if (names.length === 0) return []
   return [
     ...repeated(names).map(name => `${labelOf(command)} names the argument ${name} twice`),
     ...fills
-      .filter(fill => !names.includes(fill.field[0] ?? ''))
+      .filter(fill => !names.includes(headOf(fill.field)))
       .map(fill => `${labelOf(command)} fills the field ${fill.field.join('.')}, which is in none of its arguments ${names.join(', ')}`),
   ]
 }

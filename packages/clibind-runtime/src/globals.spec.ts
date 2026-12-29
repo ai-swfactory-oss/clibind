@@ -1,43 +1,45 @@
 import { describe, expect, it } from 'vitest'
 
-import { type CallsRun, runCallsWith } from '../tests/calls'
-import type { Env } from './globals'
+import { type GlobalInputs, readGlobals } from './globals'
 
-const runWith = (argv: readonly string[], env: Env): Promise<CallsRun> =>
-  runCallsWith(argv, { env, closed: [], version: { kind: 'no-version' } })
+const GLOBALS: GlobalInputs = {
+  account: { flag: '--account', env: 'CALLS_ACCOUNT', type: 'string' },
+  timeout: { flag: '--timeout', env: 'CALLS_TIMEOUT', type: 'number' },
+}
+
+const ENV = { CALLS_ACCOUNT: 'from-env', CALLS_TIMEOUT: '30' }
 
 describe('the global options', () => {
-  it('createSdk receives the account from the flag, or from the environment when the flag is absent', async () => {
-    const env = { CALLS_ACCOUNT: 'from-env', CALLS_TIMEOUT: '30' }
+  it('a global option is read from its flag before the environment', () => {
+    expect(readGlobals(GLOBALS, ['numbers', '--account', 'from-flag', 'list'], ENV)).toStrictEqual({
+      ok: true,
+      value: { config: { account: 'from-flag', timeout: 30 }, rest: ['numbers', 'list'] },
+    })
+  })
 
-    const runs = await Promise.all([
-      runWith(['numbers', '--account', 'from-flag', 'release', '+15550100'], env),
-      runWith(['numbers', 'release', '+15550100'], env),
-    ])
+  it('a global option whose flag is absent is read from the environment', () => {
+    expect(readGlobals(GLOBALS, ['numbers', 'list'], ENV)).toStrictEqual({
+      ok: true,
+      value: { config: { account: 'from-env', timeout: 30 }, rest: ['numbers', 'list'] },
+    })
+  })
 
-    expect(runs).toStrictEqual([
-      { exitCodes: [0], output: [], configs: [{ account: 'from-flag', timeout: 30 }] },
-      { exitCodes: [0], output: [], configs: [{ account: 'from-env', timeout: 30 }] },
-    ])
+  it('after a double dash a global flag is left to the command', () => {
+    expect(readGlobals(GLOBALS, ['get', '--', '--account'], ENV)).toStrictEqual({
+      ok: true,
+      value: { config: { account: 'from-env', timeout: 30 }, rest: ['get', '--', '--account'] },
+    })
   })
 
   it.each([
-    {
-      argv: ['calls'],
-      env: { CALLS_TIMEOUT: '30' },
-      text: 'the global option --account is missing: pass --account or set CALLS_ACCOUNT\n',
-    },
+    { argv: ['calls'], env: { CALLS_TIMEOUT: '30' }, error: { kind: 'missing-global-option', flag: '--account', env: 'CALLS_ACCOUNT' } },
     {
       argv: ['calls'],
       env: { CALLS_ACCOUNT: 'acme', CALLS_TIMEOUT: 'soon' },
-      text: "the global option --timeout takes a number, not 'soon'\n",
+      error: { kind: 'mistyped-global-option', flag: '--timeout', type: 'number', text: 'soon' },
     },
-    {
-      argv: ['calls', '--account'],
-      env: { CALLS_ACCOUNT: 'acme', CALLS_TIMEOUT: '30' },
-      text: 'the global option --account needs a value\n',
-    },
-  ])('a global option that is missing or mistyped is a usage error and creates no sdk: $text', async ({ argv, env, text }) => {
-    expect(await runWith(argv, env)).toStrictEqual({ exitCodes: [64], output: [{ stream: 'stderr', text }], configs: [] })
+    { argv: ['calls', '--account'], env: ENV, error: { kind: 'global-option-without-value', flag: '--account' } },
+  ])('a global option that does not fit is refused as $error.kind', ({ argv, env, error }) => {
+    expect(readGlobals(GLOBALS, argv, env)).toStrictEqual({ ok: false, error })
   })
 })

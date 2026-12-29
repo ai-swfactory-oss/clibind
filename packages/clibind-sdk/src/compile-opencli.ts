@@ -1,37 +1,25 @@
+import type { DataValue } from '@ai-swfactory-oss/typescript-source'
+
+import { jsonDocument } from './json'
 import type { CliMapping, CommandMapping, InputMapping } from './mapping'
+import { startsWith } from './path-segments'
 import { nameIn } from './shape'
 
 const OPENCLI_VERSION = '0.1'
 
-interface OpenCliValue {
-  readonly name: string
-  readonly required: boolean
+interface ExitMeaning {
+  readonly code: number
+  readonly meaning: string
 }
 
-interface OpenCliArgument extends OpenCliValue {
-  readonly description: string
-}
-
-interface OpenCliOption extends OpenCliArgument {
-  readonly arguments: readonly OpenCliValue[]
-}
-
-interface OpenCliCommand {
-  readonly name: string
-  readonly description: string
-  readonly options: readonly OpenCliOption[]
-  readonly arguments: readonly OpenCliArgument[]
-  readonly commands: readonly OpenCliCommand[]
-}
-
-const RUNTIME_EXITS: readonly (readonly [number, string])[] = [
-  [0, 'success'],
-  [1, 'failed'],
-  [64, 'usage'],
-  [141, 'broken-pipe'],
+const RUNTIME_EXITS: readonly ExitMeaning[] = [
+  { code: 0, meaning: 'success' },
+  { code: 1, meaning: 'failed' },
+  { code: 64, meaning: 'usage' },
+  { code: 141, meaning: 'broken-pipe' },
 ]
 
-const optionsOf = (command: CommandMapping, input: InputMapping): readonly OpenCliOption[] => {
+const optionsOf = (command: CommandMapping, input: InputMapping): readonly DataValue[] => {
   switch (input.kind) {
     case 'positional':
       return []
@@ -49,56 +37,59 @@ const optionsOf = (command: CommandMapping, input: InputMapping): readonly OpenC
   }
 }
 
-const argumentsOf = (command: CommandMapping, input: InputMapping): readonly OpenCliArgument[] =>
+const argumentsOf = (command: CommandMapping, input: InputMapping): readonly DataValue[] =>
   input.kind === 'positional' ? [{ name: nameIn(command.input, input.field), description: input.description, required: true }] : []
 
-const startsWith = (words: readonly string[], prefix: readonly string[]): boolean => prefix.every((word, index) => words[index] === word)
+const groupDescription = (mapping: CliMapping, words: readonly string[]): string =>
+  Object.entries(mapping.groups)
+    .filter(([group]) => group === words.join(' '))
+    .map(([, description]) => description)
+    .join('')
 
-const commandsUnder = (mapping: CliMapping, path: readonly string[]): readonly OpenCliCommand[] => {
+const commandsUnder = (mapping: CliMapping, path: readonly string[]): readonly DataValue[] => {
   const below = mapping.commands.filter(command => command.words.length > path.length && startsWith(command.words, path))
   const names = [...new Set(below.flatMap(command => command.words.slice(path.length, path.length + 1)))]
   return names.map(name => {
     const words = [...path, name]
-    const command = below.find(candidate => candidate.words.length === words.length && startsWith(candidate.words, words))
+    const own = below.filter(command => command.words.length === words.length && startsWith(command.words, words))
     return {
       name,
-      description: command?.description ?? mapping.groups[words.join(' ')] ?? '',
-      options: command?.input.flatMap(input => optionsOf(command, input)) ?? [],
-      arguments: command?.input.flatMap(input => argumentsOf(command, input)) ?? [],
+      description: own.length === 0 ? groupDescription(mapping, words) : own.map(command => command.description).join(''),
+      options: own.flatMap(command => command.input.flatMap(input => optionsOf(command, input))),
+      arguments: own.flatMap(command => command.input.flatMap(input => argumentsOf(command, input))),
       commands: commandsUnder(mapping, words),
     }
   })
 }
 
-const exitCodesOf = (mapping: CliMapping): readonly { readonly code: number; readonly description: string }[] => {
-  const declared = mapping.commands.flatMap(command => Object.entries(command.exits).map(([kind, code]) => [code, kind] as const))
-  const meanings = new Map<number, readonly string[]>()
-  for (const [code, meaning] of [...RUNTIME_EXITS, ...declared]) {
-    const known = meanings.get(code) ?? []
-    if (!known.includes(meaning)) meanings.set(code, [...known, meaning])
-  }
-  return [...meanings].sort(([left], [right]) => left - right).map(([code, all]) => ({ code, description: all.join(', ') }))
+const exitCodesOf = (mapping: CliMapping): readonly DataValue[] => {
+  const declared = mapping.commands.flatMap(command =>
+    Object.entries(command.exits).map(([kind, code]): ExitMeaning => ({ code, meaning: kind })),
+  )
+  const exits = [...RUNTIME_EXITS, ...declared]
+  return [...new Set(exits.map(exit => exit.code))]
+    .sort((left, right) => left - right)
+    .map(code => ({
+      code,
+      description: [...new Set(exits.filter(exit => exit.code === code).map(exit => exit.meaning))].join(', '),
+    }))
 }
 
-export const openCliText = (mapping: CliMapping): string => {
-  const document = {
+export const openCliText = (mapping: CliMapping): string =>
+  jsonDocument({
     opencli: OPENCLI_VERSION,
     info: { title: mapping.name },
     command: {
       name: mapping.name,
       description: mapping.description,
-      options: mapping.globals.map(
-        (global): OpenCliOption => ({
-          name: global.flag,
-          description: `${global.description} Read from ${global.env} when absent.`,
-          required: false,
-          arguments: [{ name: nameIn(mapping.globals, global.field), required: true }],
-        }),
-      ),
+      options: mapping.globals.map(global => ({
+        name: global.flag,
+        description: `${global.description} Read from ${global.env} when absent.`,
+        required: false,
+        arguments: [{ name: nameIn(mapping.globals, global.field), required: true }],
+      })),
       arguments: [],
       commands: commandsUnder(mapping, []),
       exitCodes: exitCodesOf(mapping),
     },
-  }
-  return `${JSON.stringify(document, null, 2)}\n`
-}
+  })

@@ -1,4 +1,7 @@
+import { fromThrowing } from '@ai-swfactory-oss/fp'
+
 import type { FailureCategory } from './exits'
+import { headOf } from './path-segments'
 
 export type Parser = 'lines' | 'json' | 'porcelain-v2' | 'exit-code'
 
@@ -66,6 +69,10 @@ export interface OutputFailed {
   readonly message: string
 }
 
+interface NotJson {
+  readonly kind: 'not-json'
+}
+
 const linesOf = (text: string): readonly string[] => {
   const lines = text.split('\n')
   return lines.at(-1) === '' ? lines.slice(0, -1) : lines
@@ -73,27 +80,20 @@ const linesOf = (text: string): readonly string[] => {
 
 const restOf = (words: readonly string[], from: number): string => words.slice(from).join(' ')
 
+const renamedEntriesOf = (xy: string, paths: readonly string[]): readonly PorcelainEntry[] =>
+  paths.length < 2 ? [] : [{ kind: 'renamed', xy, path: headOf(paths), origPath: headOf(paths.slice(1)) }]
+
 const porcelainEntriesOf = (line: string): readonly PorcelainEntry[] => {
   const words = line.split(' ')
-  const xy = words[1] ?? ''
-  switch (words[0]) {
-    case '#':
-      return words.length >= 3 ? [{ kind: 'header', key: xy, value: restOf(words, 2) }] : []
-    case '1':
-      return words.length >= 9 ? [{ kind: 'changed', xy, path: restOf(words, 8) }] : []
-    case '2': {
-      const [path, origPath] = restOf(words, 9).split('\t')
-      return words.length >= 10 && path !== undefined && origPath !== undefined ? [{ kind: 'renamed', xy, path, origPath }] : []
-    }
-    case 'u':
-      return words.length >= 11 ? [{ kind: 'unmerged', xy, path: restOf(words, 10) }] : []
-    case '?':
-      return words.length >= 2 ? [{ kind: 'untracked', path: restOf(words, 1) }] : []
-    case '!':
-      return words.length >= 2 ? [{ kind: 'ignored', path: restOf(words, 1) }] : []
-    default:
-      return []
-  }
+  const tag = headOf(words)
+  const xy = headOf(words.slice(1))
+  if (tag === '#' && words.length >= 3) return [{ kind: 'header', key: xy, value: restOf(words, 2) }]
+  if (tag === '1' && words.length >= 9) return [{ kind: 'changed', xy, path: restOf(words, 8) }]
+  if (tag === '2' && words.length >= 10) return renamedEntriesOf(xy, restOf(words, 9).split('\t'))
+  if (tag === 'u' && words.length >= 11) return [{ kind: 'unmerged', xy, path: restOf(words, 10) }]
+  if (tag === '?' && words.length >= 2) return [{ kind: 'untracked', path: restOf(words, 1) }]
+  if (tag === '!' && words.length >= 2) return [{ kind: 'ignored', path: restOf(words, 1) }]
+  return []
 }
 
 const unreadable = (parser: Parser, detail: string): OutputFailed => ({
@@ -103,12 +103,11 @@ const unreadable = (parser: Parser, detail: string): OutputFailed => ({
 })
 
 const readJson = (stdout: string): OutputRead | OutputFailed => {
-  try {
-    const value: unknown = JSON.parse(stdout)
-    return { success: true, result: { parser: 'json', value } }
-  } catch (error) {
-    return unreadable('json', error instanceof Error ? error.message : 'not JSON')
-  }
+  const read = fromThrowing(
+    (): JsonResult => ({ parser: 'json', value: JSON.parse(stdout) }),
+    (): NotJson => ({ kind: 'not-json' }),
+  )
+  return read.ok ? { success: true, result: read.value } : unreadable('json', 'it is not JSON')
 }
 
 const readPorcelain = (stdout: string): OutputRead | OutputFailed => {

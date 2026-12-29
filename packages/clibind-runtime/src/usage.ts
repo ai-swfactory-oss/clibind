@@ -1,0 +1,50 @@
+import type { ScalarType } from './scalar'
+
+export type GlobalUsageError =
+  | { readonly kind: 'missing-global-option'; readonly flag: string; readonly env: string }
+  | { readonly kind: 'global-option-without-value'; readonly flag: string }
+  | { readonly kind: 'mistyped-global-option'; readonly flag: string; readonly type: ScalarType; readonly text: string }
+  | { readonly kind: 'unreadable-global-options' }
+
+export type CommandUsageError =
+  | { readonly kind: 'missing-option'; readonly flag: string }
+  | { readonly kind: 'option-without-value'; readonly flag: string }
+  | { readonly kind: 'unknown-option'; readonly flag: string }
+  | { readonly kind: 'mistyped-option'; readonly flag: string; readonly type: ScalarType; readonly text: string }
+  | { readonly kind: 'missing-argument'; readonly name: string }
+  | { readonly kind: 'mistyped-argument'; readonly name: string; readonly type: ScalarType; readonly text: string }
+  | { readonly kind: 'unexpected-arguments'; readonly words: readonly string[] }
+  | { readonly kind: 'unreadable-input' }
+
+export type UsageError = GlobalUsageError | CommandUsageError | { readonly kind: 'unknown-command'; readonly words: readonly string[] }
+
+export const usageMessage = (error: UsageError): string => {
+  switch (error.kind) {
+    case 'missing-global-option':
+      return `the global option ${error.flag} is missing: pass ${error.flag} or set ${error.env}`
+    case 'global-option-without-value':
+      return `the global option ${error.flag} needs a value`
+    case 'mistyped-global-option':
+      return `the global option ${error.flag} takes a ${error.type}, not '${error.text}'`
+    case 'unreadable-global-options':
+      return 'the global options could not be read'
+    case 'missing-option':
+      return `the option ${error.flag} is missing`
+    case 'option-without-value':
+      return `the option ${error.flag} needs a value`
+    case 'unknown-option':
+      return `the option ${error.flag} is unknown`
+    case 'mistyped-option':
+      return `the option ${error.flag} takes a ${error.type}, not '${error.text}'`
+    case 'missing-argument':
+      return `the argument <${error.name}> is missing`
+    case 'mistyped-argument':
+      return `the argument <${error.name}> takes a ${error.type}, not '${error.text}'`
+    case 'unexpected-arguments':
+      return `the argument '${error.words.join(' ')}' is unexpected`
+    case 'unreadable-input':
+      return 'the input could not be read'
+    case 'unknown-command':
+      return `no command matches '${error.words.join(' ')}'`
+  }
+}

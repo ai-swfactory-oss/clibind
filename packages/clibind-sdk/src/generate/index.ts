@@ -1,9 +1,11 @@
 import { type Files, joinPath } from '@ai-swfactory-oss/files'
-import type { z } from 'zod'
 
-import { compile, type CompileCall, compileCallSchema } from '../compile'
-import { type GeneratedOutput, type Refused, refused } from '../diagnostic'
-import { packagesFrom } from '../packages'
+import type { CompileCall } from '../compile'
+import { parseCompileCall } from '../compile-call'
+import { compileFiles } from '../compile-files'
+import type { GeneratedOutput, Refused } from '../diagnostic'
+import { MANIFEST } from '../manifest-path'
+import type { MappingIssue } from '../mapping'
 
 export type { CompileCall } from '../compile'
 export type { CompileDiagnostic, GeneratedOutput, Refused } from '../diagnostic'
@@ -17,33 +19,47 @@ export interface GeneratePorts {
   readonly files: Files
 }
 
+export type CallCheck = { readonly value: CompileCall } | { readonly issues: readonly MappingIssue[] }
+
+export interface CallSchema {
+  readonly '~standard': {
+    readonly version: 1
+    readonly vendor: string
+    readonly validate: (call: unknown) => CallCheck
+  }
+}
+
 export interface CliGenerator {
-  readonly callSchema: z.ZodType<CompileCall>
+  readonly callSchema: CallSchema
   readonly ports: readonly 'files'[]
   readonly keyDependencies: (call: unknown) => readonly string[]
   readonly needs: { readonly accounts: readonly string[]; readonly platform: readonly string[]; readonly network: boolean }
   readonly generate: (call: CompileCall, ports: GeneratePorts) => Promise<GenerateResult | Refused>
 }
 
-const generate = async (call: CompileCall, { files }: GeneratePorts): Promise<GenerateResult | Refused> => {
-  const manifest = await files.snapshot({ root: call.directory, include: ['package.json'], exclude: [] })
-  if (manifest.kind !== 'snapshot') return refused(call.directory, [`the cli's package.json could not be read: ${manifest.reason}`])
-  const packages = await packagesFrom(files, call.directory, [call.mapping.sdk.package])
-  const result = compile({ entries: [...manifest.tree.entries, ...packages.entries] }, call)
-  return result.kind === 'refused' ? result : { outputs: result.outputs, secrets: [] }
-}
-
-const keyDependencies = (call: unknown): readonly string[] => {
-  const read = compileCallSchema.safeParse(call)
-  if (!read.success) return []
-  const { directory, mapping } = read.data
-  return [joinPath(directory, 'package.json'), joinPath(directory, `node_modules/${mapping.sdk.package}`)]
+const callSchema: CallSchema = {
+  '~standard': {
+    version: 1,
+    vendor: 'cli-compiler',
+    validate: call => {
+      const read = parseCompileCall(call)
+      return read.ok ? { value: read.value } : { issues: read.error.issues }
+    },
+  },
 }
 
 export const cliGenerator: CliGenerator = {
-  callSchema: compileCallSchema,
+  callSchema,
   ports: ['files'],
-  keyDependencies,
+  keyDependencies: call => {
+    const read = parseCompileCall(call)
+    if (!read.ok) return []
+    const { directory, mapping } = read.value
+    return [joinPath(directory, MANIFEST), joinPath(directory, `node_modules/${mapping.sdk.package}`)]
+  },
   needs: { accounts: [], platform: [], network: false },
-  generate,
+  generate: async (call, { files }) => {
+    const compiled = await compileFiles(files, call)
+    return compiled.ok ? { outputs: compiled.value, secrets: [] } : compiled.error
+  },
 }

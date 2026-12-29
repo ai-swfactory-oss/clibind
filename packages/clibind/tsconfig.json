@@ -25,6 +25,7 @@
     "allowSyntheticDefaultImports": true,
     "forceConsistentCasingInFileNames": true,
     "isolatedModules": true,
+    "resolveJsonModule": true,
     "useDefineForClassFields": true,
     "allowJs": true,
     "checkJs": true,
@@ -33,9 +34,6 @@
       "node"
     ],
     "composite": true,
-    "customConditions": [
-      "source"
-    ],
     "declaration": true,
     "declarationMap": true,
     "outDir": "dist",
@@ -56,6 +54,9 @@
     }
   },
   "references": [
+    {
+      "path": "../clibind-runtime"
+    },
     {
       "path": "../clibind-sdk"
     }

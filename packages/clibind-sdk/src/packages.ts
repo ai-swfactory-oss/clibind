@@ -1,18 +1,15 @@
 import { escapeGlob, type Files, joinPath, type Tree, type TreeEntry } from '@ai-swfactory-oss/files'
 
-import { fieldsAt, isFields } from './manifest'
+import { dependenciesAt } from './manifest'
+import { MANIFEST } from './manifest-path'
 
 const MODULES = 'node_modules'
-
-const MANIFEST = 'package.json'
 
 const SOURCES = [MANIFEST, '**/*.ts', '**/*.mts', '**/*.cts']
 
 const NOT_SOURCES = [`${MODULES}/**`, `**/${MODULES}/**`, '**/*.spec.ts']
 
-const DEPENDENCY_FIELDS = ['dependencies', 'peerDependencies']
-
-interface Found {
+interface InstalledPackage {
   readonly directory: string
   readonly links: readonly TreeEntry[]
 }
@@ -36,45 +33,38 @@ const entriesOf = async (files: Files, root: string, include: readonly string[],
   return snapshot.kind === 'snapshot' ? snapshot.tree.entries : []
 }
 
-const foundAt = async (files: Files, path: string): Promise<Found | undefined> => {
+const installedAt = async (files: Files, path: string): Promise<readonly InstalledPackage[]> => {
   const manifest = await entriesOf(files, path, [MANIFEST], [])
-  if (manifest.length > 0) return { directory: path, links: [] }
+  if (manifest.length > 0) return [{ directory: path, links: [] }]
   const parent = parentOf(path)
-  const [link] = await entriesOf(files, parent, [escapeGlob(path.slice(parent.length + 1))], [])
-  return link?.kind === 'symlink' ? { directory: targetOf(path, link.target), links: [link] } : undefined
+  const links = await entriesOf(files, parent, [escapeGlob(path.slice(parent.length + 1))], [])
+  return links.flatMap(link => (link.kind === 'symlink' ? [{ directory: targetOf(path, link.target), links: [link] }] : []))
 }
 
-const found = async (files: Files, from: string, name: string): Promise<Found | undefined> => {
+const isInsideModules = (directory: string): boolean => directory === MODULES || directory.endsWith(`/${MODULES}`)
+
+const installed = async (files: Files, from: string, name: string): Promise<readonly InstalledPackage[]> => {
   for (const directory of directoriesFrom(from)) {
-    if (directory === MODULES || directory.endsWith(`/${MODULES}`)) continue
-    const at = await foundAt(files, joinPath(directory, `${MODULES}/${name}`))
-    if (at !== undefined) return at
+    if (isInsideModules(directory)) continue
+    const packages = await installedAt(files, joinPath(directory, `${MODULES}/${name}`))
+    if (packages.length > 0) return packages
   }
-  return undefined
-}
-
-const dependenciesIn = (tree: Tree, directory: string): readonly string[] => {
-  const fields = fieldsAt(tree, `${directory}/${MANIFEST}`) ?? {}
-  return DEPENDENCY_FIELDS.flatMap(field => {
-    const declared = fields[field]
-    return isFields(declared) ? Object.keys(declared) : []
-  })
+  return []
 }
 
 export const packagesFrom = async (files: Files, from: string, names: readonly string[]): Promise<Tree> => {
   const entries = new Map<string, TreeEntry>()
   const read = new Set<string>()
-  const pending = names.map(name => ({ from, name }))
-  for (let next = pending.shift(); next !== undefined; next = pending.shift()) {
-    const package_ = await found(files, next.from, next.name)
-    if (package_ === undefined) continue
-    for (const link of package_.links) entries.set(link.path, link)
-    const { directory } = package_
-    if (read.has(directory)) continue
-    read.add(directory)
-    const sources = await entriesOf(files, directory, SOURCES, NOT_SOURCES)
-    for (const entry of sources) entries.set(entry.path, entry)
-    for (const name of dependenciesIn({ entries: sources }, directory)) pending.push({ from: directory, name })
+  const wanted = names.map(name => ({ from, name }))
+  for (const next of wanted) {
+    for (const { directory, links } of await installed(files, next.from, next.name)) {
+      for (const link of links) entries.set(link.path, link)
+      if (read.has(directory)) continue
+      read.add(directory)
+      const sources = await entriesOf(files, directory, SOURCES, NOT_SOURCES)
+      for (const entry of sources) entries.set(entry.path, entry)
+      for (const name of dependenciesAt({ entries: sources }, directory)) wanted.push({ from: directory, name })
+    }
   }
   return { entries: [...entries.values()] }
 }

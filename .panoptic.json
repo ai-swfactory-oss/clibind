@@ -3,11 +3,17 @@
   "defaultBranch": "main",
   "guard": {},
   "generators": {
-    "clibind-sdk-runtime-types": {
+    "clibind-cli": {
       "kind": "module",
-      "module": "packages/clibind-sdk/tools/generate-runtime-types.mjs",
-      "inputs": ["packages/clibind-runtime/src/**", "packages/clibind-runtime/package.json", "packages/clibind-sdk/tools/**"],
-      "outputs": ["packages/clibind-sdk/tests/generated/runtime-types.json"],
+      "module": "packages/clibind/tools/generate-cli.mjs",
+      "inputs": [
+        "packages/clibind/cli.mapping.json",
+        "packages/clibind/package.json",
+        "packages/clibind/tools/**",
+        "packages/clibind-sdk/src/**",
+        "packages/typescript-source/src/**"
+      ],
+      "outputs": ["packages/clibind/src/cli.opencli.json", "packages/clibind/src/cli.ts"],
       "tool": "node"
     }
   },

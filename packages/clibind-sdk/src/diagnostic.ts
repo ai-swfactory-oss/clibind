@@ -13,8 +13,6 @@ export interface GeneratedOutput {
   readonly bytes: Uint8Array
 }
 
-export type CompileResult = { readonly kind: 'compiled'; readonly outputs: readonly GeneratedOutput[] } | Refused
-
 export const refused = (path: string, messages: readonly string[]): Refused => ({
   kind: 'refused',
   diagnostics: messages.map(message => ({ path, message })),

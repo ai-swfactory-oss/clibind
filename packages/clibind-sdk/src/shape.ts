@@ -1,6 +1,8 @@
-import type { Expression } from '@ai-swfactory-oss/typescript-source'
+import type { DataValue, Expression } from '@ai-swfactory-oss/typescript-source'
 
+import { compactJson, isList, isScalar } from './json'
 import type { CommandMapping, ConstantMapping, GlobalMapping, InputMapping } from './mapping'
+import { headOf, tailOf } from './path-segments'
 
 interface Fill {
   readonly path: readonly string[]
@@ -18,13 +20,12 @@ interface ShapeMember {
 }
 
 const under = (fills: readonly Fill[], name: string): readonly Fill[] =>
-  fills.filter(fill => fill.path[0] === name).map(fill => ({ ...fill, path: fill.path.slice(1) }))
+  fills.filter(fill => fill.path.length > 0 && headOf(fill.path) === name).map(fill => ({ ...fill, path: fill.path.slice(1) }))
 
 const shapeOf = (fills: readonly Fill[]): Shape => {
-  const [first] = fills
-  if (first?.path.length === 0) return { kind: 'value', value: first.value, type: first.type }
   const names = [...new Set(fills.flatMap(fill => fill.path.slice(0, 1)))]
-  return { kind: 'object', members: names.map(name => ({ name, shape: shapeOf(under(fills, name)) })) }
+  const members: Shape = { kind: 'object', members: names.map(name => ({ name, shape: shapeOf(under(fills, name)) })) }
+  return fills.filter(fill => fill.path.length === 0).reduce<Shape>((_, { value, type }) => ({ kind: 'value', value, type }), members)
 }
 
 export const shapeExpression = (shape: Shape): Expression =>
@@ -32,7 +33,7 @@ export const shapeExpression = (shape: Shape): Expression =>
     ? shape.value
     : {
         kind: 'record',
-        layout: 'inline',
+        layout: 'multi-line',
         entries: shape.members.map(member => ({ key: member.name, value: shapeExpression(member.shape) })),
       }
 
@@ -47,11 +48,13 @@ const joinedName = (field: readonly string[]): string =>
   field.map((segment, index) => (index === 0 ? segment : capitalised(segment))).join('')
 
 export const nameIn = (all: readonly { readonly field: readonly string[] }[], field: readonly string[]): string => {
-  const last = field.at(-1) ?? ''
-  return all.filter(other => other.field.at(-1) === last).length > 1 ? joinedName(field) : last
+  const last = tailOf(field)
+  return all.filter(other => tailOf(other.field) === last).length > 1 ? joinedName(field) : last
 }
 
 export const inputTypeOf = (input: InputMapping): string => (input.kind === 'switch' ? 'boolean' : input.type)
+
+export const constantTypeOf = (constant: ConstantMapping): string => compactJson(constant.value)
 
 const readFrom = (source: string, name: string): Expression => ({
   kind: 'member',
@@ -59,10 +62,25 @@ const readFrom = (source: string, name: string): Expression => ({
   property: name,
 })
 
+const holdsRecord = (value: DataValue): boolean => {
+  if (isScalar(value)) return false
+  return isList(value) ? value.some(holdsRecord) : Object.keys(value).length > 0
+}
+
+const dataExpression = (value: DataValue): Expression => {
+  if (isScalar(value)) return { kind: 'data', value }
+  if (isList(value)) return { kind: 'array', layout: holdsRecord(value) ? 'multi-line' : 'inline', elements: value.map(dataExpression) }
+  return {
+    kind: 'record',
+    layout: 'multi-line',
+    entries: Object.entries(value).map(([key, item]) => ({ key, value: dataExpression(item) })),
+  }
+}
+
 const constantFill = (constant: ConstantMapping): Fill => ({
   path: constant.field,
-  value: { kind: 'data', value: constant.value },
-  type: JSON.stringify(constant.value),
+  value: dataExpression(constant.value),
+  type: constantTypeOf(constant),
 })
 
 export const argumentShapes = (command: CommandMapping): readonly Shape[] => {
@@ -76,7 +94,7 @@ export const argumentShapes = (command: CommandMapping): readonly Shape[] => {
     ),
     ...command.constants.map(constantFill),
   ]
-  if (command.arguments !== undefined) return command.arguments.map(name => shapeOf(under(fills, name)))
+  if (command.arguments.length > 0) return command.arguments.map(name => shapeOf(under(fills, name)))
   return fills.length === 0 ? [] : [shapeOf(fills)]
 }
 

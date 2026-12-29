@@ -1,0 +1,19 @@
+{
+  "name": "clibind",
+  "description": "Compile a CLI from a mapping and the SDK it names.",
+  "sdk": { "package": "@ai-swfactory-oss/clibind-sdk", "create": "createClibind" },
+  "globals": [],
+  "groups": {},
+  "commands": [
+    {
+      "words": ["compile"],
+      "operation": ["compile"],
+      "arguments": [],
+      "description": "Compile the mapping, which sits in the CLI package beside its package.json, and print the path of every output.",
+      "input": [{ "kind": "positional", "field": ["mapping"], "type": "string", "description": "The mapping, a JSON file." }],
+      "constants": [],
+      "output": "lines",
+      "exits": {}
+    }
+  ]
+}

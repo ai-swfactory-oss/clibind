@@ -1,23 +1,26 @@
 CliMapping: interface CliMapping { readonly name: string; readonly description: string; readonly sdk: { readonly create: string; readonly package: string; }; readonly globals: readonly GlobalMapping[]; readonly groups: Readonly<Record<string, string>>; readonly commands: readonly CommandMapping[]; }
 CliOutput: interface CliOutput { readonly stdout: string; readonly exitCode: number; }
-Clibind: interface Clibind { readonly compile: (tree: Tree, call: CompileCall) => CompileResult; }
-CommandMapping: interface CommandMapping { readonly words: readonly string[]; readonly operation: readonly string[]; readonly arguments?: readonly string[]; readonly description: string; readonly input: readonly InputMapping[]; readonly constants: readonly ConstantMapping[]; readonly output: OutputForm; readonly exits: Readonly<Record<string, number>>; }
-CompileCall: interface CompileCall { readonly directory: string; readonly output: string; readonly mapping: CliMapping; }
+Clibind: interface Clibind { readonly compile: (request: CompileRequest) => Promise<Result<readonly string[], CompileFailure>>; }
+ClibindConfig: type ClibindConfig = Readonly<Record<string, never>>;
+ClibindOptions: interface ClibindOptions { readonly ports: ClibindPorts; }
+ClibindPorts: interface ClibindPorts { readonly files: Files; }
+CommandMapping: interface CommandMapping { readonly words: readonly string[]; readonly operation: readonly string[]; readonly arguments: readonly string[]; readonly description: string; readonly input: readonly InputMapping[]; readonly constants: readonly ConstantMapping[]; readonly output: OutputForm; readonly exits: Readonly<Record<string, number>>; }
 CompileDiagnostic: interface CompileDiagnostic { readonly path: string; readonly message: string; }
-CompileResult: type CompileResult = { readonly kind: 'compiled'; readonly outputs: readonly GeneratedOutput[]; } | Refused;
+CompileFailure: type CompileFailure = UnreadableMapping | RefusedMapping | RefusedCompile;
+CompileRequest: interface CompileRequest { readonly mapping: string; }
 ConstantMapping: interface ConstantMapping { readonly field: readonly string[]; readonly value: DataValue; }
 EXIT_TABLE: const EXIT_TABLE: readonly ExitRow[]
 ExitCodeResult: interface ExitCodeResult { readonly parser: 'exit-code'; readonly value: boolean; }
 ExitRow: interface ExitRow { readonly code: number; readonly outcome: Outcome; }
 FAILURE_CATEGORIES: const FAILURE_CATEGORIES: readonly FailureCategory[]
 FailureCategory: type FailureCategory = 'failed' | 'unreadable-output' | 'usage' | 'broken-pipe';
-GeneratedOutput: interface GeneratedOutput { readonly path: string; readonly bytes: Uint8Array; }
 GlobalMapping: interface GlobalMapping { readonly flag: string; readonly env: string; readonly field: readonly string[]; readonly type: ScalarType; readonly description: string; }
 InputMapping: type InputMapping = PositionalMapping | OptionMapping | SwitchMapping;
+InvalidMapping: interface InvalidMapping { readonly kind: 'invalid-mapping'; readonly issues: readonly MappingIssue[]; }
 JsonResult: interface JsonResult { readonly parser: 'json'; readonly value: unknown; }
 LinesResult: interface LinesResult { readonly parser: 'lines'; readonly value: readonly string[]; }
 MappingIssue: interface MappingIssue { readonly path: readonly string[]; readonly message: string; }
-MappingRead: type MappingRead = { readonly kind: 'mapping'; readonly mapping: CliMapping; } | { readonly issues: readonly MappingIssue[]; readonly kind: 'invalid-mapping'; };
+MappingJsonSchema: type MappingJsonSchema = Readonly<Record<string, unknown>>;
 OperationResult: type OperationResult = LinesResult | JsonResult | PorcelainResult | ExitCodeResult;
 OptionMapping: interface OptionMapping { readonly kind: 'option'; readonly flag: string; readonly field: readonly string[]; readonly type: ScalarType; readonly description: string; }
 Outcome: type Outcome = 'success' | FailureCategory;
@@ -32,10 +35,12 @@ PorcelainPath: interface PorcelainPath { readonly kind: 'untracked' | 'ignored';
 PorcelainRenamed: interface PorcelainRenamed { readonly kind: 'renamed'; readonly xy: string; readonly path: string; readonly origPath: string; }
 PorcelainResult: interface PorcelainResult { readonly parser: 'porcelain-v2'; readonly value: readonly PorcelainEntry[]; }
 PositionalMapping: interface PositionalMapping { readonly kind: 'positional'; readonly field: readonly string[]; readonly type: ScalarType; readonly description: string; }
-Refused: interface Refused { readonly kind: 'refused'; readonly diagnostics: readonly CompileDiagnostic[]; }
+RefusedCompile: interface RefusedCompile { readonly kind: 'refused-compile'; readonly diagnostics: readonly CompileDiagnostic[]; readonly message: string; }
+RefusedMapping: interface RefusedMapping { readonly kind: 'refused-mapping'; readonly path: string; readonly issues: readonly MappingIssue[]; readonly message: string; }
 ScalarType: type ScalarType = 'string' | 'number';
 SwitchMapping: interface SwitchMapping { readonly kind: 'switch'; readonly flag: string; readonly field: readonly string[]; readonly description: string; }
-createClibind: const createClibind: () => Clibind
-mappingJsonSchema: const mappingJsonSchema: () => z.core.JSONSchema.JSONSchema
-parseMapping: const parseMapping: (data: unknown) => MappingRead
+UnreadableMapping: interface UnreadableMapping { readonly kind: 'unreadable-mapping'; readonly path: string; readonly message: string; }
+createClibind: const createClibind: (_config: ClibindConfig, { ports }: ClibindOptions) => Ok<Clibind>
+mappingJsonSchema: const mappingJsonSchema: () => MappingJsonSchema
+parseMapping: const parseMapping: (data: unknown) => Result<CliMapping, InvalidMapping>
 readOutput: const readOutput: (parser: Parser, output: CliOutput) => OutputRead | OutputFailed

@@ -1,4 +1,7 @@
 import type { Files } from '@ai-swfactory-oss/files'
+import { err, fromThrowing, ok, type Result } from '@ai-swfactory-oss/fp'
+
+import { firstOf, type Found } from './found'
 
 export type OwnVersion = { readonly kind: 'found'; readonly version: string } | { readonly kind: 'no-version' }
 
@@ -7,7 +10,7 @@ export interface OwnVersionRequest {
   readonly fromPath: string
 }
 
-export interface OwnVersionReaderPorts {
+interface OwnVersionReaderPorts {
   readonly files: Files
 }
 
@@ -19,14 +22,22 @@ export interface OwnVersionReader {
   readonly read: (request: OwnVersionRequest) => Promise<OwnVersion>
 }
 
-type Level =
-  | { readonly kind: 'manifest'; readonly name: unknown; readonly version: unknown }
-  | { readonly kind: 'none' }
-  | { readonly kind: 'unreadable' }
+interface Manifest {
+  readonly name: Found<string>
+  readonly version: OwnVersion
+}
+
+interface NotAManifest {
+  readonly kind: 'not-a-manifest'
+}
+
+type Level = { readonly kind: 'manifest'; readonly manifest: Manifest } | { readonly kind: 'none' } | { readonly kind: 'unreadable' }
 
 const MANIFEST = 'package.json'
 
 const decoder = new TextDecoder()
+
+const notAManifest = (): NotAManifest => ({ kind: 'not-a-manifest' })
 
 const directoriesAbove = (path: string): readonly string[] => {
   const segments = path.split('/').slice(0, -1)
@@ -37,34 +48,42 @@ const directoriesAbove = (path: string): readonly string[] => {
 
 const manifestPathIn = (directory: string): string => (directory === '' ? MANIFEST : `${directory}/${MANIFEST}`)
 
-const parsedJson = (text: string): unknown => {
-  try {
-    return JSON.parse(text)
-  } catch {
-    return null
-  }
+const parseManifest = (json: unknown): Result<Manifest, NotAManifest> => {
+  if (typeof json !== 'object' || json === null) return err(notAManifest())
+  const name = 'name' in json ? json.name : null
+  const version = 'version' in json ? json.version : null
+  return ok({
+    name: typeof name === 'string' ? { kind: 'found', value: name } : { kind: 'not-found' },
+    version: typeof version === 'string' ? { kind: 'found', version } : { kind: 'no-version' },
+  })
+}
+
+const manifestOf = (text: string): Result<Manifest, NotAManifest> => {
+  const read = fromThrowing((): Result<Manifest, NotAManifest> => parseManifest(JSON.parse(text)), notAManifest)
+  return read.ok ? read.value : read
 }
 
 const levelOf = async (files: Files, directory: string): Promise<Level> => {
   const snapshot = await files.snapshot({ root: directory, include: [MANIFEST], exclude: [] })
   if (snapshot.kind !== 'snapshot') return { kind: 'unreadable' }
   const manifestPath = manifestPathIn(directory)
-  const manifest = snapshot.tree.entries.find(entry => entry.kind === 'file' && entry.path === manifestPath)
-  if (manifest?.kind !== 'file') return { kind: 'none' }
-  const json = parsedJson(decoder.decode(manifest.content))
-  if (typeof json !== 'object' || json === null) return { kind: 'none' }
-  return { kind: 'manifest', name: 'name' in json ? json.name : null, version: 'version' in json ? json.version : null }
+  const file = firstOf(snapshot.tree.entries.flatMap(entry => (entry.kind === 'file' && entry.path === manifestPath ? [entry] : [])))
+  if (file.kind === 'not-found') return { kind: 'none' }
+  const manifest = manifestOf(decoder.decode(file.value.content))
+  return manifest.ok ? { kind: 'manifest', manifest: manifest.value } : { kind: 'none' }
 }
 
-const searchFrom = async (files: Files, request: OwnVersionRequest, directories: readonly string[]): Promise<OwnVersion> => {
-  const [directory, ...above] = directories
-  if (directory === undefined) return { kind: 'no-version' }
-  const level = await levelOf(files, directory)
-  if (level.kind === 'unreadable') return { kind: 'no-version' }
-  if (level.kind === 'none' || level.name !== request.packageName) return searchFrom(files, request, above)
-  return typeof level.version === 'string' ? { kind: 'found', version: level.version } : { kind: 'no-version' }
+const isNamed = ({ name }: Manifest, packageName: string): boolean => name.kind === 'found' && name.value === packageName
+
+const searchFrom = async (files: Files, request: OwnVersionRequest): Promise<OwnVersion> => {
+  for (const directory of directoriesAbove(request.fromPath)) {
+    const level = await levelOf(files, directory)
+    if (level.kind === 'unreadable') return { kind: 'no-version' }
+    if (level.kind === 'manifest' && isNamed(level.manifest, request.packageName)) return level.manifest.version
+  }
+  return { kind: 'no-version' }
 }
 
-export const createOwnVersionReader = (options: OwnVersionReaderOptions): OwnVersionReader => ({
-  read: request => searchFrom(options.ports.files, request, directoriesAbove(request.fromPath)),
+export const createOwnVersionReader = ({ ports }: OwnVersionReaderOptions): OwnVersionReader => ({
+  read: request => searchFrom(ports.files, request),
 })

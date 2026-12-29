@@ -1,71 +1,122 @@
-import type { Result } from '@ai-swfactory-oss/fp'
-import { EXIT_FAILURE, type OwnProcess } from '@ai-swfactory-oss/process'
-import type { Terminal } from '@ai-swfactory-oss/terminal'
+import type { Files } from '@ai-swfactory-oss/files'
+import { fromPromise, type Result } from '@ai-swfactory-oss/fp'
+import { EXIT_FAILURE, type ExitCode, type OwnProcess } from '@ai-swfactory-oss/process'
+import type { Terminal, TerminalStream } from '@ai-swfactory-oss/terminal'
 
 import { type Command, command, commandFor, type DefineCommand } from './command'
-import { type CommandFailure, DEFECT, type Ending, failed, printed, usageError, written } from './ending'
+import { type CommandFailure, type Ending, exitCodeOr, failed, printed, usageEnding } from './ending'
+import type { Found } from './found'
 import { type ConfigOf, type Env, type GlobalInputs, readGlobals } from './globals'
 import { helpText } from './help'
 import { type OpenCliTemplate, openCliText } from './opencli'
-import type { OwnVersion } from './own-version'
+import { createOwnVersionReader, type OwnVersion, type OwnVersionRequest } from './own-version'
 import { END_OF_OPTIONS } from './scalar'
+import { usageMessage } from './usage'
 
 export interface ClibindRuntimePorts {
   readonly terminal: Terminal
   readonly process: OwnProcess
+  readonly files: Files
 }
 
 export interface ClibindRuntimeOptions {
   readonly ports: ClibindRuntimePorts
 }
 
-export interface MainInput<G extends GlobalInputs, Sdk> {
+export interface MainInput<G extends GlobalInputs> {
   readonly argv: readonly string[]
   readonly env: Env
-  readonly version: OwnVersion
+  readonly versionFrom: OwnVersionRequest
   readonly opencli: OpenCliTemplate
   readonly globals: G
-  readonly createSdk: (config: ConfigOf<G>) => Result<Sdk, CommandFailure>
-  readonly commands: (command: DefineCommand<Sdk>) => readonly Command<Sdk>[]
 }
 
+export type CreateSdk<G extends GlobalInputs, Sdk, F extends CommandFailure> = (config: ConfigOf<G>) => Result<Sdk, F>
+
+export type CommandArgument<Sdk> = (command: DefineCommand<Sdk>) => Command<Sdk>
+
 export interface ClibindRuntime {
-  readonly main: <const G extends GlobalInputs, Sdk>(input: MainInput<G, Sdk>) => Promise<void>
+  readonly main: <const G extends GlobalInputs, Sdk, F extends CommandFailure>(
+    input: MainInput<G>,
+    createSdk: CreateSdk<G, Sdk, F>,
+    ...commands: readonly CommandArgument<Sdk>[]
+  ) => Promise<void>
 }
+
+interface Defect {
+  readonly kind: 'defect'
+}
+
+const EXIT_BROKEN_PIPE = exitCodeOr(141, EXIT_FAILURE)
 
 const beforeEndOfOptions = (argv: readonly string[]): readonly string[] => {
   const end = argv.indexOf(END_OF_OPTIONS)
   return end === -1 ? argv : argv.slice(0, end)
 }
 
-const versioned = (version: OwnVersion, textOf: (version: string) => string): Ending =>
-  version.kind === 'found' ? printed(textOf(version.version)) : failed("the cli's own package.json has no version")
-
-const runtimeEnding = (argv: readonly string[], version: OwnVersion, opencli: OpenCliTemplate): Ending | undefined => {
-  const words = beforeEndOfOptions(argv)
-  if (words.includes('--help') || words.includes('-h')) return printed(helpText(opencli, words))
-  if (words.includes('--version')) return versioned(version, text => `${text}\n`)
-  if (words.includes('--opencli')) return versioned(version, text => openCliText(opencli, text))
-  return undefined
+const openCliEnding = (opencli: OpenCliTemplate, version: string): Ending => {
+  const text = openCliText(opencli, version)
+  return text.ok ? printed(text.value) : failed('the OpenCLI document cannot be written as JSON')
 }
 
-const run = async <G extends GlobalInputs, Sdk>(input: MainInput<G, Sdk>): Promise<Ending> => {
-  const answered = runtimeEnding(input.argv, input.version, input.opencli)
-  if (answered !== undefined) return answered
+const versioned = (version: OwnVersion, endingOf: (version: string) => Ending): Ending =>
+  version.kind === 'found' ? endingOf(version.version) : failed("the cli's own package.json has no version")
+
+const runtimeEnding = async (
+  files: Files,
+  argv: readonly string[],
+  versionFrom: OwnVersionRequest,
+  opencli: OpenCliTemplate,
+): Promise<Found<Ending>> => {
+  const words = beforeEndOfOptions(argv)
+  if (words.includes('--help') || words.includes('-h')) return { kind: 'found', value: printed(helpText(opencli, words)) }
+  const wantsVersion = words.includes('--version')
+  if (!wantsVersion && !words.includes('--opencli')) return { kind: 'not-found' }
+  const version = await createOwnVersionReader({ ports: { files } }).read(versionFrom)
+  return { kind: 'found', value: versioned(version, text => (wantsVersion ? printed(`${text}\n`) : openCliEnding(opencli, text))) }
+}
+
+const run = async <G extends GlobalInputs, Sdk, F extends CommandFailure>(
+  files: Files,
+  input: MainInput<G>,
+  createSdk: CreateSdk<G, Sdk, F>,
+  commands: readonly CommandArgument<Sdk>[],
+): Promise<Ending> => {
+  const answered = await runtimeEnding(files, input.argv, input.versionFrom, input.opencli)
+  if (answered.kind === 'found') return answered.value
   const globals = readGlobals(input.globals, input.argv, input.env)
-  if (!globals.ok) return usageError(globals.error)
+  if (!globals.ok) return usageEnding(usageMessage(globals.error))
   const { config, rest } = globals.value
-  const matched = commandFor(input.commands(command), rest)
-  if (matched === undefined) return usageError(`no command matches '${rest.join(' ')}'`)
-  const call = matched.prepare(rest.slice(matched.words.length))
-  if (!call.ok) return usageError(call.error)
-  const sdk = input.createSdk(config)
-  return sdk.ok ? call.value(sdk.value) : usageError(sdk.error.message)
+  const matched = commandFor(
+    commands.map(define => define(command)),
+    rest,
+  )
+  if (matched.kind === 'not-found') return usageEnding(usageMessage({ kind: 'unknown-command', words: rest }))
+  const call = matched.value.prepare(rest.slice(matched.value.words.length))
+  if (!call.ok) return usageEnding(usageMessage(call.error))
+  const sdk = createSdk(config)
+  return sdk.ok ? call.value(sdk.value) : usageEnding(sdk.error.message)
+}
+
+const streamOf = (ending: Ending): TerminalStream => (ending.kind === 'result' ? 'stdout' : 'stderr')
+
+const written = async (terminal: Terminal, ending: Ending): Promise<ExitCode> => {
+  if (ending.text === '') return ending.exitCode
+  const outcome = await terminal.write(streamOf(ending), ending.text)
+  switch (outcome.kind) {
+    case 'written':
+      return ending.exitCode
+    case 'closed':
+      return ending.kind === 'result' ? EXIT_BROKEN_PIPE : ending.exitCode
+    case 'failed':
+      return EXIT_FAILURE
+  }
 }
 
 export const createClibindRuntime = ({ ports }: ClibindRuntimeOptions): ClibindRuntime => ({
-  main: async input => {
-    const ending = await run(input).catch(() => DEFECT)
-    ports.process.setExitCode(await written(ports.terminal, ending).catch(() => EXIT_FAILURE))
+  main: async (input, createSdk, ...commands) => {
+    const ended = await fromPromise(run(ports.files, input, createSdk, commands), (): Defect => ({ kind: 'defect' }))
+    const ending = ended.ok ? ended.value : failed('the command stopped on an unexpected error')
+    ports.process.setExitCode(await written(ports.terminal, ending))
   },
 })

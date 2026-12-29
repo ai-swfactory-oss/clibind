@@ -3,9 +3,12 @@ import { renderModule } from './render'
 
 export type {
   ArrayExpression,
+  ArrowBody,
+  ArrowExpression,
   AssignExpression,
   BinaryExpression,
   ClassDeclaration,
+  ClassHeritage,
   ClassMember,
   ConditionalExpression,
   ConstDeclaration,
@@ -22,12 +25,15 @@ export type {
   ImportSpecifier,
   Layout,
   ModuleDescription,
+  None,
   Parameter,
   RecordEntry,
   RecordExpression,
   RegExpExpression,
+  ReturnStatement,
   Statement,
   ThisExpression,
+  TypeAnnotation,
   TypeOfExpression,
   TypeReference,
 } from './description'

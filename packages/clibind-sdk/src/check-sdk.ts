@@ -3,11 +3,12 @@ import { compileProject } from '@ai-swfactory-oss/typescript'
 
 import { labelOf } from './check-mapping'
 import type { CliMapping, CommandMapping } from './mapping'
-import { argumentShapes, configShape, inputTypeOf, shapeType } from './shape'
+import { headOf } from './path-segments'
+import { argumentShapes, configShape, constantTypeOf, inputTypeOf, shapeType } from './shape'
 import { STANDARD_TYPES } from './standard-types'
 
-export type SdkCheck =
-  | { readonly kind: 'fits'; readonly ports: readonly string[] }
+export type SdkCheck<P extends string> =
+  | { readonly kind: 'fits'; readonly ports: readonly P[] }
   | { readonly kind: 'differs'; readonly messages: readonly string[] }
 
 interface TypeCheck {
@@ -17,7 +18,10 @@ interface TypeCheck {
 
 type Stages = readonly (readonly TypeCheck[])[]
 
-type Failures = ReadonlyMap<string, string>
+interface LineFailure {
+  readonly line: string
+  readonly detail: string
+}
 
 const CHECK_MODULE = 'clibind-check.ts'
 
@@ -54,9 +58,17 @@ const HELPERS = [
 
 const encoder = new TextEncoder()
 
-const textFile = (path: string, text: string): FileEntry => ({ path, kind: 'file', content: encoder.encode(text), executable: false })
+const textFile = (path: string, text: string): FileEntry => ({
+  path,
+  kind: 'file',
+  content: encoder.encode(text),
+  executable: false,
+  links: 1,
+})
 
-const failuresOf = (tree: Tree, directory: string, lines: readonly string[]): Failures => {
+const headlineOf = (message: string): string => headOf(message.split('\n'))
+
+const failuresOf = (tree: Tree, directory: string, lines: readonly string[]): readonly LineFailure[] => {
   const path = joinPath(directory, CHECK_MODULE)
   const config = joinPath(directory, CHECK_CONFIG)
   const { diagnostics } = compileProject(
@@ -70,20 +82,21 @@ const failuresOf = (tree: Tree, directory: string, lines: readonly string[]): Fa
     },
     { tsconfig: config, libDirectory: LIB_DIRECTORY, outDir: null, rootNames: [path] },
   )
-  const failures = new Map<string, string>()
-  for (const diagnostic of diagnostics) {
-    const line = diagnostic.file === path && diagnostic.start !== null ? lines[diagnostic.start.line - 1] : undefined
-    if (line !== undefined && !failures.has(line)) failures.set(line, diagnostic.message.split('\n')[0] ?? '')
-  }
-  return failures
+  return diagnostics.flatMap(({ file, start, message }) =>
+    file === path && start !== null ? lines.slice(start.line - 1, start.line).map(line => ({ line, detail: headlineOf(message) })) : [],
+  )
 }
 
-const messagesOf = (stages: Stages, failures: Failures): readonly string[] => {
+const failuresAt = (failures: readonly LineFailure[], line: string): readonly LineFailure[] =>
+  failures.filter(failure => failure.line === line)
+
+const messagesOf = (stages: Stages, failures: readonly LineFailure[]): readonly string[] => {
   for (const stage of stages) {
-    const messages = stage.flatMap(check => {
-      const detail = failures.get(check.line)
-      return detail === undefined ? [] : [check.message(detail)]
-    })
+    const messages = stage.flatMap(check =>
+      failuresAt(failures, check.line)
+        .slice(0, 1)
+        .map(({ detail }) => check.message(detail)),
+    )
     if (messages.length > 0) return messages
   }
   return []
@@ -141,9 +154,8 @@ const globalStages = (mapping: CliMapping): Stages => [
 ]
 
 const fieldBase = (command: CommandMapping, operation: string, field: readonly string[]): string => {
-  if (command.arguments === undefined) return within(`Parameters<${operation}>[0]`, field)
-  const [argument = '', ...rest] = field
-  return within(`Parameters<${operation}>[${String(command.arguments.indexOf(argument))}]`, rest)
+  if (command.arguments.length === 0) return within(`Parameters<${operation}>[0]`, field)
+  return within(`Parameters<${operation}>[${String(command.arguments.indexOf(headOf(field)))}]`, field.slice(1))
 }
 
 const commandStages = (command: CommandMapping, index: number): Stages => {
@@ -154,7 +166,7 @@ const commandStages = (command: CommandMapping, index: number): Stages => {
   const returned = `Returned${id}`
   const fills = [
     ...command.input.map(input => ({ field: input.field, type: inputTypeOf(input) })),
-    ...command.constants.map(constant => ({ field: constant.field, type: JSON.stringify(constant.value) })),
+    ...command.constants.map(constant => ({ field: constant.field, type: constantTypeOf(constant) })),
   ]
   return [
     [
@@ -210,7 +222,7 @@ const commandStages = (command: CommandMapping, index: number): Stages => {
   ]
 }
 
-export const checkSdk = (tree: Tree, directory: string, mapping: CliMapping, knownPorts: readonly string[]): SdkCheck => {
+export const checkSdk = <P extends string>(tree: Tree, directory: string, mapping: CliMapping, knownPorts: readonly P[]): SdkCheck<P> => {
   const sdkStages: Stages = [[importCheck(mapping)], [createdCheck(mapping)], [portsCheck(knownPorts)], ...globalStages(mapping)]
   const commands = mapping.commands.map(commandStages)
   const failures = failuresOf(tree, directory, [
@@ -223,5 +235,5 @@ export const checkSdk = (tree: Tree, directory: string, mapping: CliMapping, kno
   if (sdkMessages.length > 0) return { kind: 'differs', messages: sdkMessages }
   const messages = commands.flatMap(stages => messagesOf(stages, failures))
   if (messages.length > 0) return { kind: 'differs', messages }
-  return { kind: 'fits', ports: knownPorts.filter(port => !failures.has(portLine(port))) }
+  return { kind: 'fits', ports: knownPorts.filter(port => failuresAt(failures, portLine(port)).length === 0) }
 }

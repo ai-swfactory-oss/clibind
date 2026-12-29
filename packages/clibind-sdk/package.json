@@ -30,15 +30,15 @@
   "files": [
     "dist",
     "src",
+    "!src/**/*.spec.ts",
+    "!dist/**/*.spec.*",
     "!dist/**/*.tgz"
   ],
   "dependencies": {
-    "@ai-swfactory-oss/files": "^6.0.1",
-    "@ai-swfactory-oss/typescript": "^3.0.0",
+    "@ai-swfactory-oss/files": "8.0.0",
+    "@ai-swfactory-oss/fp": "2.0.0",
+    "@ai-swfactory-oss/typescript": "3.0.0",
     "@ai-swfactory-oss/typescript-source": "workspace:*",
-    "zod": "^4.6.5"
-  },
-  "devDependencies": {
-    "@types/node": "^24.0.0"
+    "zod": "4.6.7"
   }
 }
