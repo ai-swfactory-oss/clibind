@@ -2,10 +2,16 @@ import type { Result } from '@ai-swfactory-oss/fp'
 
 import { jsonDocument, type NotJson } from './json'
 
+export interface OpenCliMetadata {
+  readonly name: string
+  readonly value: string | number
+}
+
 export interface OpenCliArgument {
   readonly name: string
   readonly description: string
   readonly required: boolean
+  readonly metadata: readonly OpenCliMetadata[]
 }
 
 export interface OpenCliOptionValue {
@@ -18,6 +24,7 @@ export interface OpenCliOption {
   readonly description: string
   readonly required: boolean
   readonly arguments: readonly OpenCliOptionValue[]
+  readonly metadata: readonly OpenCliMetadata[]
 }
 
 export interface OpenCliCommand {

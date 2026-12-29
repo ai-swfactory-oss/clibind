@@ -17,7 +17,8 @@
           {
             "name": "mapping",
             "description": "The mapping, a JSON file.",
-            "required": true
+            "required": true,
+            "metadata": []
           }
         ],
         "commands": []

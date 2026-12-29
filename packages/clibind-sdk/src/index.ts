@@ -13,6 +13,7 @@ export type {
   OptionMapping,
   OutputForm,
   PositionalMapping,
+  PresenceMapping,
   ScalarType,
   SwitchMapping,
 } from './mapping'

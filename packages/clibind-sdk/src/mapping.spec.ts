@@ -42,6 +42,34 @@ describe('the mapping schema', () => {
     })
   })
 
+  it('a positional, an option and a global with no presence are each refused naming the path', () => {
+    expect(
+      parseMapping({
+        ...CALLS_MAPPING,
+        globals: [{ flag: '--account', env: 'CALLS_ACCOUNT', field: ['account'], type: 'string', description: 'The account to read.' }],
+        commands: [
+          {
+            ...LIST,
+            input: [
+              { kind: 'positional', field: ['id'], type: 'string', description: 'The call.' },
+              { kind: 'option', flag: '--since', field: ['filter', 'since'], type: 'string', description: 'First day.' },
+            ],
+          },
+        ],
+      }),
+    ).toStrictEqual({
+      ok: false,
+      error: {
+        kind: 'invalid-mapping',
+        issues: [
+          { path: ['globals', '0', 'presence'], message: 'Invalid input: expected object, received undefined' },
+          { path: ['commands', '0', 'input', '0', 'presence'], message: 'Invalid input: expected object, received undefined' },
+          { path: ['commands', '0', 'input', '1', 'presence'], message: 'Invalid input: expected object, received undefined' },
+        ],
+      },
+    })
+  })
+
   it('a mapping read from JSON is the mapping that was written', () => {
     expect(parseMapping(written)).toStrictEqual({ ok: true, value: CALLS_MAPPING })
   })

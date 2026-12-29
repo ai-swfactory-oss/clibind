@@ -62,7 +62,7 @@ describe('main', () => {
               info: { title: 'calls' },
               command: { name: 'calls', description: 'Reads calls.', options: [], arguments: [], commands: [], exitCodes: [] },
             },
-            globals: { account: { flag: '--account', env: 'CALLS_ACCOUNT', type: 'string' } },
+            globals: { account: { flag: '--account', env: 'CALLS_ACCOUNT', type: 'string', presence: { kind: 'required' } } },
           },
           config =>
             config.account === 'closed'
@@ -78,8 +78,8 @@ describe('main', () => {
               {
                 words: ['calls', 'list'],
                 input: {
-                  account: { kind: 'positional', type: 'string' },
-                  limit: { kind: 'option', flag: '--limit', type: 'number' },
+                  account: { kind: 'positional', type: 'string', presence: { kind: 'required' } },
+                  limit: { kind: 'option', flag: '--limit', type: 'number', presence: { kind: 'required' } },
                   missed: { kind: 'switch', flag: '--missed' },
                 },
                 output: 'json',
@@ -89,7 +89,12 @@ describe('main', () => {
             ),
           command =>
             command(
-              { words: ['calls', 'get'], input: { id: { kind: 'positional', type: 'string' } }, output: 'json', exits: [] },
+              {
+                words: ['calls', 'get'],
+                input: { id: { kind: 'positional', type: 'string', presence: { kind: 'required' } } },
+                output: 'json',
+                exits: [],
+              },
               async (_, input) => ({ ok: true, value: await Promise.resolve(input.id) }),
             ),
           command =>

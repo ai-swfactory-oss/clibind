@@ -27,11 +27,14 @@ export type {
   OpenCliArgument,
   OpenCliCommand,
   OpenCliExitCode,
+  OpenCliMetadata,
   OpenCliOption,
   OpenCliOptionValue,
   OpenCliRootCommand,
   OpenCliTemplate,
 } from './opencli'
 export type { OwnVersionRequest } from './own-version'
+export type { Absent, Given, GivenOrAbsent, Presence } from './presence'
 export type { ScalarOf, ScalarType } from './scalar'
+export type { NumberInput, StringInput, TypedInput, TypedValueOf } from './typed-value'
 export type { CommandUsageError } from './usage'

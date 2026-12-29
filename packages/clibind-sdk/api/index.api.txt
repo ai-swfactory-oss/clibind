@@ -14,7 +14,7 @@ ExitCodeResult: interface ExitCodeResult { readonly parser: 'exit-code'; readonl
 ExitRow: interface ExitRow { readonly code: number; readonly outcome: Outcome; }
 FAILURE_CATEGORIES: const FAILURE_CATEGORIES: readonly FailureCategory[]
 FailureCategory: type FailureCategory = 'failed' | 'unreadable-output' | 'usage' | 'broken-pipe';
-GlobalMapping: interface GlobalMapping { readonly flag: string; readonly env: string; readonly field: readonly string[]; readonly type: ScalarType; readonly description: string; }
+GlobalMapping: interface GlobalMapping { readonly flag: string; readonly env: string; readonly field: readonly string[]; readonly type: ScalarType; readonly presence: PresenceMapping; readonly description: string; }
 InputMapping: type InputMapping = PositionalMapping | OptionMapping | SwitchMapping;
 InvalidMapping: interface InvalidMapping { readonly kind: 'invalid-mapping'; readonly issues: readonly MappingIssue[]; }
 JsonResult: interface JsonResult { readonly parser: 'json'; readonly value: unknown; }
@@ -22,7 +22,7 @@ LinesResult: interface LinesResult { readonly parser: 'lines'; readonly value: r
 MappingIssue: interface MappingIssue { readonly path: readonly string[]; readonly message: string; }
 MappingJsonSchema: type MappingJsonSchema = Readonly<Record<string, unknown>>;
 OperationResult: type OperationResult = LinesResult | JsonResult | PorcelainResult | ExitCodeResult;
-OptionMapping: interface OptionMapping { readonly kind: 'option'; readonly flag: string; readonly field: readonly string[]; readonly type: ScalarType; readonly description: string; }
+OptionMapping: interface OptionMapping { readonly kind: 'option'; readonly flag: string; readonly field: readonly string[]; readonly type: ScalarType; readonly presence: PresenceMapping; readonly description: string; }
 Outcome: type Outcome = 'success' | FailureCategory;
 OutputFailed: interface OutputFailed { readonly success: false; readonly category: FailureCategory; readonly message: string; }
 OutputForm: type OutputForm = 'json' | 'lines' | 'exit-code';
@@ -34,7 +34,8 @@ PorcelainHeader: interface PorcelainHeader { readonly kind: 'header'; readonly k
 PorcelainPath: interface PorcelainPath { readonly kind: 'untracked' | 'ignored'; readonly path: string; }
 PorcelainRenamed: interface PorcelainRenamed { readonly kind: 'renamed'; readonly xy: string; readonly path: string; readonly origPath: string; }
 PorcelainResult: interface PorcelainResult { readonly parser: 'porcelain-v2'; readonly value: readonly PorcelainEntry[]; }
-PositionalMapping: interface PositionalMapping { readonly kind: 'positional'; readonly field: readonly string[]; readonly type: ScalarType; readonly description: string; }
+PositionalMapping: interface PositionalMapping { readonly kind: 'positional'; readonly field: readonly string[]; readonly type: ScalarType; readonly presence: PresenceMapping; readonly description: string; }
+PresenceMapping: type PresenceMapping = { readonly kind: 'required'; } | { readonly kind: 'defaulted'; readonly value: string | number; } | { readonly kind: 'optional'; };
 RefusedCompile: interface RefusedCompile { readonly kind: 'refused-compile'; readonly diagnostics: readonly CompileDiagnostic[]; readonly message: string; }
 RefusedMapping: interface RefusedMapping { readonly kind: 'refused-mapping'; readonly path: string; readonly issues: readonly MappingIssue[]; readonly message: string; }
 ScalarType: type ScalarType = 'string' | 'number';

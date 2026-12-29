@@ -1,5 +1,5 @@
 import { firstOf } from './found'
-import type { OpenCliCommand, OpenCliOption, OpenCliTemplate } from './opencli'
+import type { OpenCliArgument, OpenCliCommand, OpenCliMetadata, OpenCliOption, OpenCliTemplate } from './opencli'
 
 interface Row {
   readonly label: string
@@ -32,9 +32,19 @@ const matchedIn = (root: OpenCliCommand, valued: ReadonlySet<string>, words: rea
   return matched
 }
 
+const bracketed = (label: string, required: boolean): string => (required ? label : `[${label}]`)
+
+const withDefault = (description: string, metadata: readonly OpenCliMetadata[]): string =>
+  [description, ...metadata.filter(({ name }) => name === 'default').map(({ value }) => `Default: ${String(value)}.`)].join(' ')
+
 const optionRow = (option: OpenCliOption): Row => ({
-  label: [option.name, ...option.arguments.map(value => `<${value.name}>`)].join(' '),
-  description: option.description,
+  label: bracketed([option.name, ...option.arguments.map(value => `<${value.name}>`)].join(' '), option.required),
+  description: withDefault(option.description, option.metadata),
+})
+
+const argumentRow = (argument: OpenCliArgument): Row => ({
+  label: bracketed(argument.name, argument.required),
+  description: withDefault(argument.description, argument.metadata),
 })
 
 const section = (title: string, rows: readonly Row[]): readonly string[] => {
@@ -51,7 +61,7 @@ export const helpText = (template: OpenCliTemplate, words: readonly string[]): s
     ...path,
     ...(command.commands.length > 0 ? ['<command>'] : []),
     '[options]',
-    ...command.arguments.map(argument => `<${argument.name}>`),
+    ...command.arguments.map(argument => (argument.required ? `<${argument.name}>` : `[${argument.name}]`)),
   ]
   return `${[
     `Usage: ${usage.join(' ')}`,
@@ -60,10 +70,7 @@ export const helpText = (template: OpenCliTemplate, words: readonly string[]): s
       'Commands',
       command.commands.map(child => ({ label: child.name, description: child.description })),
     ),
-    ...section(
-      'Arguments',
-      command.arguments.map(argument => ({ label: argument.name, description: argument.description })),
-    ),
+    ...section('Arguments', command.arguments.map(argumentRow)),
     ...section('Options', path.length > 1 ? command.options.map(optionRow) : []),
     ...section('Global options', [...root.options.map(optionRow), ...RUNTIME_ROWS]),
   ].join('\n\n')}\n`

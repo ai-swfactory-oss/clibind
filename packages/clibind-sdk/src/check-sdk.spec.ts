@@ -1,7 +1,7 @@
 import type { Tree } from '@ai-swfactory-oss/files'
 import { beforeAll, describe, expect, it } from 'vitest'
 
-import { CALLS_MAPPING, CALLS_SDK, LIST } from '../tests/calls'
+import { CALLS_MAPPING, CALLS_SDK, LIST, RECENT } from '../tests/calls'
 import { checkSdk } from './check-sdk'
 import type { CliMapping } from './mapping'
 
@@ -21,8 +21,22 @@ const DISAGREEMENTS: readonly { readonly title: string; readonly mapping: CliMap
         {
           ...LIST,
           input: [
-            { kind: 'option', flag: '--since', field: ['filter', 'since'], type: 'string', description: 'First day.' },
-            { kind: 'option', flag: '--until', field: ['filter', 'until'], type: 'string', description: 'Last day.' },
+            {
+              kind: 'option',
+              flag: '--since',
+              field: ['filter', 'since'],
+              type: 'string',
+              presence: { kind: 'required' },
+              description: 'First day.',
+            },
+            {
+              kind: 'option',
+              flag: '--until',
+              field: ['filter', 'until'],
+              type: 'string',
+              presence: { kind: 'required' },
+              description: 'Last day.',
+            },
           ],
         },
       ],
@@ -34,7 +48,19 @@ const DISAGREEMENTS: readonly { readonly title: string; readonly mapping: CliMap
     mapping: {
       ...CALLS_MAPPING,
       commands: [
-        { ...LIST, input: [{ kind: 'option', flag: '--since', field: ['filter', 'since'], type: 'number', description: 'First day.' }] },
+        {
+          ...LIST,
+          input: [
+            {
+              kind: 'option',
+              flag: '--since',
+              field: ['filter', 'since'],
+              type: 'number',
+              presence: { kind: 'required' },
+              description: 'First day.',
+            },
+          ],
+        },
       ],
     },
     message: "the command 'calls list' cannot fill the field filter.since: Type 'number' does not satisfy the constraint 'string'.",
@@ -54,7 +80,16 @@ const DISAGREEMENTS: readonly { readonly title: string; readonly mapping: CliMap
     title: 'a global option naming a field the config does not have is refused naming the flag and the field',
     mapping: {
       ...CALLS_MAPPING,
-      globals: [{ flag: '--region', env: 'CALLS_REGION', field: ['region'], type: 'string', description: 'The region.' }],
+      globals: [
+        {
+          flag: '--region',
+          env: 'CALLS_REGION',
+          field: ['region'],
+          type: 'string',
+          presence: { kind: 'required' },
+          description: 'The region.',
+        },
+      ],
     },
     message: "the global option --region fills the field region, which the sdk's config does not have",
   },
@@ -64,6 +99,7 @@ describe('a mapping and the sdk it names', () => {
   let tree: Tree
   let withoutResult: Tree
   let withClock: Tree
+  let optional: readonly unknown[]
 
   beforeAll(() => {
     const encoder = new TextEncoder()
@@ -112,6 +148,44 @@ describe('a mapping and the sdk it names', () => {
         },
       ],
     }
+    optional = [
+      checkSdk(tree, DIRECTORY, { ...CALLS_MAPPING, commands: [RECENT] }, ['clock']),
+      checkSdk(
+        tree,
+        DIRECTORY,
+        {
+          ...CALLS_MAPPING,
+          commands: [
+            {
+              ...LIST,
+              input: [
+                {
+                  kind: 'option',
+                  flag: '--since',
+                  field: ['filter', 'since'],
+                  type: 'string',
+                  presence: { kind: 'optional' },
+                  description: 'First day.',
+                },
+              ],
+            },
+          ],
+        },
+        ['clock'],
+      ),
+    ]
+  })
+
+  it('an optional option fits a field that takes given or absent, and is refused for a field that takes only the plain value', () => {
+    expect(optional).toStrictEqual([
+      { kind: 'fits', ports: [] },
+      {
+        kind: 'differs',
+        messages: [
+          `the command 'calls list' cannot fill the field filter.since: Type '{ readonly kind: "given"; readonly value: string; } | { readonly kind: "absent"; }' does not satisfy the constraint 'string'.`,
+        ],
+      },
+    ])
   })
 
   it('a mapping that agrees with its sdk fits', () => {

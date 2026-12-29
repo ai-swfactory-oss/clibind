@@ -1,10 +1,18 @@
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 
 import { type GlobalInputs, readGlobals } from './globals'
 
 const GLOBALS: GlobalInputs = {
-  account: { flag: '--account', env: 'CALLS_ACCOUNT', type: 'string' },
-  timeout: { flag: '--timeout', env: 'CALLS_TIMEOUT', type: 'number' },
+  account: { flag: '--account', env: 'CALLS_ACCOUNT', type: 'string', presence: { kind: 'required' } },
+  timeout: { flag: '--timeout', env: 'CALLS_TIMEOUT', type: 'number', presence: { kind: 'required' } },
+}
+
+const DEFAULTED: GlobalInputs = {
+  timeout: { flag: '--timeout', env: 'CALLS_TIMEOUT', type: 'number', presence: { kind: 'defaulted', value: 60 } },
+}
+
+const OPTIONAL: GlobalInputs = {
+  region: { flag: '--region', env: 'CALLS_REGION', type: 'string', presence: { kind: 'optional' } },
 }
 
 const ENV = { CALLS_ACCOUNT: 'from-env', CALLS_TIMEOUT: '30' }
@@ -41,5 +49,32 @@ describe('the global options', () => {
     { argv: ['calls', '--account'], env: ENV, error: { kind: 'global-option-without-value', flag: '--account' } },
   ])('a global option that does not fit is refused as $error.kind', ({ argv, env, error }) => {
     expect(readGlobals(GLOBALS, argv, env)).toStrictEqual({ ok: false, error })
+  })
+})
+
+describe('the global options that may be left out', () => {
+  let timeouts: readonly unknown[]
+
+  beforeAll(() => {
+    timeouts = [
+      readGlobals(DEFAULTED, ['--timeout', '5'], { CALLS_TIMEOUT: '30' }),
+      readGlobals(DEFAULTED, [], { CALLS_TIMEOUT: '30' }),
+      readGlobals(DEFAULTED, [], {}),
+    ]
+  })
+
+  it('a defaulted global is read from its flag, then from the environment, then from its default', () => {
+    expect(timeouts).toStrictEqual([
+      { ok: true, value: { config: { timeout: 5 }, rest: [] } },
+      { ok: true, value: { config: { timeout: 30 }, rest: [] } },
+      { ok: true, value: { config: { timeout: 60 }, rest: [] } },
+    ])
+  })
+
+  it.each([
+    { env: {}, region: { kind: 'absent' } },
+    { env: { CALLS_REGION: 'north' }, region: { kind: 'given', value: 'north' } },
+  ])('an optional global with the environment $env is $region.kind', ({ env, region }) => {
+    expect(readGlobals(OPTIONAL, [], env)).toStrictEqual({ ok: true, value: { config: { region }, rest: [] } })
   })
 })

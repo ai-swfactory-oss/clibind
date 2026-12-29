@@ -6,7 +6,7 @@ import {
   renderTypeScriptSource,
 } from '@ai-swfactory-oss/typescript-source'
 
-import type { CliMapping, CommandMapping, InputMapping } from './mapping'
+import type { CliMapping, CommandMapping, InputMapping, PresenceMapping } from './mapping'
 import { argumentShapes, configShape, nameIn, shapeExpression } from './shape'
 
 export type KnownPort = 'clock' | 'files'
@@ -51,7 +51,9 @@ const member = (object: Expression, property: string): Expression => ({ kind: 'm
 
 const call = (callee: Expression, args: readonly Expression[]): Expression => ({ kind: 'call', callee, arguments: args })
 
-const text = (value: string): Expression => ({ kind: 'data', value })
+const data = (value: string | number): Expression => ({ kind: 'data', value })
+
+const text = (value: string): Expression => data(value)
 
 const inline = (entries: readonly RecordEntry[]): Expression => ({ kind: 'record', layout: 'inline', entries })
 
@@ -103,14 +105,21 @@ const versionFrom = (packageName: string): Expression =>
     },
   ])
 
+const presenceRecord = (presence: PresenceMapping): Expression =>
+  inline([
+    { key: 'kind', value: text(presence.kind) },
+    ...(presence.kind === 'defaulted' ? [{ key: 'value', value: data(presence.value) }] : []),
+  ])
+
 const globalsRecord = ({ globals }: CliMapping): Expression =>
   block(
     globals.map(global => ({
       key: nameIn(globals, global.field),
-      value: inline([
+      value: block([
         { key: 'flag', value: text(global.flag) },
         { key: 'env', value: text(global.env) },
         { key: 'type', value: text(global.type) },
+        { key: 'presence', value: presenceRecord(global.presence) },
       ]),
     })),
   )
@@ -118,15 +127,17 @@ const globalsRecord = ({ globals }: CliMapping): Expression =>
 const inputEntry = (input: InputMapping): Expression => {
   switch (input.kind) {
     case 'positional':
-      return inline([
+      return block([
         { key: 'kind', value: text(input.kind) },
         { key: 'type', value: text(input.type) },
+        { key: 'presence', value: presenceRecord(input.presence) },
       ])
     case 'option':
-      return inline([
+      return block([
         { key: 'kind', value: text(input.kind) },
         { key: 'flag', value: text(input.flag) },
         { key: 'type', value: text(input.type) },
+        { key: 'presence', value: presenceRecord(input.presence) },
       ])
     case 'switch':
       return inline([

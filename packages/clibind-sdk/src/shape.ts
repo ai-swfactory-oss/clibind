@@ -1,7 +1,7 @@
 import type { DataValue, Expression } from '@ai-swfactory-oss/typescript-source'
 
 import { compactJson, isList, isScalar } from './json'
-import type { CommandMapping, ConstantMapping, GlobalMapping, InputMapping } from './mapping'
+import type { CommandMapping, ConstantMapping, GlobalMapping, InputMapping, PresenceMapping, ScalarType } from './mapping'
 import { headOf, tailOf } from './path-segments'
 
 interface Fill {
@@ -52,7 +52,10 @@ export const nameIn = (all: readonly { readonly field: readonly string[] }[], fi
   return all.filter(other => tailOf(other.field) === last).length > 1 ? joinedName(field) : last
 }
 
-export const inputTypeOf = (input: InputMapping): string => (input.kind === 'switch' ? 'boolean' : input.type)
+export const valueTypeOf = ({ type, presence }: { readonly type: ScalarType; readonly presence: PresenceMapping }): string =>
+  presence.kind === 'optional' ? `{ readonly kind: 'given'; readonly value: ${type} } | { readonly kind: 'absent' }` : type
+
+export const inputTypeOf = (input: InputMapping): string => (input.kind === 'switch' ? 'boolean' : valueTypeOf(input))
 
 export const constantTypeOf = (constant: ConstantMapping): string => compactJson(constant.value)
 
@@ -99,4 +102,6 @@ export const argumentShapes = (command: CommandMapping): readonly Shape[] => {
 }
 
 export const configShape = (globals: readonly GlobalMapping[]): Shape =>
-  shapeOf(globals.map(global => ({ path: global.field, value: readFrom('config', nameIn(globals, global.field)), type: global.type })))
+  shapeOf(
+    globals.map(global => ({ path: global.field, value: readFrom('config', nameIn(globals, global.field)), type: valueTypeOf(global) })),
+  )

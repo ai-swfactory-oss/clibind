@@ -1,3 +1,4 @@
+Absent: interface Absent { readonly kind: 'absent'; }
 CheckedFailureCode: type CheckedFailureCode = { readonly failureCode: FailureCode; readonly kind: 'failure-code'; } | { readonly kind: 'invalid-failure-code'; readonly value: number; };
 ClibindRuntime: interface ClibindRuntime { readonly main: <const G extends GlobalInputs, Sdk, F extends CommandFailure>(input: MainInput<G>, createSdk: CreateSdk<G, Sdk, F>, ...commands: readonly CommandArgument<Sdk>[]) => Promise<void>; }
 ClibindRuntimeOptions: interface ClibindRuntimeOptions { readonly ports: ClibindRuntimePorts; }
@@ -10,32 +11,40 @@ CommandFailure: interface CommandFailure { readonly kind: string; readonly messa
 CommandInput: type CommandInput = PositionalInput | OptionInput | SwitchInput;
 CommandInputs: type CommandInputs = Readonly<Record<string, CommandInput>>;
 CommandUsageError: type CommandUsageError = { readonly flag: string; readonly kind: 'missing-option'; } | { readonly flag: string; readonly kind: 'option-without-value'; } | { readonly flag: string; readonly kind: 'unknown-option'; } | { readonly flag: string; readonly kind: 'mistyped-option'; readonly text: string; readonly type: ScalarType; } | { readonly kind: 'missing-argument'; readonly name: string; } | { readonly kind: 'mistyped-argument'; readonly name: string; readonly text: string; readonly type: ScalarType; } | { readonly kind: 'unexpected-arguments'; readonly words: readonly string[]; } | { readonly kind: 'unreadable-input'; };
-ConfigOf: type ConfigOf<G extends GlobalInputs> = { readonly [K in keyof G]: ScalarOf<G[K]['type']>; };
+ConfigOf: type ConfigOf<G extends GlobalInputs> = { readonly [K in keyof G]: TypedValueOf<G[K]>; };
 CreateSdk: type CreateSdk<G extends GlobalInputs, Sdk, F extends CommandFailure> = (config: ConfigOf<G>) => Result<Sdk, F>;
 DefineCommand: type DefineCommand<Sdk> = <const I extends CommandInputs, T, F extends CommandFailure>(definition: CommandDefinition<I, T, F>, run: (sdk: Sdk, input: InputValues<I>) => Promise<Result<T, F>>) => Command<Sdk>;
 Ending: interface Ending { readonly kind: 'result' | 'stopped'; readonly text: string; readonly exitCode: ExitCode; }
 Env: type Env = Readonly<Record<string, string | undefined>>;
 FailureCode: type FailureCode = number & { readonly __brand: 'FailureCode'; };
 FailureExit: interface FailureExit<K extends string> { readonly kind: K; readonly code: CheckedFailureCode; }
-GlobalInput: interface GlobalInput { readonly flag: string; readonly env: string; readonly type: ScalarType; }
+Given: interface Given<T> { readonly kind: 'given'; readonly value: T; }
+GivenOrAbsent: type GivenOrAbsent<T> = Given<T> | Absent;
+GlobalInput: type GlobalInput = TypedInput & { readonly env: string; readonly flag: string; };
 GlobalInputs: type GlobalInputs = Readonly<Record<string, GlobalInput>>;
-InputValueOf: type InputValueOf<A extends CommandInput> = A extends { readonly type: infer T extends ScalarType; } ? ScalarOf<T> : boolean;
+InputValueOf: type InputValueOf<A extends CommandInput> = A extends TypedInput ? TypedValueOf<A> : boolean;
 InputValues: type InputValues<I extends CommandInputs> = { readonly [K in keyof I]: InputValueOf<I[K]>; };
 MainInput: interface MainInput<G extends GlobalInputs> { readonly argv: readonly string[]; readonly env: Env; readonly versionFrom: OwnVersionRequest; readonly opencli: OpenCliTemplate; readonly globals: G; }
-OpenCliArgument: interface OpenCliArgument { readonly name: string; readonly description: string; readonly required: boolean; }
+NumberInput: interface NumberInput { readonly type: 'number'; readonly presence: Presence<number>; }
+OpenCliArgument: interface OpenCliArgument { readonly name: string; readonly description: string; readonly required: boolean; readonly metadata: readonly OpenCliMetadata[]; }
 OpenCliCommand: interface OpenCliCommand { readonly name: string; readonly description: string; readonly options: readonly OpenCliOption[]; readonly arguments: readonly OpenCliArgument[]; readonly commands: readonly OpenCliCommand[]; }
 OpenCliExitCode: interface OpenCliExitCode { readonly code: number; readonly description: string; }
-OpenCliOption: interface OpenCliOption { readonly name: string; readonly description: string; readonly required: boolean; readonly arguments: readonly OpenCliOptionValue[]; }
+OpenCliMetadata: interface OpenCliMetadata { readonly name: string; readonly value: string | number; }
+OpenCliOption: interface OpenCliOption { readonly name: string; readonly description: string; readonly required: boolean; readonly arguments: readonly OpenCliOptionValue[]; readonly metadata: readonly OpenCliMetadata[]; }
 OpenCliOptionValue: interface OpenCliOptionValue { readonly name: string; readonly required: boolean; }
 OpenCliRootCommand: interface OpenCliRootCommand extends OpenCliCommand { readonly exitCodes: readonly OpenCliExitCode[]; }
 OpenCliTemplate: interface OpenCliTemplate { readonly opencli: string; readonly info: { readonly title: string; }; readonly command: OpenCliRootCommand; }
-OptionInput: interface OptionInput { readonly kind: 'option'; readonly flag: string; readonly type: ScalarType; }
+OptionInput: type OptionInput = TypedInput & { readonly flag: string; readonly kind: 'option'; };
 OutputForm: type OutputForm = 'json' | 'lines' | 'exit-code';
 OutputFormOf: type OutputFormOf<T> = unknown extends T ? OutputForm : [ T ] extends [ readonly string[] ] ? OutputForm : Exclude<OutputForm, 'lines'>;
 OwnVersionRequest: interface OwnVersionRequest { readonly packageName: string; readonly fromPath: string; }
-PositionalInput: interface PositionalInput { readonly kind: 'positional'; readonly type: ScalarType; }
+PositionalInput: type PositionalInput = TypedInput & { readonly kind: 'positional'; };
+Presence: type Presence<T> = { readonly kind: 'required'; } | { readonly kind: 'defaulted'; readonly value: T; } | { readonly kind: 'optional'; };
 ScalarOf: type ScalarOf<T extends ScalarType> = T extends 'number' ? number : string;
 ScalarType: type ScalarType = 'string' | 'number';
+StringInput: interface StringInput { readonly type: 'string'; readonly presence: Presence<string>; }
 SwitchInput: interface SwitchInput { readonly kind: 'switch'; readonly flag: string; }
+TypedInput: type TypedInput = StringInput | NumberInput;
+TypedValueOf: type TypedValueOf<I extends TypedInput> = I extends TypedInput ? PresentValue<I['presence']['kind'], ScalarOf<I['type']>> : never;
 createClibindRuntime: const createClibindRuntime: ({ ports }: ClibindRuntimeOptions) => ClibindRuntime
 failureCodeOf: const failureCodeOf: (value: number) => CheckedFailureCode

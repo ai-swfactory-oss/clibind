@@ -34,7 +34,21 @@ describe('a mapping that is wrong by itself', () => {
     expect(
       mappingIssues({
         ...CALLS_MAPPING,
-        commands: [{ ...LIST, input: [{ kind: 'option', flag, field: ['filter', 'since'], type: 'string', description: 'First day.' }] }],
+        commands: [
+          {
+            ...LIST,
+            input: [
+              {
+                kind: 'option',
+                flag,
+                field: ['filter', 'since'],
+                type: 'string',
+                presence: { kind: 'required' },
+                description: 'First day.',
+              },
+            ],
+          },
+        ],
       }),
     ).toStrictEqual([issue])
   })
@@ -42,6 +56,72 @@ describe('a mapping that is wrong by itself', () => {
   it('a field outside the declared arguments is refused naming the command and the field', () => {
     expect(mappingIssues({ ...CALLS_MAPPING, commands: [{ ...LIST, arguments: ['filter'] }] })).toStrictEqual([
       "the command 'calls list' fills the field options.details, which is in none of its arguments filter",
+    ])
+  })
+
+  it('a default whose type is not the type of its input is refused naming the input', () => {
+    expect(
+      mappingIssues({
+        ...CALLS_MAPPING,
+        globals: [
+          {
+            flag: '--account',
+            env: 'CALLS_ACCOUNT',
+            field: ['account'],
+            type: 'string',
+            presence: { kind: 'defaulted', value: 7 },
+            description: 'The account to read.',
+          },
+        ],
+        commands: [
+          {
+            ...LIST,
+            input: [
+              {
+                kind: 'positional',
+                field: ['page'],
+                type: 'number',
+                presence: { kind: 'defaulted', value: 'first' },
+                description: 'The page.',
+              },
+              {
+                kind: 'option',
+                flag: '--limit',
+                field: ['limit'],
+                type: 'number',
+                presence: { kind: 'defaulted', value: '20' },
+                description: 'How many calls.',
+              },
+            ],
+          },
+        ],
+      }),
+    ).toStrictEqual([
+      'the global option --account has the default 7, which is not a string',
+      `the positional page of the command 'calls list' has the default "first", which is not a number`,
+      `the option --limit of the command 'calls list' has the default "20", which is not a number`,
+    ])
+  })
+
+  it('a required positional after an optional or a defaulted one is refused naming both', () => {
+    expect(
+      mappingIssues({
+        ...CALLS_MAPPING,
+        commands: [
+          {
+            ...LIST,
+            input: [
+              { kind: 'positional', field: ['since'], type: 'string', presence: { kind: 'optional' }, description: 'First day.' },
+              { kind: 'positional', field: ['until'], type: 'string', presence: { kind: 'required' }, description: 'Last day.' },
+              { kind: 'positional', field: ['page'], type: 'number', presence: { kind: 'defaulted', value: 1 }, description: 'The page.' },
+              { kind: 'positional', field: ['id'], type: 'string', presence: { kind: 'required' }, description: 'The call.' },
+            ],
+          },
+        ],
+      }),
+    ).toStrictEqual([
+      "the command 'calls list' requires the positional until after since, which may be left out",
+      "the command 'calls list' requires the positional id after page, which may be left out",
     ])
   })
 

@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from 'vitest'
+import { assert, beforeAll, describe, expect, it } from 'vitest'
 
 import { type Command, command } from './command'
 
@@ -11,8 +11,8 @@ describe('a command', () => {
       {
         words: ['calls', 'list'],
         input: {
-          account: { kind: 'positional', type: 'string' },
-          limit: { kind: 'option', flag: '--limit', type: 'number' },
+          account: { kind: 'positional', type: 'string', presence: { kind: 'required' } },
+          limit: { kind: 'option', flag: '--limit', type: 'number', presence: { kind: 'required' } },
           missed: { kind: 'switch', flag: '--missed' },
         },
         output: 'json',
@@ -37,5 +37,93 @@ describe('a command', () => {
     { words: ['acme', '--limit'], error: { kind: 'option-without-value', flag: '--limit' } },
   ])('words that do not fit are refused as $error.kind', ({ words, error }) => {
     expect(list.prepare(words)).toStrictEqual({ ok: false, error })
+  })
+})
+
+const SEARCHES = [[], ['--since', '2026-01-01'], ['--since', ''], ['--limit', '5']]
+
+describe('a command whose options may be left out', () => {
+  let optional: readonly string[]
+  let empty: readonly string[]
+  let defaulted: readonly string[]
+  let mistyped: unknown
+
+  beforeAll(async () => {
+    const search = command(
+      {
+        words: ['calls', 'search'],
+        input: {
+          since: { kind: 'option', flag: '--since', type: 'string', presence: { kind: 'optional' } },
+          limit: { kind: 'option', flag: '--limit', type: 'number', presence: { kind: 'defaulted', value: 20 } },
+        },
+        output: 'json',
+        exits: [],
+      },
+      (_: string, input) => Promise.resolve({ ok: true, value: input }),
+    )
+    const texts = await Promise.all(
+      SEARCHES.map(async words => {
+        const call = search.prepare(words)
+        assert(call.ok, 'the words are refused')
+        const ending = await call.value('sdk')
+        return ending.text
+      }),
+    )
+    optional = texts.slice(0, 2)
+    empty = texts.slice(2, 3)
+    defaulted = [...texts.slice(0, 1), ...texts.slice(3)]
+    mistyped = search.prepare(['--limit', 'five'])
+  })
+
+  it('an optional option is passed as given with its value, and as absent when it is left out', () => {
+    expect(optional).toStrictEqual([
+      '{"since":{"kind":"absent"},"limit":20}\n',
+      '{"since":{"kind":"given","value":"2026-01-01"},"limit":20}\n',
+    ])
+  })
+
+  it('an optional option given the empty string is passed as given with the empty string', () => {
+    expect(empty).toStrictEqual(['{"since":{"kind":"given","value":""},"limit":20}\n'])
+  })
+
+  it('a defaulted option left out is passed as its default, and one that is given is passed as given', () => {
+    expect(defaulted).toStrictEqual(['{"since":{"kind":"absent"},"limit":20}\n', '{"since":{"kind":"absent"},"limit":5}\n'])
+  })
+
+  it('a defaulted option given a value of the wrong type is refused and not replaced by its default', () => {
+    expect(mistyped).toStrictEqual({ ok: false, error: { kind: 'mistyped-option', flag: '--limit', type: 'number', text: 'five' } })
+  })
+})
+
+describe('a command whose last positional may be left out', () => {
+  let read: readonly unknown[]
+
+  beforeAll(async () => {
+    const get = command(
+      {
+        words: ['calls', 'get'],
+        input: {
+          id: { kind: 'positional', type: 'string', presence: { kind: 'required' } },
+          page: { kind: 'positional', type: 'number', presence: { kind: 'optional' } },
+        },
+        output: 'json',
+        exits: [],
+      },
+      (_: string, input) => Promise.resolve({ ok: true, value: input }),
+    )
+    const one = get.prepare(['call-1'])
+    const two = get.prepare(['call-1', '2'])
+    assert(one.ok, 'one word is refused')
+    assert(two.ok, 'two words are refused')
+    const endings = [await one.value('sdk'), await two.value('sdk')]
+    read = [...endings.map(({ text }) => text), get.prepare(['call-1', '2', 'extra'])]
+  })
+
+  it('a required and an optional positional accept one or two words and refuse a third', () => {
+    expect(read).toStrictEqual([
+      '{"id":"call-1","page":{"kind":"absent"}}\n',
+      '{"id":"call-1","page":{"kind":"given","value":2}}\n',
+      { ok: false, error: { kind: 'unexpected-arguments', words: ['extra'] } },
+    ])
   })
 })

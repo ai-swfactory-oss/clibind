@@ -7,11 +7,17 @@ export interface ListRequest {
   readonly filter: { readonly since: string; readonly limit?: number }
   readonly options: { readonly details: boolean }
 }
+export interface RecentRequest {
+  readonly account: string
+  readonly limit: number
+  readonly since: { readonly kind: 'given'; readonly value: string } | { readonly kind: 'absent' }
+}
 export interface CallsSdk {
   readonly calls: {
     readonly list: (request: ListRequest) => Promise<Result<{ readonly total: number }, NotFound>>
     readonly get: (id: string, options: { readonly details: boolean }) => Promise<Result<{ readonly id: string }, NotFound>>
     readonly count: () => Promise<number>
+    readonly recent: (request: RecentRequest) => Promise<Result<{ readonly total: number }, NotFound>>
   }
 }
 export declare const createCalls: (config: { readonly account: string }) => Result<CallsSdk, BadAccount>
@@ -29,17 +35,57 @@ export const LIST: CommandMapping = {
   operation: ['calls', 'list'],
   arguments: [],
   description: 'Lists calls.',
-  input: [{ kind: 'option', flag: '--since', field: ['filter', 'since'], type: 'string', description: 'First day.' }],
+  input: [
+    {
+      kind: 'option',
+      flag: '--since',
+      field: ['filter', 'since'],
+      type: 'string',
+      presence: { kind: 'required' },
+      description: 'First day.',
+    },
+  ],
   constants: [{ field: ['options', 'details'], value: false }],
   output: 'json',
   exits: { 'not-found': 3 },
+}
+
+export const RECENT: CommandMapping = {
+  words: ['calls', 'recent'],
+  operation: ['calls', 'recent'],
+  arguments: [],
+  description: 'Lists recent calls.',
+  input: [
+    { kind: 'positional', field: ['account'], type: 'string', presence: { kind: 'required' }, description: 'Whose calls.' },
+    {
+      kind: 'option',
+      flag: '--limit',
+      field: ['limit'],
+      type: 'number',
+      presence: { kind: 'defaulted', value: 20 },
+      description: 'How many calls.',
+    },
+    { kind: 'option', flag: '--since', field: ['since'], type: 'string', presence: { kind: 'optional' }, description: 'First day.' },
+  ],
+  constants: [],
+  output: 'json',
+  exits: {},
 }
 
 export const CALLS_MAPPING: CliMapping = {
   name: 'calls',
   description: 'Reads phone calls.',
   sdk: { package: '@example/calls-sdk', create: 'createCalls' },
-  globals: [{ flag: '--account', env: 'CALLS_ACCOUNT', field: ['account'], type: 'string', description: 'The account to read.' }],
+  globals: [
+    {
+      flag: '--account',
+      env: 'CALLS_ACCOUNT',
+      field: ['account'],
+      type: 'string',
+      presence: { kind: 'required' },
+      description: 'The account to read.',
+    },
+  ],
   groups: { calls: 'Reads calls.' },
   commands: [
     {
@@ -47,7 +93,16 @@ export const CALLS_MAPPING: CliMapping = {
       operation: ['calls', 'list'],
       arguments: [],
       description: 'Lists calls.',
-      input: [{ kind: 'option', flag: '--since', field: ['filter', 'since'], type: 'string', description: 'First day.' }],
+      input: [
+        {
+          kind: 'option',
+          flag: '--since',
+          field: ['filter', 'since'],
+          type: 'string',
+          presence: { kind: 'required' },
+          description: 'First day.',
+        },
+      ],
       constants: [{ field: ['options', 'details'], value: false }],
       output: 'json',
       exits: { 'not-found': 3 },
@@ -57,7 +112,7 @@ export const CALLS_MAPPING: CliMapping = {
       operation: ['calls', 'get'],
       arguments: ['id', 'options'],
       description: 'Prints one call.',
-      input: [{ kind: 'positional', field: ['id'], type: 'string', description: 'The call.' }],
+      input: [{ kind: 'positional', field: ['id'], type: 'string', presence: { kind: 'required' }, description: 'The call.' }],
       constants: [{ field: ['options', 'details'], value: true }],
       output: 'json',
       exits: {},

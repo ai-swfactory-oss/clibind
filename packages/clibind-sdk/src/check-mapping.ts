@@ -1,4 +1,5 @@
-import type { CliMapping, CommandMapping } from './mapping'
+import { compactJson } from './json'
+import type { CliMapping, CommandMapping, PresenceMapping, ScalarType } from './mapping'
 import { headOf, startsWith } from './path-segments'
 
 const RUNTIME_FLAGS: readonly string[] = ['--help', '-h', '--version', '--opencli']
@@ -9,6 +10,11 @@ const HIGHEST_CODE = 125
 
 interface Filled {
   readonly field: readonly string[]
+}
+
+interface Typed {
+  readonly type: ScalarType
+  readonly presence: PresenceMapping
 }
 
 export const labelOf = (command: CommandMapping): string => `the command '${command.words.join(' ')}'`
@@ -56,9 +62,45 @@ const exitIssues = (command: CommandMapping): readonly string[] =>
         `${labelOf(command)} exits ${String(code)} for the failure ${kind}: a code is an integer from ${String(LOWEST_CODE)} to ${String(HIGHEST_CODE)}`,
     )
 
+const defaultIssues = (label: string, { type, presence }: Typed): readonly string[] =>
+  presence.kind === 'defaulted' && typeof presence.value !== type
+    ? [`${label} has the default ${compactJson(presence.value)}, which is not a ${type}`]
+    : []
+
+const inputDefaultIssues = (command: CommandMapping): readonly string[] =>
+  command.input.flatMap(input => {
+    switch (input.kind) {
+      case 'positional':
+        return defaultIssues(`the positional ${input.field.join('.')} of ${labelOf(command)}`, input)
+      case 'option':
+        return defaultIssues(`the option ${input.flag} of ${labelOf(command)}`, input)
+      case 'switch':
+        return []
+    }
+  })
+
+const orderIssues = (command: CommandMapping): readonly string[] => {
+  const positionals = command.input.flatMap(input => (input.kind === 'positional' ? [input] : []))
+  return positionals.flatMap(({ field, presence }, index) => {
+    if (presence.kind !== 'required') return []
+    const skippable = positionals.slice(0, index).filter(earlier => earlier.presence.kind !== 'required')
+    return skippable
+      .slice(-1)
+      .map(
+        earlier => `${labelOf(command)} requires the positional ${field.join('.')} after ${earlier.field.join('.')}, which may be left out`,
+      )
+  })
+}
+
 const commandIssues = (command: CommandMapping): readonly string[] => {
   const fills = [...command.input, ...command.constants]
-  return [...overlapIssues(labelOf(command), fills), ...argumentIssues(command, fills), ...exitIssues(command)]
+  return [
+    ...overlapIssues(labelOf(command), fills),
+    ...argumentIssues(command, fills),
+    ...inputDefaultIssues(command),
+    ...orderIssues(command),
+    ...exitIssues(command),
+  ]
 }
 
 const groupsAbove = (command: CommandMapping): readonly string[] =>
@@ -79,5 +121,6 @@ export const mappingIssues = (mapping: CliMapping): readonly string[] => [
   ...flagIssues(mapping),
   ...groupIssues(mapping),
   ...overlapIssues('the global options', mapping.globals),
+  ...mapping.globals.flatMap(global => defaultIssues(`the global option ${global.flag}`, global)),
   ...mapping.commands.flatMap(commandIssues),
 ]

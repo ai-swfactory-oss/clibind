@@ -10,7 +10,13 @@ const OPENCLI: OpenCliTemplate = {
     name: 'calls',
     description: 'Reads phone calls.',
     options: [
-      { name: '--account', description: 'The account to read.', required: false, arguments: [{ name: 'account', required: true }] },
+      {
+        name: '--account',
+        description: 'The account to read.',
+        required: false,
+        arguments: [{ name: 'account', required: true }],
+        metadata: [],
+      },
     ],
     arguments: [],
     commands: [
@@ -24,10 +30,34 @@ const OPENCLI: OpenCliTemplate = {
             name: 'list',
             description: 'Lists calls.',
             options: [
-              { name: '--limit', description: 'How many calls.', required: true, arguments: [{ name: 'limit', required: true }] },
-              { name: '--missed', description: 'Only missed calls.', required: false, arguments: [] },
+              {
+                name: '--limit',
+                description: 'How many calls.',
+                required: true,
+                arguments: [{ name: 'limit', required: true }],
+                metadata: [],
+              },
+              { name: '--missed', description: 'Only missed calls.', required: false, arguments: [], metadata: [] },
             ],
-            arguments: [{ name: 'account', description: 'Whose calls.', required: true }],
+            arguments: [{ name: 'account', description: 'Whose calls.', required: true, metadata: [] }],
+            commands: [],
+          },
+          {
+            name: 'get',
+            description: 'Prints one call.',
+            options: [
+              {
+                name: '--lines',
+                description: 'How many lines.',
+                required: false,
+                arguments: [{ name: 'lines', required: true }],
+                metadata: [{ name: 'default', value: 20 }],
+              },
+            ],
+            arguments: [
+              { name: 'id', description: 'The call.', required: true, metadata: [] },
+              { name: 'page', description: 'The page to print.', required: false, metadata: [] },
+            ],
             commands: [],
           },
         ],
@@ -46,13 +76,31 @@ Arguments:
 
 Options:
   --limit <limit>  How many calls.
-  --missed         Only missed calls.
+  [--missed]       Only missed calls.
 
 Global options:
-  --account <account>  The account to read.
-  -h, --help           Print this help.
-  --version            Print the version.
-  --opencli            Print the OpenCLI document.
+  [--account <account>]  The account to read.
+  -h, --help             Print this help.
+  --version              Print the version.
+  --opencli              Print the OpenCLI document.
+`
+
+const GET_HELP = `Usage: calls calls get [options] <id> [page]
+
+Prints one call.
+
+Arguments:
+  id      The call.
+  [page]  The page to print.
+
+Options:
+  [--lines <lines>]  How many lines. Default: 20.
+
+Global options:
+  [--account <account>]  The account to read.
+  -h, --help             Print this help.
+  --version              Print the version.
+  --opencli              Print the OpenCLI document.
 `
 
 const ROOT_HELP = `Usage: calls <command> [options]
@@ -63,13 +111,17 @@ Commands:
   calls  Counts calls.
 
 Global options:
-  --account <account>  The account to read.
-  -h, --help           Print this help.
-  --version            Print the version.
-  --opencli            Print the OpenCLI document.
+  [--account <account>]  The account to read.
+  -h, --help             Print this help.
+  --version              Print the version.
+  --opencli              Print the OpenCLI document.
 `
 
 describe('help', () => {
+  it('--help shows an input that may be left out in square brackets and shows a default', () => {
+    expect(helpText(OPENCLI, ['calls', 'get', '--help'])).toBe(GET_HELP)
+  })
+
   it.each([{ words: ['--account', 'acme', 'calls', 'list', '--help'] }, { words: ['calls', 'list', '-h'] }])(
     'the words $words print the help of the matched command',
     ({ words }) => {

@@ -1,7 +1,7 @@
 import type { Tree } from '@ai-swfactory-oss/files'
 import { assert, beforeAll, describe, expect, it } from 'vitest'
 
-import { CALLS_MAPPING, CALLS_SDK, LIST } from '../tests/calls'
+import { CALLS_MAPPING, CALLS_SDK, LIST, RECENT } from '../tests/calls'
 import { compile, type CompileCall } from './compile'
 
 const CLI_SOURCE = `#!/usr/bin/env node
@@ -32,7 +32,12 @@ void createClibindRuntime({
     },
     opencli: opencli,
     globals: {
-      account: { flag: '--account', env: 'CALLS_ACCOUNT', type: 'string' },
+      account: {
+        flag: '--account',
+        env: 'CALLS_ACCOUNT',
+        type: 'string',
+        presence: { kind: 'required' },
+      },
     },
   },
   config =>
@@ -44,7 +49,12 @@ void createClibindRuntime({
       {
         words: ['calls', 'list'],
         input: {
-          since: { kind: 'option', flag: '--since', type: 'string' },
+          since: {
+            kind: 'option',
+            flag: '--since',
+            type: 'string',
+            presence: { kind: 'required' },
+          },
         },
         output: 'json',
         exits: [{ kind: 'not-found', code: failureCodeOf(3) }],
@@ -64,7 +74,11 @@ void createClibindRuntime({
       {
         words: ['calls', 'get'],
         input: {
-          id: { kind: 'positional', type: 'string' },
+          id: {
+            kind: 'positional',
+            type: 'string',
+            presence: { kind: 'required' },
+          },
         },
         output: 'json',
         exits: [],
@@ -113,7 +127,8 @@ const OPENCLI = `{
             "name": "account",
             "required": true
           }
-        ]
+        ],
+        "metadata": []
       }
     ],
     "arguments": [],
@@ -137,7 +152,8 @@ const OPENCLI = `{
                     "name": "since",
                     "required": true
                   }
-                ]
+                ],
+                "metadata": []
               }
             ],
             "arguments": [],
@@ -151,7 +167,8 @@ const OPENCLI = `{
               {
                 "name": "id",
                 "description": "The call.",
-                "required": true
+                "required": true,
+                "metadata": []
               }
             ],
             "commands": []
@@ -185,6 +202,68 @@ const OPENCLI = `{
 }
 `
 
+const STATED_PRESENCES = `        input: {
+          account: {
+            kind: 'positional',
+            type: 'string',
+            presence: { kind: 'required' },
+          },
+          limit: {
+            kind: 'option',
+            flag: '--limit',
+            type: 'number',
+            presence: { kind: 'defaulted', value: 20 },
+          },
+          since: {
+            kind: 'option',
+            flag: '--since',
+            type: 'string',
+            presence: { kind: 'optional' },
+          },
+        },
+`
+
+const DOCUMENTED_PRESENCES = `            "options": [
+              {
+                "name": "--limit",
+                "description": "How many calls.",
+                "required": false,
+                "arguments": [
+                  {
+                    "name": "limit",
+                    "required": true
+                  }
+                ],
+                "metadata": [
+                  {
+                    "name": "default",
+                    "value": 20
+                  }
+                ]
+              },
+              {
+                "name": "--since",
+                "description": "First day.",
+                "required": false,
+                "arguments": [
+                  {
+                    "name": "since",
+                    "required": true
+                  }
+                ],
+                "metadata": []
+              }
+            ],
+            "arguments": [
+              {
+                "name": "account",
+                "description": "Whose calls.",
+                "required": true,
+                "metadata": []
+              }
+            ],
+`
+
 const CALL: CompileCall = { directory: 'packages/calls-cli', output: 'packages/calls-cli/src', mapping: CALLS_MAPPING }
 
 const SDK_MANIFEST = '{"name":"@example/calls-sdk","type":"module","exports":{".":{"source":"./src/index.ts"}}}'
@@ -195,6 +274,7 @@ describe('compiling a mapping', () => {
   let again: readonly unknown[]
   let oneObject: string
   let clocked: string
+  let recent: string
 
   beforeAll(() => {
     const encoder = new TextEncoder()
@@ -222,6 +302,9 @@ describe('compiling a mapping', () => {
     const list = compile(tree, { ...CALL, mapping: { ...CALLS_MAPPING, commands: [LIST] } })
     assert(list.ok, 'the mapping with one command is refused')
     oneObject = list.value.map(({ bytes }) => decoder.decode(bytes)).join('')
+    const presences = compile(tree, { ...CALL, mapping: { ...CALLS_MAPPING, commands: [RECENT] } })
+    assert(presences.ok, 'the mapping with the three presences is refused')
+    recent = presences.value.map(({ bytes }) => decoder.decode(bytes)).join('')
     const withClock = compile(
       {
         entries: [
@@ -262,6 +345,14 @@ describe('compiling a mapping', () => {
 
   it('a command whose arguments are an empty list compiles to a call passing one object', () => {
     expect(oneObject).toContain(ONE_OBJECT)
+  })
+
+  it('a mapping with a required, a defaulted and an optional input compiles to a cli.ts that states each presence', () => {
+    expect(recent).toContain(STATED_PRESENCES)
+  })
+
+  it('the opencli document marks a defaulted and an optional input as not required and carries the default as metadata', () => {
+    expect(recent).toContain(DOCUMENTED_PRESENCES)
   })
 
   it('an sdk that takes a clock port is created with the standard clock', () => {

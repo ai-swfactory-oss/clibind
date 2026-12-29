@@ -2,19 +2,13 @@ import { err, mapErr, ok, type Result } from '@ai-swfactory-oss/fp'
 
 import { type CommandFailure, type Ending, failureEnding, type FailureExit, type OutputFormOf, successEnding } from './ending'
 import { firstOf, type Found, lastOf } from './found'
-import { END_OF_OPTIONS, type Mistyped, type ScalarOf, scalarOf, type ScalarType } from './scalar'
+import { END_OF_OPTIONS, type Mistyped } from './scalar'
+import { isTypedValue, type Missing, type TypedInput, type TypedValue, type TypedValueOf, typedValueOf } from './typed-value'
 import type { CommandUsageError } from './usage'
 
-export interface PositionalInput {
-  readonly kind: 'positional'
-  readonly type: ScalarType
-}
+export type PositionalInput = TypedInput & { readonly kind: 'positional' }
 
-export interface OptionInput {
-  readonly kind: 'option'
-  readonly flag: string
-  readonly type: ScalarType
-}
+export type OptionInput = TypedInput & { readonly kind: 'option'; readonly flag: string }
 
 export interface SwitchInput {
   readonly kind: 'switch'
@@ -25,7 +19,7 @@ export type CommandInput = PositionalInput | OptionInput | SwitchInput
 
 export type CommandInputs = Readonly<Record<string, CommandInput>>
 
-export type InputValueOf<A extends CommandInput> = A extends { readonly type: infer T extends ScalarType } ? ScalarOf<T> : boolean
+export type InputValueOf<A extends CommandInput> = A extends TypedInput ? TypedValueOf<A> : boolean
 
 export type InputValues<I extends CommandInputs> = { readonly [K in keyof I]: InputValueOf<I[K]> }
 
@@ -48,7 +42,7 @@ export type DefineCommand<Sdk> = <const I extends CommandInputs, T, F extends Co
   run: (sdk: Sdk, input: InputValues<I>) => Promise<Result<T, F>>,
 ) => Command<Sdk>
 
-type InputValue = string | number | boolean
+type InputValue = TypedValue | boolean
 
 type Pending = { readonly kind: 'none' } | { readonly kind: 'option'; readonly flag: string }
 
@@ -63,8 +57,11 @@ interface ReadWords {
   readonly switches: ReadonlySet<string>
 }
 
+const isValueOf = (input: CommandInput, value: InputValue): boolean =>
+  input.kind === 'switch' ? typeof value === 'boolean' : isTypedValue(input, value)
+
 const isInputValues = <I extends CommandInputs>(inputs: I, values: Readonly<Record<string, InputValue>>): values is InputValues<I> =>
-  Object.entries(inputs).every(([name, input]) => typeof values[name] === (input.kind === 'switch' ? 'boolean' : input.type))
+  Object.entries(inputs).every(([name, input]) => Object.entries(values).some(([read, value]) => read === name && isValueOf(input, value)))
 
 const flagsOf = (inputs: CommandInputs, kind: 'option' | 'switch'): ReadonlySet<string> =>
   new Set(Object.values(inputs).flatMap(input => (input.kind !== 'positional' && input.kind === kind ? [input.flag] : [])))
@@ -91,25 +88,25 @@ const readWords = (inputs: CommandInputs, words: readonly string[]): Result<Read
   return pending.kind === 'none' ? ok({ positionals, options, switches }) : err({ kind: 'option-without-value', flag: pending.flag })
 }
 
-const readArgument = (name: string, type: ScalarType, given: Found<string>): Result<InputValue, CommandUsageError> => {
-  if (given.kind === 'not-found') return err({ kind: 'missing-argument', name })
-  return mapErr(({ text }: Mistyped): CommandUsageError => ({ kind: 'mistyped-argument', name, type, text }))(scalarOf(type, given.value))
-}
+const argumentError =
+  (name: string) =>
+  (error: Missing | Mistyped): CommandUsageError =>
+    error.kind === 'missing' ? { kind: 'missing-argument', name } : { kind: 'mistyped-argument', name, type: error.type, text: error.text }
 
-const readOption = (flag: string, type: ScalarType, options: readonly GivenOption[]): Result<InputValue, CommandUsageError> => {
-  const given = lastOf(options.filter(option => option.flag === flag))
-  if (given.kind === 'not-found') return err({ kind: 'missing-option', flag })
-  return mapErr(({ text }: Mistyped): CommandUsageError => ({ kind: 'mistyped-option', flag, type, text }))(
-    scalarOf(type, given.value.text),
-  )
-}
+const optionError =
+  (flag: string) =>
+  (error: Missing | Mistyped): CommandUsageError =>
+    error.kind === 'missing' ? { kind: 'missing-option', flag } : { kind: 'mistyped-option', flag, type: error.type, text: error.text }
+
+const textOf = (flag: string, options: readonly GivenOption[]): Found<string> =>
+  lastOf(options.filter(option => option.flag === flag).map(({ text }) => text))
 
 const readInput = (name: string, input: CommandInput, argument: Found<string>, read: ReadWords): Result<InputValue, CommandUsageError> => {
   switch (input.kind) {
     case 'positional':
-      return readArgument(name, input.type, argument)
+      return mapErr(argumentError(name))(typedValueOf(input, argument))
     case 'option':
-      return readOption(input.flag, input.type, read.options)
+      return mapErr(optionError(input.flag))(typedValueOf(input, textOf(input.flag, read.options)))
     case 'switch':
       return ok(read.switches.has(input.flag))
   }

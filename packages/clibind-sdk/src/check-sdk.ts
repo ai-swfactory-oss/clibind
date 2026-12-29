@@ -4,7 +4,7 @@ import { compileProject } from '@ai-swfactory-oss/typescript'
 import { labelOf } from './check-mapping'
 import type { CliMapping, CommandMapping } from './mapping'
 import { headOf } from './path-segments'
-import { argumentShapes, configShape, constantTypeOf, inputTypeOf, shapeType } from './shape'
+import { argumentShapes, configShape, constantTypeOf, inputTypeOf, shapeType, valueTypeOf } from './shape'
 import { STANDARD_TYPES } from './standard-types'
 
 export type SdkCheck<P extends string> =
@@ -138,7 +138,7 @@ const globalStages = (mapping: CliMapping): Stages => [
         message: () => `the global option ${global.flag} fills the field ${name}, which the sdk's config does not have`,
       },
       {
-        line: `type ${field}Value = Must<${global.type}, ${field}>`,
+        line: `type ${field}Value = Must<${valueTypeOf(global)}, ${field}>`,
         message: detail => `the global option ${global.flag} cannot fill the field ${name}: ${detail}`,
       },
     ]

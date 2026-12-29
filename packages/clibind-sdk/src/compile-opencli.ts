@@ -1,7 +1,7 @@
 import type { DataValue } from '@ai-swfactory-oss/typescript-source'
 
 import { jsonDocument } from './json'
-import type { CliMapping, CommandMapping, InputMapping } from './mapping'
+import type { CliMapping, CommandMapping, InputMapping, PresenceMapping } from './mapping'
 import { startsWith } from './path-segments'
 import { nameIn } from './shape'
 
@@ -19,6 +19,9 @@ const RUNTIME_EXITS: readonly ExitMeaning[] = [
   { code: 141, meaning: 'broken-pipe' },
 ]
 
+const metadataOf = (presence: PresenceMapping): readonly DataValue[] =>
+  presence.kind === 'defaulted' ? [{ name: 'default', value: presence.value }] : []
+
 const optionsOf = (command: CommandMapping, input: InputMapping): readonly DataValue[] => {
   switch (input.kind) {
     case 'positional':
@@ -28,17 +31,27 @@ const optionsOf = (command: CommandMapping, input: InputMapping): readonly DataV
         {
           name: input.flag,
           description: input.description,
-          required: true,
+          required: input.presence.kind === 'required',
           arguments: [{ name: nameIn(command.input, input.field), required: true }],
+          metadata: metadataOf(input.presence),
         },
       ]
     case 'switch':
-      return [{ name: input.flag, description: input.description, required: false, arguments: [] }]
+      return [{ name: input.flag, description: input.description, required: false, arguments: [], metadata: [] }]
   }
 }
 
 const argumentsOf = (command: CommandMapping, input: InputMapping): readonly DataValue[] =>
-  input.kind === 'positional' ? [{ name: nameIn(command.input, input.field), description: input.description, required: true }] : []
+  input.kind === 'positional'
+    ? [
+        {
+          name: nameIn(command.input, input.field),
+          description: input.description,
+          required: input.presence.kind === 'required',
+          metadata: metadataOf(input.presence),
+        },
+      ]
+    : []
 
 const groupDescription = (mapping: CliMapping, words: readonly string[]): string =>
   Object.entries(mapping.groups)
@@ -87,6 +100,7 @@ export const openCliText = (mapping: CliMapping): string =>
         description: `${global.description} Read from ${global.env} when absent.`,
         required: false,
         arguments: [{ name: nameIn(mapping.globals, global.field), required: true }],
+        metadata: metadataOf(global.presence),
       })),
       arguments: [],
       commands: commandsUnder(mapping, []),

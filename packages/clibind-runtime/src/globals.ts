@@ -1,20 +1,17 @@
 import { err, ok, type Result } from '@ai-swfactory-oss/fp'
 
 import { type Found, lastOf } from './found'
-import { END_OF_OPTIONS, type ScalarOf, scalarOf, type ScalarType } from './scalar'
+import { END_OF_OPTIONS, type Mistyped } from './scalar'
+import { isTypedValue, type Missing, type TypedInput, type TypedValue, type TypedValueOf, typedValueOf } from './typed-value'
 import type { GlobalUsageError } from './usage'
 
 export type Env = Readonly<Record<string, string | undefined>>
 
-export interface GlobalInput {
-  readonly flag: string
-  readonly env: string
-  readonly type: ScalarType
-}
+export type GlobalInput = TypedInput & { readonly flag: string; readonly env: string }
 
 export type GlobalInputs = Readonly<Record<string, GlobalInput>>
 
-export type ConfigOf<G extends GlobalInputs> = { readonly [K in keyof G]: ScalarOf<G[K]['type']> }
+export type ConfigOf<G extends GlobalInputs> = { readonly [K in keyof G]: TypedValueOf<G[K]> }
 
 interface GlobalsRead<G extends GlobalInputs> {
   readonly config: ConfigOf<G>
@@ -33,8 +30,15 @@ interface SplitWords {
 
 type Pending = { readonly kind: 'none' } | { readonly kind: 'global'; readonly flag: string }
 
-const isConfig = <G extends GlobalInputs>(globals: G, values: Readonly<Record<string, string | number>>): values is ConfigOf<G> =>
-  Object.entries(globals).every(([name, global]) => typeof values[name] === global.type)
+const isConfig = <G extends GlobalInputs>(globals: G, values: Readonly<Record<string, TypedValue>>): values is ConfigOf<G> =>
+  Object.entries(globals).every(([name, global]) =>
+    Object.entries(values).some(([read, value]) => read === name && isTypedValue(global, value)),
+  )
+
+const globalError = ({ flag, env }: GlobalInput, error: Missing | Mistyped): GlobalUsageError =>
+  error.kind === 'missing'
+    ? { kind: 'missing-global-option', flag, env }
+    : { kind: 'mistyped-global-option', flag, type: error.type, text: error.text }
 
 const splitWords = (flags: ReadonlySet<string>, argv: readonly string[]): Result<SplitWords, GlobalUsageError> => {
   const given: GivenGlobal[] = []
@@ -67,13 +71,10 @@ export const readGlobals = <G extends GlobalInputs>(
 ): Result<GlobalsRead<G>, GlobalUsageError> => {
   const split = splitWords(new Set(Object.values(globals).map(global => global.flag)), argv)
   if (!split.ok) return split
-  const values: Record<string, string | number> = {}
+  const values: Record<string, TypedValue> = {}
   for (const [name, global] of Object.entries(globals)) {
-    const { flag, type } = global
-    const text = textOf(global, split.value.given, env)
-    if (text.kind === 'not-found') return err({ kind: 'missing-global-option', flag, env: global.env })
-    const value = scalarOf(type, text.value)
-    if (!value.ok) return err({ kind: 'mistyped-global-option', flag, type, text: text.value })
+    const value = typedValueOf(global, textOf(global, split.value.given, env))
+    if (!value.ok) return err(globalError(global, value.error))
     values[name] = value.value
   }
   return isConfig(globals, values) ? ok({ config: values, rest: split.value.rest }) : err({ kind: 'unreadable-global-options' })

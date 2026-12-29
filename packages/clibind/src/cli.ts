@@ -33,7 +33,11 @@ void createClibindRuntime({
       {
         words: ['compile'],
         input: {
-          mapping: { kind: 'positional', type: 'string' },
+          mapping: {
+            kind: 'positional',
+            type: 'string',
+            presence: { kind: 'required' },
+          },
         },
         output: 'lines',
         exits: [],
