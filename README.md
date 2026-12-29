@@ -12,6 +12,10 @@ Each of them also states its `type`: `"string"`, `"number"` or a list of accepte
 
 A `"switch"`, in a command or in `globals`, takes no value and fills its field with `true` or `false`. It states its `default`, and in `negation` the flag that turns it off, such as `{ "kind": "flag", "flag": "--no-color" }`, or `{ "kind": "none" }`. A switch that is on by default needs a negation. When both flags are given, the last one wins. A global switch that is not given is read from its environment variable, which holds `1`, `true`, `0` or `false`.
 
+Every command and every input of a command states `hidden`. A hidden one still works, but `--help` leaves it out, and the OpenCLI document marks it. Hiding a command also hides the commands below it. A group is hidden when all of its commands are. An input that is required cannot be hidden.
+
+The help of a command lists its exit codes with the failure kinds behind them. A CLI called with no command, or with only the words of a group, writes the help of that level to stderr and exits 64. A word right after an option that takes a value is always that value, even `--help`.
+
 ## Packages
 
 The workspace's packages:

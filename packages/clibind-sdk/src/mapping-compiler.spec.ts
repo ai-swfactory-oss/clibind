@@ -52,6 +52,7 @@ describe('clibind over a memory files port', () => {
                   operation: ['now'],
                   arguments: [],
                   description: 'Prints the time.',
+                  hidden: false,
                   input: [],
                   constants: [],
                   output: 'lines',

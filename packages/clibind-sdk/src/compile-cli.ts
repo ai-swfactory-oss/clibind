@@ -7,7 +7,16 @@ import {
 } from '@ai-swfactory-oss/typescript-source'
 
 import { compactJson } from './json'
-import type { CliMapping, CommandMapping, GlobalMapping, InputMapping, PresenceMapping, SwitchMapping, TypeMapping } from './mapping'
+import type {
+  CliMapping,
+  CommandMapping,
+  GlobalMapping,
+  GlobalSwitchMapping,
+  InputMapping,
+  PresenceMapping,
+  SwitchMapping,
+  TypeMapping,
+} from './mapping'
 import { argumentShapes, configShape, nameIn, shapeExpression } from './shape'
 
 export type KnownPort = 'clock' | 'files'
@@ -129,7 +138,7 @@ const typeExpression = (type: TypeMapping, valuesIndent: number): Expression =>
         { key: 'values', value: { kind: 'array', layout: valuesLayout(type.values, valuesIndent), elements: type.values.map(text) } },
       ])
 
-const switchStates = ({ default: initial, negation }: SwitchMapping): readonly RecordEntry[] => [
+const switchStates = ({ default: initial, negation }: SwitchMapping | GlobalSwitchMapping): readonly RecordEntry[] => [
   { key: 'default', value: data(initial) },
   {
     key: 'negation',

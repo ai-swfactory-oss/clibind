@@ -1,7 +1,16 @@
 import type { DataValue } from '@ai-swfactory-oss/typescript-source'
 
 import { jsonDocument } from './json'
-import type { CliMapping, CommandMapping, GlobalMapping, InputMapping, PresenceMapping, SwitchMapping, TypeMapping } from './mapping'
+import type {
+  CliMapping,
+  CommandMapping,
+  GlobalMapping,
+  GlobalSwitchMapping,
+  InputMapping,
+  PresenceMapping,
+  SwitchMapping,
+  TypeMapping,
+} from './mapping'
 import { startsWith } from './path-segments'
 import { nameIn } from './shape'
 
@@ -22,7 +31,7 @@ const RUNTIME_EXITS: readonly ExitMeaning[] = [
 const metadataOf = (presence: PresenceMapping): readonly DataValue[] =>
   presence.kind === 'defaulted' ? [{ name: 'default', value: presence.value }] : []
 
-const switchMetadataOf = (input: SwitchMapping): readonly DataValue[] => [
+const switchMetadataOf = (input: SwitchMapping | GlobalSwitchMapping): readonly DataValue[] => [
   ...(input.negation.kind === 'flag' ? [{ name: 'negation', value: input.negation.flag }] : []),
   ...(input.default ? [{ name: 'default', value: true }] : []),
 ]
@@ -38,13 +47,23 @@ const optionsOf = (command: CommandMapping, input: InputMapping): readonly DataV
         {
           name: input.flag,
           description: input.description,
+          hidden: input.hidden,
           required: input.presence.kind === 'required',
           arguments: [{ name: nameIn(command.input, input.field), required: true, acceptedValues: acceptedValuesOf(input.type) }],
           metadata: metadataOf(input.presence),
         },
       ]
     case 'switch':
-      return [{ name: input.flag, description: input.description, required: false, arguments: [], metadata: switchMetadataOf(input) }]
+      return [
+        {
+          name: input.flag,
+          description: input.description,
+          hidden: input.hidden,
+          required: false,
+          arguments: [],
+          metadata: switchMetadataOf(input),
+        },
+      ]
   }
 }
 
@@ -54,6 +73,7 @@ const argumentsOf = (command: CommandMapping, input: InputMapping): readonly Dat
         {
           name: nameIn(command.input, input.field),
           description: input.description,
+          hidden: input.hidden,
           required: input.presence.kind === 'required',
           acceptedValues: acceptedValuesOf(input.type),
           metadata: metadataOf(input.presence),
@@ -67,26 +87,8 @@ const groupDescription = (mapping: CliMapping, words: readonly string[]): string
     .map(([, description]) => description)
     .join('')
 
-const commandsUnder = (mapping: CliMapping, path: readonly string[]): readonly DataValue[] => {
-  const below = mapping.commands.filter(command => command.words.length > path.length && startsWith(command.words, path))
-  const names = [...new Set(below.flatMap(command => command.words.slice(path.length, path.length + 1)))]
-  return names.map(name => {
-    const words = [...path, name]
-    const own = below.filter(command => command.words.length === words.length && startsWith(command.words, words))
-    return {
-      name,
-      description: own.length === 0 ? groupDescription(mapping, words) : own.map(command => command.description).join(''),
-      options: own.flatMap(command => command.input.flatMap(input => optionsOf(command, input))),
-      arguments: own.flatMap(command => command.input.flatMap(input => argumentsOf(command, input))),
-      commands: commandsUnder(mapping, words),
-    }
-  })
-}
-
-const exitCodesOf = (mapping: CliMapping): readonly DataValue[] => {
-  const declared = mapping.commands.flatMap(command =>
-    Object.entries(command.exits).map(([kind, code]): ExitMeaning => ({ code, meaning: kind })),
-  )
+const exitCodesOf = (commands: readonly CommandMapping[]): readonly DataValue[] => {
+  const declared = commands.flatMap(command => Object.entries(command.exits).map(([kind, code]): ExitMeaning => ({ code, meaning: kind })))
   const exits = [...RUNTIME_EXITS, ...declared]
   return [...new Set(exits.map(exit => exit.code))]
     .sort((left, right) => left - right)
@@ -96,6 +98,26 @@ const exitCodesOf = (mapping: CliMapping): readonly DataValue[] => {
     }))
 }
 
+const commandsUnder = (mapping: CliMapping, path: readonly string[]): readonly DataValue[] => {
+  const below = mapping.commands.filter(command => command.words.length > path.length && startsWith(command.words, path))
+  const names = [...new Set(below.flatMap(command => command.words.slice(path.length, path.length + 1)))]
+  return names.map(name => {
+    const words = [...path, name]
+    const within = below.filter(command => startsWith(command.words, words))
+    const own = within.filter(command => command.words.length === words.length)
+    const isGroup = own.length === 0
+    return {
+      name,
+      description: isGroup ? groupDescription(mapping, words) : own.map(command => command.description).join(''),
+      hidden: (isGroup ? within : own).every(command => command.hidden),
+      options: own.flatMap(command => command.input.flatMap(input => optionsOf(command, input))),
+      arguments: own.flatMap(command => command.input.flatMap(input => argumentsOf(command, input))),
+      commands: commandsUnder(mapping, words),
+      exitCodes: isGroup ? [] : exitCodesOf(own),
+    }
+  })
+}
+
 const globalOptionOf = (globals: readonly GlobalMapping[], global: GlobalMapping): readonly DataValue[] => {
   switch (global.kind) {
     case 'option':
@@ -103,6 +125,7 @@ const globalOptionOf = (globals: readonly GlobalMapping[], global: GlobalMapping
         {
           name: global.flag,
           description: `${global.description} Read from ${global.env} when absent.`,
+          hidden: false,
           required: false,
           arguments: [{ name: nameIn(globals, global.field), required: true, acceptedValues: acceptedValuesOf(global.type) }],
           metadata: metadataOf(global.presence),
@@ -113,6 +136,7 @@ const globalOptionOf = (globals: readonly GlobalMapping[], global: GlobalMapping
         {
           name: global.flag,
           description: `${global.description} Read from ${global.env} when absent.`,
+          hidden: false,
           required: false,
           arguments: [],
           metadata: switchMetadataOf(global),
@@ -134,6 +158,7 @@ const settingsOf = ({ globals }: CliMapping): readonly DataValue[] =>
             value: {
               name: global.env,
               description: global.description,
+              hidden: false,
               required: global.presence.kind === 'required',
               acceptedValues: acceptedValuesOf(global.type),
               metadata: metadataOf(global.presence),
@@ -150,10 +175,11 @@ export const openCliText = (mapping: CliMapping): string =>
     command: {
       name: mapping.name,
       description: mapping.description,
+      hidden: false,
       options: globalOptionsOf(mapping),
       arguments: [],
       commands: commandsUnder(mapping, []),
-      exitCodes: exitCodesOf(mapping),
+      exitCodes: exitCodesOf(mapping.commands),
       metadata: settingsOf(mapping),
     },
   })

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 
 import { helpText } from './help'
 import type { OpenCliTemplate } from './opencli'
@@ -9,10 +9,12 @@ const OPENCLI: OpenCliTemplate = {
   command: {
     name: 'calls',
     description: 'Reads phone calls.',
+    hidden: false,
     options: [
       {
         name: '--account',
         description: 'The account to read.',
+        hidden: false,
         required: false,
         arguments: [{ name: 'account', required: true, acceptedValues: [] }],
         metadata: [],
@@ -23,59 +25,72 @@ const OPENCLI: OpenCliTemplate = {
       {
         name: 'calls',
         description: 'Counts calls.',
+        hidden: false,
         options: [],
         arguments: [],
         commands: [
           {
             name: 'list',
             description: 'Lists calls.',
+            hidden: false,
             options: [
               {
                 name: '--limit',
                 description: 'How many calls.',
+                hidden: false,
                 required: true,
                 arguments: [{ name: 'limit', required: true, acceptedValues: [] }],
                 metadata: [],
               },
-              { name: '--missed', description: 'Only missed calls.', required: false, arguments: [], metadata: [] },
+              { name: '--missed', description: 'Only missed calls.', hidden: false, required: false, arguments: [], metadata: [] },
             ],
-            arguments: [{ name: 'account', description: 'Whose calls.', required: true, acceptedValues: [], metadata: [] }],
+            arguments: [{ name: 'account', description: 'Whose calls.', hidden: false, required: true, acceptedValues: [], metadata: [] }],
             commands: [],
+            exitCodes: [],
           },
           {
             name: 'sort',
             description: 'Sorts calls.',
+            hidden: false,
             options: [
               {
                 name: '--state',
                 description: 'Which calls.',
+                hidden: false,
                 required: false,
                 arguments: [{ name: 'state', required: true, acceptedValues: ['open', 'closed'] }],
                 metadata: [{ name: 'default', value: 'open' }],
               },
             ],
-            arguments: [{ name: 'order', description: 'The order.', required: true, acceptedValues: ['up', 'down'], metadata: [] }],
+            arguments: [
+              { name: 'order', description: 'The order.', hidden: false, required: true, acceptedValues: ['up', 'down'], metadata: [] },
+            ],
             commands: [],
+            exitCodes: [],
           },
           {
             name: 'get',
             description: 'Prints one call.',
+            hidden: false,
             options: [
               {
                 name: '--lines',
                 description: 'How many lines.',
+                hidden: false,
                 required: false,
                 arguments: [{ name: 'lines', required: true, acceptedValues: [] }],
                 metadata: [{ name: 'default', value: 20 }],
               },
             ],
             arguments: [
-              { name: 'id', description: 'The call.', required: true, acceptedValues: [], metadata: [] },
-              { name: 'page', description: 'The page to print.', required: false, acceptedValues: [], metadata: [] },
+              { name: 'id', description: 'The call.', hidden: false, required: true, acceptedValues: [], metadata: [] },
+              { name: 'page', description: 'The page to print.', hidden: false, required: false, acceptedValues: [], metadata: [] },
             ],
             commands: [],
+            exitCodes: [],
           },
         ],
+        exitCodes: [],
       },
     ],
     exitCodes: [{ code: 0, description: 'success' }],
@@ -89,6 +104,7 @@ const WITH_SETTINGS: OpenCliTemplate = {
   command: {
     name: 'calls',
     description: 'Reads phone calls.',
+    hidden: false,
     options: [],
     arguments: [],
     commands: [],
@@ -96,13 +112,14 @@ const WITH_SETTINGS: OpenCliTemplate = {
     metadata: [
       {
         name: 'environment',
-        value: { name: 'CALLS_TOKEN', description: 'The access token.', required: true, acceptedValues: [], metadata: [] },
+        value: { name: 'CALLS_TOKEN', description: 'The access token.', hidden: false, required: true, acceptedValues: [], metadata: [] },
       },
       {
         name: 'environment',
         value: {
           name: 'CALLS_REGION',
           description: 'The region.',
+          hidden: false,
           required: false,
           acceptedValues: ['north', 'south'],
           metadata: [{ name: 'default', value: 'north' }],
@@ -118,10 +135,12 @@ const WITH_SWITCH: OpenCliTemplate = {
   command: {
     name: 'calls',
     description: 'Reads phone calls.',
+    hidden: false,
     options: [
       {
         name: '--color',
         description: 'Use colours.',
+        hidden: false,
         required: false,
         arguments: [],
         metadata: [
@@ -136,6 +155,142 @@ const WITH_SWITCH: OpenCliTemplate = {
     metadata: [],
   },
 }
+
+const NOTES: OpenCliTemplate = {
+  opencli: '0.1',
+  info: { title: 'notes' },
+  command: {
+    name: 'notes',
+    description: 'Keeps notes.',
+    hidden: false,
+    options: [],
+    arguments: [],
+    commands: [
+      {
+        name: 'add',
+        description: 'Adds a note.\nThe newest note comes first.',
+        hidden: false,
+        options: [
+          {
+            name: '--tag',
+            description: 'The tag.\n\nA tag is one word.',
+            hidden: false,
+            required: false,
+            arguments: [{ name: 'tag', required: true, acceptedValues: [] }],
+            metadata: [{ name: 'default', value: 'inbox' }],
+          },
+        ],
+        arguments: [{ name: 'text', description: 'The note.', hidden: false, required: true, acceptedValues: [], metadata: [] }],
+        commands: [],
+        exitCodes: [
+          { code: 0, description: 'success' },
+          { code: 3, description: 'full, locked' },
+          { code: 141, description: 'broken-pipe' },
+        ],
+      },
+    ],
+    exitCodes: [{ code: 0, description: 'success' }],
+    metadata: [],
+  },
+}
+
+const WITH_HIDDEN: OpenCliTemplate = {
+  opencli: '0.1',
+  info: { title: 'store' },
+  command: {
+    name: 'store',
+    description: 'Keeps files.',
+    hidden: false,
+    options: [],
+    arguments: [],
+    commands: [
+      {
+        name: 'put',
+        description: 'Stores a file.',
+        hidden: false,
+        options: [
+          { name: '--force', description: 'Replace the file.', hidden: false, required: false, arguments: [], metadata: [] },
+          { name: '--trace', description: 'Print every step.', hidden: true, required: false, arguments: [], metadata: [] },
+        ],
+        arguments: [
+          { name: 'file', description: 'The file.', hidden: false, required: true, acceptedValues: [], metadata: [] },
+          { name: 'seed', description: 'The seed.', hidden: true, required: false, acceptedValues: [], metadata: [] },
+        ],
+        commands: [],
+        exitCodes: [],
+      },
+      { name: 'dump', description: 'Prints the store.', hidden: true, options: [], arguments: [], commands: [], exitCodes: [] },
+    ],
+    exitCodes: [],
+    metadata: [],
+  },
+}
+
+const STORE_HELP = `Usage: store <command> [options]
+
+Keeps files.
+
+Commands:
+  put  Stores a file.
+
+Global options:
+  -h, --help  Print this help.
+  --version   Print the version.
+  --opencli   Print the OpenCLI document.
+`
+
+const PUT_HELP = `Usage: store put [options] <file>
+
+Stores a file.
+
+Arguments:
+  file  The file.
+
+Options:
+  [--force]  Replace the file.
+
+Global options:
+  -h, --help  Print this help.
+  --version   Print the version.
+  --opencli   Print the OpenCLI document.
+`
+
+const NOTES_HELP = `Usage: notes <command> [options]
+
+Keeps notes.
+
+Commands:
+  add  Adds a note.
+       The newest note comes first.
+
+Global options:
+  -h, --help  Print this help.
+  --version   Print the version.
+  --opencli   Print the OpenCLI document.
+`
+
+const ARGUMENTS_AND_OPTIONS = `Usage: notes add [options] <text>
+
+Adds a note.
+The newest note comes first.
+
+Arguments:
+  text  The note.
+
+Options:
+  [--tag <tag>]  The tag.
+
+                 A tag is one word. Default: inbox.
+
+Global options:
+`
+
+const EXIT_CODES = `
+Exit codes:
+  0    success
+  3    full, locked
+  141  broken-pipe
+`
 
 const SWITCH_HELP = `Usage: calls [options]
 
@@ -230,6 +385,12 @@ Global options:
 `
 
 describe('help', () => {
+  let withHidden: readonly string[]
+
+  beforeAll(() => {
+    withHidden = [helpText(WITH_HIDDEN, ['--help']), helpText(WITH_HIDDEN, ['put', '--help'])]
+  })
+
   it('--help shows an input that may be left out in square brackets and shows a default', () => {
     expect(helpText(OPENCLI, ['calls', 'get', '--help'])).toBe(GET_HELP)
   })
@@ -251,6 +412,22 @@ describe('help', () => {
 
   it('--help shows the negation of a switch beside its flag', () => {
     expect(helpText(WITH_SWITCH, ['--help'])).toBe(SWITCH_HELP)
+  })
+
+  it('--help lists the exit codes of the command with their failure kinds', () => {
+    expect(helpText(NOTES, ['add', '--help'])).toContain(EXIT_CODES)
+  })
+
+  it('--help leaves out a hidden command and a hidden input', () => {
+    expect(withHidden).toStrictEqual([STORE_HELP, PUT_HELP])
+  })
+
+  it('a description of two lines is indented to the column of its first line', () => {
+    expect(helpText(NOTES, ['--help'])).toBe(NOTES_HELP)
+  })
+
+  it('a description with an empty line keeps it empty and puts the default after the last line', () => {
+    expect(helpText(NOTES, ['add', '--help'])).toContain(ARGUMENTS_AND_OPTIONS)
   })
 
   it('--help with no command prints the help of the whole cli', () => {

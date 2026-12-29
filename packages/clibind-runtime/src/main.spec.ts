@@ -64,6 +64,7 @@ describe('main', () => {
               command: {
                 name: 'calls',
                 description: 'Reads calls.',
+                hidden: false,
                 options: [],
                 arguments: [],
                 commands: [],
@@ -280,6 +281,7 @@ describe('main with a setting that is read only from the environment', () => {
               command: {
                 name: 'calls',
                 description: 'Reads calls.',
+                hidden: false,
                 options: [],
                 arguments: [],
                 commands: [],
@@ -319,6 +321,142 @@ describe('main with a setting that is read only from the environment', () => {
   })
 })
 
+const ROOT_HELP = `Usage: notes <command> [options]
+
+Keeps notes.
+
+Commands:
+  notes  Reads and writes notes.
+
+Global options:
+  -h, --help  Print this help.
+  --version   Print the version.
+  --opencli   Print the OpenCLI document.
+`
+
+const GROUP_HELP = `Usage: notes notes <command> [options]
+
+Reads and writes notes.
+
+Commands:
+  add  Adds a note.
+
+Global options:
+  -h, --help  Print this help.
+  --version   Print the version.
+  --opencli   Print the OpenCLI document.
+`
+
+const NOTES_CASES: readonly (readonly string[])[] = [
+  [],
+  ['notes'],
+  ['notes', 'remove'],
+  ['notes', 'add', '--text', '--help'],
+  ['notes', 'add', '--text', '-h'],
+]
+
+describe('main with a group of commands', () => {
+  let bare: readonly unknown[]
+  let unmatched: readonly unknown[]
+  let values: readonly unknown[]
+
+  beforeAll(async () => {
+    const created = createMemoryFiles({ entries: [] })
+    assert(created.kind === 'files', 'the empty tree is refused')
+    const { files } = created
+    const runs = await Promise.all(
+      NOTES_CASES.map(async argv => {
+        const terminal = createMemoryTerminal({ input: '', output: [], closed: [], writes: { kind: 'immediate' } })
+        const process = createMemoryOwnProcess({ exitCodes: [] })
+        await createClibindRuntime({ ports: { terminal, process, files } }).main(
+          {
+            argv,
+            env: {},
+            versionFrom: { packageName: 'notes', fromPath: 'notes/dist/cli.js' },
+            opencli: {
+              opencli: '0.1',
+              info: { title: 'notes' },
+              command: {
+                name: 'notes',
+                description: 'Keeps notes.',
+                hidden: false,
+                options: [],
+                arguments: [],
+                commands: [
+                  {
+                    name: 'notes',
+                    description: 'Reads and writes notes.',
+                    hidden: false,
+                    options: [],
+                    arguments: [],
+                    commands: [
+                      {
+                        name: 'add',
+                        description: 'Adds a note.',
+                        hidden: false,
+                        options: [
+                          {
+                            name: '--text',
+                            description: 'The note.',
+                            hidden: false,
+                            required: true,
+                            arguments: [{ name: 'text', required: true, acceptedValues: [] }],
+                            metadata: [],
+                          },
+                        ],
+                        arguments: [],
+                        commands: [],
+                        exitCodes: [],
+                      },
+                    ],
+                    exitCodes: [],
+                  },
+                ],
+                exitCodes: [],
+                metadata: [],
+              },
+            },
+            globals: {},
+          },
+          config => ({ ok: true, value: config }),
+          command =>
+            command(
+              {
+                words: ['notes', 'add'],
+                input: { text: { kind: 'option', flag: '--text', type: 'string', presence: { kind: 'required' } } },
+                output: 'json',
+                exits: [],
+              },
+              async (_, input) => ({ ok: true, value: await Promise.resolve(input.text) }),
+            ),
+        )
+        return { exitCodes: process.state().exitCodes, output: terminal.state().output }
+      }),
+    )
+    bare = runs.slice(0, 2)
+    unmatched = runs.slice(2, 3)
+    values = runs.slice(3)
+  })
+
+  it('an argv with no words and one with only a group write that help to stderr and exit 64', () => {
+    expect(bare).toStrictEqual([
+      { exitCodes: [64], output: [{ stream: 'stderr', text: ROOT_HELP }] },
+      { exitCodes: [64], output: [{ stream: 'stderr', text: GROUP_HELP }] },
+    ])
+  })
+
+  it('a word that matches nothing in a group is a usage error that names it', () => {
+    expect(unmatched).toStrictEqual([{ exitCodes: [64], output: [{ stream: 'stderr', text: "no command matches 'notes remove'\n" }] }])
+  })
+
+  it('--help right after an option that takes a value is read as that value', () => {
+    expect(values).toStrictEqual([
+      { exitCodes: [0], output: [{ stream: 'stdout', text: '"--help"\n' }] },
+      { exitCodes: [0], output: [{ stream: 'stdout', text: '"-h"\n' }] },
+    ])
+  })
+})
+
 describe('main with no version to print', () => {
   let output: unknown
 
@@ -335,7 +473,16 @@ describe('main with no version to print', () => {
         opencli: {
           opencli: '0.1',
           info: { title: 'calls' },
-          command: { name: 'calls', description: 'Reads calls.', options: [], arguments: [], commands: [], exitCodes: [], metadata: [] },
+          command: {
+            name: 'calls',
+            description: 'Reads calls.',
+            hidden: false,
+            options: [],
+            arguments: [],
+            commands: [],
+            exitCodes: [],
+            metadata: [],
+          },
         },
         globals: {},
       },

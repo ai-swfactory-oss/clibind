@@ -1,5 +1,14 @@
 import { compactJson } from './json'
-import type { CliMapping, CommandMapping, GlobalMapping, InputMapping, PresenceMapping, SwitchMapping, TypeMapping } from './mapping'
+import type {
+  CliMapping,
+  CommandMapping,
+  GlobalMapping,
+  GlobalSwitchMapping,
+  InputMapping,
+  PresenceMapping,
+  SwitchMapping,
+  TypeMapping,
+} from './mapping'
 import { headOf, startsWith } from './path-segments'
 
 const RUNTIME_FLAGS: readonly string[] = ['--help', '-h', '--version', '--opencli']
@@ -90,11 +99,16 @@ const defaultIssues = (label: string, { type, presence }: Typed): readonly strin
     ? [`${label} has the default ${compactJson(presence.value)}, which is not ${typeLabel(type)}`]
     : []
 
-const switchIssues = (label: string, input: SwitchMapping): readonly string[] =>
+const switchIssues = (label: string, input: SwitchMapping | GlobalSwitchMapping): readonly string[] =>
   input.default && input.negation.kind === 'none' ? [`${label} is on by default and has no negation to turn it off`] : []
 
 const valueIssues = (label: string, input: InputMapping | GlobalMapping): readonly string[] =>
   input.kind === 'switch' ? switchIssues(label, input) : defaultIssues(label, input)
+
+const hiddenIssues = (command: CommandMapping): readonly string[] =>
+  command.input
+    .filter(input => input.hidden && input.kind !== 'switch' && input.presence.kind === 'required')
+    .map(input => `${inputLabelOf(command, input)} is required, so it cannot be hidden`)
 
 const orderIssues = (command: CommandMapping): readonly string[] => {
   const positionals = command.input.flatMap(input => (input.kind === 'positional' ? [input] : []))
@@ -115,6 +129,7 @@ const commandIssues = (command: CommandMapping): readonly string[] => {
     ...overlapIssues(labelOf(command), fills),
     ...argumentIssues(command, fills),
     ...command.input.flatMap(input => valueIssues(inputLabelOf(command, input), input)),
+    ...hiddenIssues(command),
     ...orderIssues(command),
     ...exitIssues(command),
   ]

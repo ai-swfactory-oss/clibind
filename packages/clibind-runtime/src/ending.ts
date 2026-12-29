@@ -40,7 +40,9 @@ export const printed = (text: string): Ending => ({ kind: 'result', text, exitCo
 
 export const failed = (message: string): Ending => ({ kind: 'stopped', text: `${message}\n`, exitCode: EXIT_FAILURE })
 
-export const usageEnding = (message: string): Ending => ({ kind: 'stopped', text: `${message}\n`, exitCode: EXIT_USAGE })
+export const usageHelp = (text: string): Ending => ({ kind: 'stopped', text, exitCode: EXIT_USAGE })
+
+export const usageEnding = (message: string): Ending => usageHelp(`${message}\n`)
 
 const linesText = (value: unknown): Result<string, NotLines> => {
   if (!Array.isArray(value)) return err({ kind: 'not-lines' })

@@ -35,6 +35,7 @@ describe('a failure with a declared exit code', () => {
           command: {
             name: 'numbers',
             description: 'Holds numbers.',
+            hidden: false,
             options: [],
             arguments: [],
             commands: [],

@@ -5,7 +5,7 @@ Clibind: interface Clibind { readonly compile: (request: CompileRequest) => Prom
 ClibindConfig: type ClibindConfig = Readonly<Record<string, never>>;
 ClibindOptions: interface ClibindOptions { readonly ports: ClibindPorts; }
 ClibindPorts: interface ClibindPorts { readonly files: Files; }
-CommandMapping: interface CommandMapping { readonly words: readonly string[]; readonly operation: readonly string[]; readonly arguments: readonly string[]; readonly description: string; readonly input: readonly InputMapping[]; readonly constants: readonly ConstantMapping[]; readonly output: OutputForm; readonly exits: Readonly<Record<string, number>>; }
+CommandMapping: interface CommandMapping { readonly words: readonly string[]; readonly operation: readonly string[]; readonly arguments: readonly string[]; readonly description: string; readonly hidden: boolean; readonly input: readonly InputMapping[]; readonly constants: readonly ConstantMapping[]; readonly output: OutputForm; readonly exits: Readonly<Record<string, number>>; }
 CompileDiagnostic: interface CompileDiagnostic { readonly path: string; readonly message: string; }
 CompileFailure: type CompileFailure = UnreadableMapping | RefusedMapping | RefusedCompile;
 CompileRequest: interface CompileRequest { readonly mapping: string; }
@@ -18,7 +18,7 @@ FAILURE_CATEGORIES: const FAILURE_CATEGORIES: readonly FailureCategory[]
 FailureCategory: type FailureCategory = 'failed' | 'unreadable-output' | 'usage' | 'broken-pipe';
 GlobalMapping: type GlobalMapping = GlobalOptionMapping | GlobalSwitchMapping | EnvironmentMapping;
 GlobalOptionMapping: interface GlobalOptionMapping { readonly kind: 'option'; readonly flag: string; readonly env: string; readonly field: readonly string[]; readonly type: TypeMapping; readonly presence: PresenceMapping; readonly description: string; }
-GlobalSwitchMapping: interface GlobalSwitchMapping extends SwitchMapping { readonly env: string; }
+GlobalSwitchMapping: interface GlobalSwitchMapping { readonly kind: 'switch'; readonly flag: string; readonly env: string; readonly field: readonly string[]; readonly default: boolean; readonly negation: NegationMapping; readonly description: string; }
 InputMapping: type InputMapping = PositionalMapping | OptionMapping | SwitchMapping;
 InvalidMapping: interface InvalidMapping { readonly kind: 'invalid-mapping'; readonly issues: readonly MappingIssue[]; }
 JsonResult: interface JsonResult { readonly parser: 'json'; readonly value: unknown; }
@@ -27,7 +27,7 @@ MappingIssue: interface MappingIssue { readonly path: readonly string[]; readonl
 MappingJsonSchema: type MappingJsonSchema = Readonly<Record<string, unknown>>;
 NegationMapping: type NegationMapping = { readonly kind: 'none'; } | { readonly flag: string; readonly kind: 'flag'; };
 OperationResult: type OperationResult = LinesResult | JsonResult | PorcelainResult | ExitCodeResult;
-OptionMapping: interface OptionMapping { readonly kind: 'option'; readonly flag: string; readonly field: readonly string[]; readonly type: TypeMapping; readonly presence: PresenceMapping; readonly description: string; }
+OptionMapping: interface OptionMapping { readonly kind: 'option'; readonly flag: string; readonly field: readonly string[]; readonly type: TypeMapping; readonly presence: PresenceMapping; readonly description: string; readonly hidden: boolean; }
 Outcome: type Outcome = 'success' | FailureCategory;
 OutputFailed: interface OutputFailed { readonly success: false; readonly category: FailureCategory; readonly message: string; }
 OutputForm: type OutputForm = 'json' | 'lines' | 'exit-code';
@@ -39,12 +39,12 @@ PorcelainHeader: interface PorcelainHeader { readonly kind: 'header'; readonly k
 PorcelainPath: interface PorcelainPath { readonly kind: 'untracked' | 'ignored'; readonly path: string; }
 PorcelainRenamed: interface PorcelainRenamed { readonly kind: 'renamed'; readonly xy: string; readonly path: string; readonly origPath: string; }
 PorcelainResult: interface PorcelainResult { readonly parser: 'porcelain-v2'; readonly value: readonly PorcelainEntry[]; }
-PositionalMapping: interface PositionalMapping { readonly kind: 'positional'; readonly field: readonly string[]; readonly type: TypeMapping; readonly presence: PresenceMapping; readonly description: string; }
+PositionalMapping: interface PositionalMapping { readonly kind: 'positional'; readonly field: readonly string[]; readonly type: TypeMapping; readonly presence: PresenceMapping; readonly description: string; readonly hidden: boolean; }
 PresenceMapping: type PresenceMapping = { readonly kind: 'required'; } | { readonly kind: 'defaulted'; readonly value: string | number; } | { readonly kind: 'optional'; };
 RefusedCompile: interface RefusedCompile { readonly kind: 'refused-compile'; readonly diagnostics: readonly CompileDiagnostic[]; readonly message: string; }
 RefusedMapping: interface RefusedMapping { readonly kind: 'refused-mapping'; readonly path: string; readonly issues: readonly MappingIssue[]; readonly message: string; }
 ScalarType: type ScalarType = 'string' | 'number';
-SwitchMapping: interface SwitchMapping { readonly kind: 'switch'; readonly flag: string; readonly field: readonly string[]; readonly default: boolean; readonly negation: NegationMapping; readonly description: string; }
+SwitchMapping: interface SwitchMapping { readonly kind: 'switch'; readonly flag: string; readonly field: readonly string[]; readonly default: boolean; readonly negation: NegationMapping; readonly description: string; readonly hidden: boolean; }
 TypeMapping: type TypeMapping = ScalarType | ChoiceMapping;
 UnreadableMapping: interface UnreadableMapping { readonly kind: 'unreadable-mapping'; readonly path: string; readonly message: string; }
 createClibind: const createClibind: (_config: ClibindConfig, { ports }: ClibindOptions) => Ok<Clibind>

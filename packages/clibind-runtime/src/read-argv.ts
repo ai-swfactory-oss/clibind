@@ -1,0 +1,36 @@
+import { firstOf } from './found'
+import type { OpenCliCommand } from './opencli'
+import { END_OF_OPTIONS } from './scalar'
+
+export interface ReadArgv {
+  readonly path: readonly string[]
+  readonly command: OpenCliCommand
+  readonly others: readonly string[]
+}
+
+const takesValue = ({ options }: OpenCliCommand, word: string): boolean =>
+  options.some(option => option.name === word && option.arguments.length > 0)
+
+export const readArgv = (root: OpenCliCommand, words: readonly string[]): ReadArgv => {
+  const others: string[] = []
+  let path: readonly string[] = [root.name]
+  let command = root
+  let isValue = false
+  let isMatching = true
+  for (const word of words) {
+    if (isValue) isValue = false
+    else if (word === END_OF_OPTIONS) return { path, command, others: [...others, word] }
+    else if (takesValue(root, word) || takesValue(command, word)) isValue = true
+    else {
+      const child = firstOf(isMatching ? command.commands.filter(candidate => candidate.name === word) : [])
+      if (child.kind === 'found') {
+        path = [...path, word]
+        command = child.value
+      } else {
+        others.push(word)
+        isMatching = isMatching && word.startsWith('-')
+      }
+    }
+  }
+  return { path, command, others }
+}

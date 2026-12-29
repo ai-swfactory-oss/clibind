@@ -4,13 +4,13 @@ import { EXIT_FAILURE, type ExitCode, type OwnProcess } from '@ai-swfactory-oss/
 import type { Terminal, TerminalStream } from '@ai-swfactory-oss/terminal'
 
 import { type Command, command, commandFor, type DefineCommand } from './command'
-import { type CommandFailure, type Ending, exitCodeOr, failed, printed, usageEnding } from './ending'
+import { type CommandFailure, type Ending, exitCodeOr, failed, printed, usageEnding, usageHelp } from './ending'
 import type { Found } from './found'
 import { type ConfigOf, type Env, type GlobalInputs, readGlobals } from './globals'
 import { helpText } from './help'
 import { type OpenCliTemplate, openCliText } from './opencli'
 import { createOwnVersionReader, type OwnVersion, type OwnVersionRequest } from './own-version'
-import { END_OF_OPTIONS } from './scalar'
+import { readArgv } from './read-argv'
 import { usageMessage } from './usage'
 
 export interface ClibindRuntimePorts {
@@ -49,11 +49,6 @@ interface Defect {
 
 const EXIT_BROKEN_PIPE = exitCodeOr(141, EXIT_FAILURE)
 
-const beforeEndOfOptions = (argv: readonly string[]): readonly string[] => {
-  const end = argv.indexOf(END_OF_OPTIONS)
-  return end === -1 ? argv : argv.slice(0, end)
-}
-
 const openCliEnding = (opencli: OpenCliTemplate, version: string): Ending => {
   const text = openCliText(opencli, version)
   return text.ok ? printed(text.value) : failed('the OpenCLI document cannot be written as JSON')
@@ -68,13 +63,18 @@ const runtimeEnding = async (
   versionFrom: OwnVersionRequest,
   opencli: OpenCliTemplate,
 ): Promise<Found<Ending>> => {
-  const words = beforeEndOfOptions(argv)
-  if (words.includes('--help') || words.includes('-h')) return { kind: 'found', value: printed(helpText(opencli, words)) }
-  const wantsVersion = words.includes('--version')
-  if (!wantsVersion && !words.includes('--opencli')) return { kind: 'not-found' }
+  const { others } = readArgv(opencli.command, argv)
+  if (others.includes('--help') || others.includes('-h')) return { kind: 'found', value: printed(helpText(opencli, argv)) }
+  const wantsVersion = others.includes('--version')
+  if (!wantsVersion && !others.includes('--opencli')) return { kind: 'not-found' }
   const version = await createOwnVersionReader({ ports: { files } }).read(versionFrom)
   return { kind: 'found', value: versioned(version, text => (wantsVersion ? printed(`${text}\n`) : openCliEnding(opencli, text))) }
 }
+
+const unmatchedEnding = (opencli: OpenCliTemplate, words: readonly string[]): Ending =>
+  readArgv(opencli.command, words).others.length === 0
+    ? usageHelp(helpText(opencli, words))
+    : usageEnding(usageMessage({ kind: 'unknown-command', words }))
 
 const run = async <G extends GlobalInputs, Sdk, F extends CommandFailure>(
   files: Files,
@@ -89,7 +89,7 @@ const run = async <G extends GlobalInputs, Sdk, F extends CommandFailure>(
     commands.map(define => define(command)),
     rest,
   )
-  if (matched.kind === 'not-found') return usageEnding(usageMessage({ kind: 'unknown-command', words: rest }))
+  if (matched.kind === 'not-found') return unmatchedEnding(input.opencli, rest)
   if (!config.ok) return usageEnding(usageMessage(config.error))
   const call = matched.value.prepare(rest.slice(matched.value.words.length))
   if (!call.ok) return usageEnding(usageMessage(call.error))

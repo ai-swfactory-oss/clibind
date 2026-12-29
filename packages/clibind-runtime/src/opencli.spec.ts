@@ -11,6 +11,7 @@ const DOCUMENT = `{
   "command": {
     "name": "calls",
     "description": "Reads phone calls.",
+    "hidden": false,
     "options": [],
     "arguments": [],
     "commands": [],
@@ -30,6 +31,7 @@ describe('the OpenCLI document', () => {
           command: {
             name: 'calls',
             description: 'Reads phone calls.',
+            hidden: false,
             options: [],
             arguments: [],
             commands: [],

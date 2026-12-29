@@ -45,6 +45,7 @@ describe('a mapping that is wrong by itself', () => {
                 type: 'string',
                 presence: { kind: 'required' },
                 description: 'First day.',
+                hidden: false,
               },
             ],
           },
@@ -84,6 +85,7 @@ describe('a mapping that is wrong by itself', () => {
                 type: 'number',
                 presence: { kind: 'defaulted', value: 'first' },
                 description: 'The page.',
+                hidden: false,
               },
               {
                 kind: 'option',
@@ -92,6 +94,7 @@ describe('a mapping that is wrong by itself', () => {
                 type: 'number',
                 presence: { kind: 'defaulted', value: '20' },
                 description: 'How many calls.',
+                hidden: false,
               },
             ],
           },
@@ -129,6 +132,7 @@ describe('a mapping that is wrong by itself', () => {
                 type: { kind: 'choice', values: ['up', 'down'] },
                 presence: { kind: 'defaulted', value: 'up' },
                 description: 'The order.',
+                hidden: false,
               },
               {
                 kind: 'option',
@@ -137,6 +141,7 @@ describe('a mapping that is wrong by itself', () => {
                 type: { kind: 'choice', values: ['open', 'closed'] },
                 presence: { kind: 'defaulted', value: 'Open' },
                 description: 'Which calls.',
+                hidden: false,
               },
             ],
           },
@@ -174,6 +179,7 @@ describe('a mapping that is wrong by itself', () => {
                 default: true,
                 negation: { kind: 'none' },
                 description: 'Use colours.',
+                hidden: false,
               },
               {
                 kind: 'switch',
@@ -182,6 +188,7 @@ describe('a mapping that is wrong by itself', () => {
                 default: false,
                 negation: { kind: 'none' },
                 description: 'Only missed calls.',
+                hidden: false,
               },
             ],
           },
@@ -208,6 +215,7 @@ describe('a mapping that is wrong by itself', () => {
                 default: true,
                 negation: { kind: 'flag', flag: '--plain' },
                 description: 'Use colours.',
+                hidden: false,
               },
               {
                 kind: 'switch',
@@ -216,6 +224,7 @@ describe('a mapping that is wrong by itself', () => {
                 default: false,
                 negation: { kind: 'none' },
                 description: 'Print plain text.',
+                hidden: false,
               },
             ],
           },
@@ -232,10 +241,38 @@ describe('a mapping that is wrong by itself', () => {
           {
             ...LIST,
             input: [
-              { kind: 'positional', field: ['since'], type: 'string', presence: { kind: 'optional' }, description: 'First day.' },
-              { kind: 'positional', field: ['until'], type: 'string', presence: { kind: 'required' }, description: 'Last day.' },
-              { kind: 'positional', field: ['page'], type: 'number', presence: { kind: 'defaulted', value: 1 }, description: 'The page.' },
-              { kind: 'positional', field: ['id'], type: 'string', presence: { kind: 'required' }, description: 'The call.' },
+              {
+                kind: 'positional',
+                field: ['since'],
+                type: 'string',
+                presence: { kind: 'optional' },
+                description: 'First day.',
+                hidden: false,
+              },
+              {
+                kind: 'positional',
+                field: ['until'],
+                type: 'string',
+                presence: { kind: 'required' },
+                description: 'Last day.',
+                hidden: false,
+              },
+              {
+                kind: 'positional',
+                field: ['page'],
+                type: 'number',
+                presence: { kind: 'defaulted', value: 1 },
+                description: 'The page.',
+                hidden: false,
+              },
+              {
+                kind: 'positional',
+                field: ['id'],
+                type: 'string',
+                presence: { kind: 'required' },
+                description: 'The call.',
+                hidden: false,
+              },
             ],
           },
         ],
@@ -243,6 +280,59 @@ describe('a mapping that is wrong by itself', () => {
     ).toStrictEqual([
       "the command 'calls list' requires the positional until after since, which may be left out",
       "the command 'calls list' requires the positional id after page, which may be left out",
+    ])
+  })
+
+  it('a hidden input that is required is refused naming the input', () => {
+    expect(
+      mappingIssues({
+        ...CALLS_MAPPING,
+        commands: [
+          {
+            ...LIST,
+            input: [
+              {
+                kind: 'positional',
+                field: ['id'],
+                type: 'string',
+                presence: { kind: 'required' },
+                description: 'The call.',
+                hidden: true,
+              },
+              {
+                kind: 'option',
+                flag: '--limit',
+                field: ['limit'],
+                type: 'number',
+                presence: { kind: 'optional' },
+                description: 'How many calls.',
+                hidden: true,
+              },
+              {
+                kind: 'option',
+                flag: '--since',
+                field: ['since'],
+                type: 'string',
+                presence: { kind: 'required' },
+                description: 'First day.',
+                hidden: true,
+              },
+              {
+                kind: 'switch',
+                flag: '--missed',
+                field: ['missed'],
+                default: false,
+                negation: { kind: 'none' },
+                description: 'Only missed calls.',
+                hidden: true,
+              },
+            ],
+          },
+        ],
+      }),
+    ).toStrictEqual([
+      "the positional id of the command 'calls list' is required, so it cannot be hidden",
+      "the option --since of the command 'calls list' is required, so it cannot be hidden",
     ])
   })
 

@@ -37,6 +37,7 @@ export const LIST: CommandMapping = {
   operation: ['calls', 'list'],
   arguments: [],
   description: 'Lists calls.',
+  hidden: false,
   input: [
     {
       kind: 'option',
@@ -45,6 +46,7 @@ export const LIST: CommandMapping = {
       type: 'string',
       presence: { kind: 'required' },
       description: 'First day.',
+      hidden: false,
     },
   ],
   constants: [{ field: ['options', 'details'], value: false }],
@@ -57,8 +59,9 @@ export const RECENT: CommandMapping = {
   operation: ['calls', 'recent'],
   arguments: [],
   description: 'Lists recent calls.',
+  hidden: false,
   input: [
-    { kind: 'positional', field: ['account'], type: 'string', presence: { kind: 'required' }, description: 'Whose calls.' },
+    { kind: 'positional', field: ['account'], type: 'string', presence: { kind: 'required' }, description: 'Whose calls.', hidden: false },
     {
       kind: 'option',
       flag: '--limit',
@@ -66,8 +69,17 @@ export const RECENT: CommandMapping = {
       type: 'number',
       presence: { kind: 'defaulted', value: 20 },
       description: 'How many calls.',
+      hidden: false,
     },
-    { kind: 'option', flag: '--since', field: ['since'], type: 'string', presence: { kind: 'optional' }, description: 'First day.' },
+    {
+      kind: 'option',
+      flag: '--since',
+      field: ['since'],
+      type: 'string',
+      presence: { kind: 'optional' },
+      description: 'First day.',
+      hidden: false,
+    },
   ],
   constants: [],
   output: 'json',
@@ -79,6 +91,7 @@ export const BY_STATE: CommandMapping = {
   operation: ['calls', 'byState'],
   arguments: [],
   description: 'Lists the calls in one state.',
+  hidden: false,
   input: [
     {
       kind: 'option',
@@ -87,6 +100,7 @@ export const BY_STATE: CommandMapping = {
       type: { kind: 'choice', values: ['open', 'closed'] },
       presence: { kind: 'defaulted', value: 'open' },
       description: 'Which calls.',
+      hidden: false,
     },
   ],
   constants: [],
@@ -116,6 +130,7 @@ export const CALLS_MAPPING: CliMapping = {
       operation: ['calls', 'list'],
       arguments: [],
       description: 'Lists calls.',
+      hidden: false,
       input: [
         {
           kind: 'option',
@@ -124,6 +139,7 @@ export const CALLS_MAPPING: CliMapping = {
           type: 'string',
           presence: { kind: 'required' },
           description: 'First day.',
+          hidden: false,
         },
       ],
       constants: [{ field: ['options', 'details'], value: false }],
@@ -135,7 +151,10 @@ export const CALLS_MAPPING: CliMapping = {
       operation: ['calls', 'get'],
       arguments: ['id', 'options'],
       description: 'Prints one call.',
-      input: [{ kind: 'positional', field: ['id'], type: 'string', presence: { kind: 'required' }, description: 'The call.' }],
+      hidden: false,
+      input: [
+        { kind: 'positional', field: ['id'], type: 'string', presence: { kind: 'required' }, description: 'The call.', hidden: false },
+      ],
       constants: [{ field: ['options', 'details'], value: true }],
       output: 'json',
       exits: {},
@@ -155,6 +174,7 @@ export const CLOCK_MAPPING: CliMapping = {
       operation: ['now'],
       arguments: [],
       description: 'Prints the time.',
+      hidden: false,
       input: [],
       constants: [],
       output: 'lines',

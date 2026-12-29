@@ -10,6 +10,7 @@ export interface OpenCliMetadata {
 export interface OpenCliArgument {
   readonly name: string
   readonly description: string
+  readonly hidden: boolean
   readonly required: boolean
   readonly acceptedValues: readonly string[]
   readonly metadata: readonly OpenCliMetadata[]
@@ -24,22 +25,25 @@ export interface OpenCliOptionValue {
 export interface OpenCliOption {
   readonly name: string
   readonly description: string
+  readonly hidden: boolean
   readonly required: boolean
   readonly arguments: readonly OpenCliOptionValue[]
   readonly metadata: readonly OpenCliMetadata[]
 }
 
-export interface OpenCliCommand {
-  readonly name: string
-  readonly description: string
-  readonly options: readonly OpenCliOption[]
-  readonly arguments: readonly OpenCliArgument[]
-  readonly commands: readonly OpenCliCommand[]
-}
-
 export interface OpenCliExitCode {
   readonly code: number
   readonly description: string
+}
+
+export interface OpenCliCommand {
+  readonly name: string
+  readonly description: string
+  readonly hidden: boolean
+  readonly options: readonly OpenCliOption[]
+  readonly arguments: readonly OpenCliArgument[]
+  readonly commands: readonly OpenCliCommand[]
+  readonly exitCodes: readonly OpenCliExitCode[]
 }
 
 export interface OpenCliSetting {
@@ -48,7 +52,6 @@ export interface OpenCliSetting {
 }
 
 export interface OpenCliRootCommand extends OpenCliCommand {
-  readonly exitCodes: readonly OpenCliExitCode[]
   readonly metadata: readonly OpenCliSetting[]
 }
 

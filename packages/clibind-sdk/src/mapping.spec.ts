@@ -26,6 +26,7 @@ describe('the mapping schema', () => {
             words: ['calls', 'list'],
             operation: ['calls', 'list'],
             description: 'Lists calls.',
+            hidden: false,
             input: [],
             constants: [],
             output: 'json',
@@ -60,8 +61,8 @@ describe('the mapping schema', () => {
           {
             ...LIST,
             input: [
-              { kind: 'positional', field: ['id'], type: 'string', description: 'The call.' },
-              { kind: 'option', flag: '--since', field: ['filter', 'since'], type: 'string', description: 'First day.' },
+              { kind: 'positional', field: ['id'], type: 'string', description: 'The call.', hidden: false },
+              { kind: 'option', flag: '--since', field: ['filter', 'since'], type: 'string', description: 'First day.', hidden: false },
             ],
           },
         ],
@@ -132,7 +133,16 @@ describe('the mapping schema', () => {
         commands: [
           {
             ...LIST,
-            input: [{ kind: 'switch', flag: '--details', field: ['options', 'details'], default: false, description: 'Print details.' }],
+            input: [
+              {
+                kind: 'switch',
+                flag: '--details',
+                field: ['options', 'details'],
+                default: false,
+                description: 'Print details.',
+                hidden: false,
+              },
+            ],
           },
         ],
       }),
@@ -143,6 +153,44 @@ describe('the mapping schema', () => {
         issues: [
           { path: ['globals', '0', 'default'], message: 'Invalid input: expected boolean, received undefined' },
           { path: ['commands', '0', 'input', '0', 'negation'], message: 'Invalid input: expected object, received undefined' },
+        ],
+      },
+    })
+  })
+
+  it('a command and an input with no hidden are each refused naming the path', () => {
+    expect(
+      parseMapping({
+        ...CALLS_MAPPING,
+        commands: [
+          {
+            words: ['calls', 'list'],
+            operation: ['calls', 'list'],
+            arguments: [],
+            description: 'Lists all calls.',
+            input: [
+              {
+                kind: 'option',
+                flag: '--limit',
+                field: ['limit'],
+                type: 'number',
+                presence: { kind: 'optional' },
+                description: 'How many calls.',
+              },
+            ],
+            constants: [],
+            output: 'json',
+            exits: {},
+          },
+        ],
+      }),
+    ).toStrictEqual({
+      ok: false,
+      error: {
+        kind: 'invalid-mapping',
+        issues: [
+          { path: ['commands', '0', 'hidden'], message: 'Invalid input: expected boolean, received undefined' },
+          { path: ['commands', '0', 'input', '0', 'hidden'], message: 'Invalid input: expected boolean, received undefined' },
         ],
       },
     })
@@ -162,6 +210,7 @@ describe('the mapping schema', () => {
                 type: { kind: 'choice', values: [] },
                 presence: { kind: 'required' },
                 description: 'The order.',
+                hidden: false,
               },
               {
                 kind: 'option',
@@ -170,6 +219,7 @@ describe('the mapping schema', () => {
                 type: { kind: 'choice', values: ['open', 'closed', 'open'] },
                 presence: { kind: 'required' },
                 description: 'Which calls.',
+                hidden: false,
               },
             ],
           },
@@ -194,7 +244,16 @@ describe('the mapping schema', () => {
         commands: [
           {
             ...LIST,
-            input: [{ kind: 'positional', field: ['id'], type: 'boolean', presence: { kind: 'required' }, description: 'The call.' }],
+            input: [
+              {
+                kind: 'positional',
+                field: ['id'],
+                type: 'boolean',
+                presence: { kind: 'required' },
+                description: 'The call.',
+                hidden: false,
+              },
+            ],
           },
         ],
       }),

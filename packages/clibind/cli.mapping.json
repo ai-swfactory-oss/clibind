@@ -10,13 +10,15 @@
       "operation": ["compile"],
       "arguments": [],
       "description": "Compile the mapping, which sits in the CLI package beside its package.json, and print the path of every output.",
+      "hidden": false,
       "input": [
         {
           "kind": "positional",
           "field": ["mapping"],
           "type": "string",
           "presence": { "kind": "required" },
-          "description": "The mapping, a JSON file."
+          "description": "The mapping, a JSON file.",
+          "hidden": false
         }
       ],
       "constants": [],

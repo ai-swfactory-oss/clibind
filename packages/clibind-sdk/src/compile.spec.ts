@@ -118,10 +118,12 @@ const OPENCLI = `{
   "command": {
     "name": "calls",
     "description": "Reads phone calls.",
+    "hidden": false,
     "options": [
       {
         "name": "--account",
         "description": "The account to read. Read from CALLS_ACCOUNT when absent.",
+        "hidden": false,
         "required": false,
         "arguments": [
           {
@@ -138,16 +140,19 @@ const OPENCLI = `{
       {
         "name": "calls",
         "description": "Reads calls.",
+        "hidden": false,
         "options": [],
         "arguments": [],
         "commands": [
           {
             "name": "list",
             "description": "Lists calls.",
+            "hidden": false,
             "options": [
               {
                 "name": "--since",
                 "description": "First day.",
+                "hidden": false,
                 "required": true,
                 "arguments": [
                   {
@@ -160,24 +165,67 @@ const OPENCLI = `{
               }
             ],
             "arguments": [],
-            "commands": []
+            "commands": [],
+            "exitCodes": [
+              {
+                "code": 0,
+                "description": "success"
+              },
+              {
+                "code": 1,
+                "description": "failed"
+              },
+              {
+                "code": 3,
+                "description": "not-found"
+              },
+              {
+                "code": 64,
+                "description": "usage"
+              },
+              {
+                "code": 141,
+                "description": "broken-pipe"
+              }
+            ]
           },
           {
             "name": "get",
             "description": "Prints one call.",
+            "hidden": false,
             "options": [],
             "arguments": [
               {
                 "name": "id",
                 "description": "The call.",
+                "hidden": false,
                 "required": true,
                 "acceptedValues": [],
                 "metadata": []
               }
             ],
-            "commands": []
+            "commands": [],
+            "exitCodes": [
+              {
+                "code": 0,
+                "description": "success"
+              },
+              {
+                "code": 1,
+                "description": "failed"
+              },
+              {
+                "code": 64,
+                "description": "usage"
+              },
+              {
+                "code": 141,
+                "description": "broken-pipe"
+              }
+            ]
           }
-        ]
+        ],
+        "exitCodes": []
       }
     ],
     "exitCodes": [
@@ -225,22 +273,26 @@ const DOCUMENTED_SETTING = `{
   "command": {
     "name": "calls",
     "description": "Reads phone calls.",
+    "hidden": false,
     "options": [],
     "arguments": [],
     "commands": [
       {
         "name": "calls",
         "description": "Reads calls.",
+        "hidden": false,
         "options": [],
         "arguments": [],
         "commands": [
           {
             "name": "by-state",
             "description": "Lists the calls in one state.",
+            "hidden": false,
             "options": [
               {
                 "name": "--state",
                 "description": "Which calls.",
+                "hidden": false,
                 "required": false,
                 "arguments": [
                   {
@@ -261,9 +313,28 @@ const DOCUMENTED_SETTING = `{
               }
             ],
             "arguments": [],
-            "commands": []
+            "commands": [],
+            "exitCodes": [
+              {
+                "code": 0,
+                "description": "success"
+              },
+              {
+                "code": 1,
+                "description": "failed"
+              },
+              {
+                "code": 64,
+                "description": "usage"
+              },
+              {
+                "code": 141,
+                "description": "broken-pipe"
+              }
+            ]
           }
-        ]
+        ],
+        "exitCodes": []
       }
     ],
     "exitCodes": [
@@ -290,6 +361,7 @@ const DOCUMENTED_SETTING = `{
         "value": {
           "name": "CALLS_ACCOUNT",
           "description": "The account to read.",
+          "hidden": false,
           "required": true,
           "acceptedValues": [],
           "metadata": []
@@ -325,6 +397,7 @@ const DOCUMENTED_PRESENCES = `            "options": [
               {
                 "name": "--limit",
                 "description": "How many calls.",
+                "hidden": false,
                 "required": false,
                 "arguments": [
                   {
@@ -343,6 +416,7 @@ const DOCUMENTED_PRESENCES = `            "options": [
               {
                 "name": "--since",
                 "description": "First day.",
+                "hidden": false,
                 "required": false,
                 "arguments": [
                   {
@@ -358,6 +432,7 @@ const DOCUMENTED_PRESENCES = `            "options": [
               {
                 "name": "account",
                 "description": "Whose calls.",
+                "hidden": false,
                 "required": true,
                 "acceptedValues": [],
                 "metadata": []
@@ -435,6 +510,7 @@ const STATED_SWITCH = `          details: {
 const DOCUMENTED_GLOBAL_SWITCH = `      {
         "name": "--verbose",
         "description": "Say more. Read from CALLS_VERBOSE when absent.",
+        "hidden": false,
         "required": false,
         "arguments": [],
         "metadata": [
@@ -449,6 +525,7 @@ const DOCUMENTED_GLOBAL_SWITCH = `      {
 const DOCUMENTED_SWITCH = `              {
                 "name": "--details",
                 "description": "Print details.",
+                "hidden": false,
                 "required": false,
                 "arguments": [],
                 "metadata": [
@@ -462,6 +539,85 @@ const DOCUMENTED_SWITCH = `              {
                   }
                 ]
               }
+`
+
+const DOCUMENTED_HIDDEN = `          {
+            "name": "recent",
+            "description": "Lists recent calls.",
+            "hidden": true,
+            "options": [
+              {
+                "name": "--limit",
+                "description": "How many calls.",
+                "hidden": true,
+                "required": false,
+                "arguments": [
+                  {
+                    "name": "limit",
+                    "required": true,
+                    "acceptedValues": []
+                  }
+                ],
+                "metadata": [
+                  {
+                    "name": "default",
+                    "value": 20
+                  }
+                ]
+              },
+              {
+                "name": "--since",
+                "description": "First day.",
+                "hidden": false,
+                "required": false,
+                "arguments": [
+                  {
+                    "name": "since",
+                    "required": true,
+                    "acceptedValues": []
+                  }
+                ],
+                "metadata": []
+              }
+            ],
+            "arguments": [
+              {
+                "name": "account",
+                "description": "Whose calls.",
+                "hidden": false,
+                "required": true,
+                "acceptedValues": [],
+                "metadata": []
+              }
+            ],
+            "commands": [],
+            "exitCodes": [
+              {
+                "code": 0,
+                "description": "success"
+              },
+              {
+                "code": 1,
+                "description": "failed"
+              },
+              {
+                "code": 4,
+                "description": "not-found"
+              },
+              {
+                "code": 64,
+                "description": "usage"
+              },
+              {
+                "code": 141,
+                "description": "broken-pipe"
+              }
+            ]
+          }
+        ],
+        "exitCodes": []
+      }
+    ],
 `
 
 const CALL: CompileCall = { directory: 'packages/calls-cli', output: 'packages/calls-cli/src', mapping: CALLS_MAPPING }
@@ -480,6 +636,7 @@ describe('compiling a mapping', () => {
   let settingDocument: string
   let settingSource: string
   let switched: string
+  let hidden: string
 
   beforeAll(() => {
     const encoder = new TextEncoder()
@@ -537,6 +694,7 @@ describe('compiling a mapping', () => {
                 },
                 presence: { kind: 'required' },
                 description: 'First day.',
+                hidden: false,
               },
             ],
           },
@@ -566,6 +724,23 @@ describe('compiling a mapping', () => {
     const written = environment.value.map(({ bytes }) => decoder.decode(bytes))
     settingDocument = written.slice(0, 1).join('')
     settingSource = written.slice(1).join('')
+    const withHidden = compile(tree, {
+      ...CALL,
+      mapping: {
+        ...CALLS_MAPPING,
+        commands: [
+          LIST,
+          {
+            ...RECENT,
+            hidden: true,
+            input: RECENT.input.map(input => ({ ...input, hidden: input.kind === 'option' && input.flag === '--limit' })),
+            exits: { 'not-found': 4 },
+          },
+        ],
+      },
+    })
+    assert(withHidden.ok, 'the mapping with a hidden command is refused')
+    hidden = withHidden.value.map(({ bytes }) => decoder.decode(bytes)).join('')
     const withSwitches = compile(
       {
         entries: [
@@ -612,6 +787,7 @@ describe('compiling a mapping', () => {
                   default: true,
                   negation: { kind: 'flag', flag: '--no-details' },
                   description: 'Print details.',
+                  hidden: false,
                 },
               ],
               constants: [],
@@ -698,6 +874,10 @@ describe('compiling a mapping', () => {
 
   it('a switch of a command compiles to a cli.ts that states its default and its negation', () => {
     expect(switched).toContain(STATED_SWITCH)
+  })
+
+  it('the opencli document lists the exit codes of each command and marks a hidden command and a hidden input', () => {
+    expect(hidden).toContain(DOCUMENTED_HIDDEN)
   })
 
   it('the opencli document lists the negation of a switch', () => {

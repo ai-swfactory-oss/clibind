@@ -24,6 +24,7 @@ export interface PositionalMapping {
   readonly type: TypeMapping
   readonly presence: PresenceMapping
   readonly description: string
+  readonly hidden: boolean
 }
 
 export interface OptionMapping {
@@ -33,6 +34,7 @@ export interface OptionMapping {
   readonly type: TypeMapping
   readonly presence: PresenceMapping
   readonly description: string
+  readonly hidden: boolean
 }
 
 export type NegationMapping = { readonly kind: 'none' } | { readonly kind: 'flag'; readonly flag: string }
@@ -44,6 +46,7 @@ export interface SwitchMapping {
   readonly default: boolean
   readonly negation: NegationMapping
   readonly description: string
+  readonly hidden: boolean
 }
 
 export type InputMapping = PositionalMapping | OptionMapping | SwitchMapping
@@ -67,8 +70,14 @@ export interface EnvironmentMapping {
   readonly description: string
 }
 
-export interface GlobalSwitchMapping extends SwitchMapping {
+export interface GlobalSwitchMapping {
+  readonly kind: 'switch'
+  readonly flag: string
   readonly env: string
+  readonly field: readonly string[]
+  readonly default: boolean
+  readonly negation: NegationMapping
+  readonly description: string
 }
 
 export type GlobalMapping = GlobalOptionMapping | GlobalSwitchMapping | EnvironmentMapping
@@ -83,6 +92,7 @@ export interface CommandMapping {
   readonly operation: readonly string[]
   readonly arguments: readonly string[]
   readonly description: string
+  readonly hidden: boolean
   readonly input: readonly InputMapping[]
   readonly constants: readonly ConstantMapping[]
   readonly output: OutputForm
@@ -147,10 +157,12 @@ const negation = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('flag'), flag }),
 ])
 
+const hidden = z.boolean()
+
 const inputSchema = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('positional'), field, type, presence, description: text }),
-  z.strictObject({ kind: z.literal('option'), flag, field, type, presence, description: text }),
-  z.strictObject({ kind: z.literal('switch'), flag, field, default: z.boolean(), negation, description: text }),
+  z.strictObject({ kind: z.literal('positional'), field, type, presence, description: text, hidden }),
+  z.strictObject({ kind: z.literal('option'), flag, field, type, presence, description: text, hidden }),
+  z.strictObject({ kind: z.literal('switch'), flag, field, default: z.boolean(), negation, description: text, hidden }),
 ])
 
 const env = z.string().regex(ENV)
@@ -166,6 +178,7 @@ const commandSchema = z.strictObject({
   operation: field,
   arguments: z.array(z.string().regex(IDENTIFIER)),
   description: text,
+  hidden,
   input: z.array(inputSchema),
   constants: z.array(z.strictObject({ field, value: z.json() })),
   output: z.enum(['json', 'lines', 'exit-code']),
