@@ -4,7 +4,9 @@ clibind binds a command line to an existing TypeScript SDK's typed operations, t
 
 An operation a command calls returns `Promise<Result<T, F>>`, where every failure in `F` has a `kind` and a `message`. A command's `exits` gives a failure kind its exit code. A `field` is a path into what the operation takes. When an operation takes one object, the path starts inside it. When it takes several arguments, `arguments` lists their names in order, and each path starts with one of them.
 
-Every positional, option and global option states its `presence`. An input with `{ "kind": "required" }` must be given. One with `{ "kind": "defaulted", "value": 20 }` takes the default when it is left out. One with `{ "kind": "optional" }` may be left out, and its field receives `{ kind: 'given', value }` or `{ kind: 'absent' }`, never `undefined`. A global option is read from its flag, then from its environment variable, and only then from its presence.
+Every positional, option and global option states its `presence`. An input with `{ "kind": "required" }` must be given. One with `{ "kind": "defaulted", "value": 20 }` takes the default when it is left out. One with `{ "kind": "optional" }` may be left out, and its field receives `{ kind: 'given', value }` or `{ kind: 'absent' }`, never `undefined`.
+
+An entry of `globals` states its `kind`. An `"option"` is read from its flag, then from its environment variable, and only then from its presence. An `"environment"` setting, such as a token, has no flag and is read only from its environment variable. No message prints its value.
 
 Each of them also states its `type`: `"string"`, `"number"` or a list of accepted words, such as `{ "kind": "choice", "values": ["open", "closed"] }`. The words are checked against the SDK's field, and the SDK receives them as their literal types. Any other word is a usage error that lists the accepted ones, and upper and lower case matter.
 

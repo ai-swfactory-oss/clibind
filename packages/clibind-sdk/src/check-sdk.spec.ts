@@ -83,6 +83,7 @@ const DISAGREEMENTS: readonly { readonly title: string; readonly mapping: CliMap
       ...CALLS_MAPPING,
       globals: [
         {
+          kind: 'option',
           flag: '--region',
           env: 'CALLS_REGION',
           field: ['region'],
@@ -93,6 +94,24 @@ const DISAGREEMENTS: readonly { readonly title: string; readonly mapping: CliMap
       ],
     },
     message: "the global option --region fills the field region, which the sdk's config does not have",
+  },
+  {
+    title: 'an environment global whose type the field does not hold is refused naming the variable and the field',
+    mapping: {
+      ...CALLS_MAPPING,
+      globals: [
+        {
+          kind: 'environment',
+          env: 'CALLS_ACCOUNT',
+          field: ['account'],
+          type: 'number',
+          presence: { kind: 'required' },
+          description: 'The account to read.',
+        },
+      ],
+    },
+    message:
+      "the environment variable CALLS_ACCOUNT cannot fill the field account: Type 'number' does not satisfy the constraint 'string'.",
   },
 ]
 
@@ -226,6 +245,32 @@ describe('a mapping and the sdk it names', () => {
         ],
       },
     ])
+  })
+
+  it('an environment global that fills a field the config does not have is refused naming the variable and the field', () => {
+    expect(
+      checkSdk(
+        tree,
+        DIRECTORY,
+        {
+          ...CALLS_MAPPING,
+          globals: [
+            {
+              kind: 'environment',
+              env: 'CALLS_TOKEN',
+              field: ['token'],
+              type: 'string',
+              presence: { kind: 'required' },
+              description: 'The access token.',
+            },
+          ],
+        },
+        ['clock'],
+      ),
+    ).toStrictEqual({
+      kind: 'differs',
+      messages: ["the environment variable CALLS_TOKEN fills the field token, which the sdk's config does not have"],
+    })
   })
 
   it('a mapping that agrees with its sdk fits', () => {

@@ -32,7 +32,15 @@ describe('a failure with a declared exit code', () => {
         opencli: {
           opencli: '0.1',
           info: { title: 'numbers' },
-          command: { name: 'numbers', description: 'Holds numbers.', options: [], arguments: [], commands: [], exitCodes: [] },
+          command: {
+            name: 'numbers',
+            description: 'Holds numbers.',
+            options: [],
+            arguments: [],
+            commands: [],
+            exitCodes: [],
+            metadata: [],
+          },
         },
         globals: {},
       },

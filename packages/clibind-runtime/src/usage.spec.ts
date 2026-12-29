@@ -12,6 +12,14 @@ const MESSAGES: readonly { readonly error: UsageError; readonly message: string 
     error: { kind: 'mistyped-global-option', flag: '--timeout', type: 'number', text: 'soon' },
     message: "the global option --timeout takes a number, not 'soon'",
   },
+  {
+    error: { kind: 'mistyped-variable', env: 'CALLS_TIMEOUT', type: 'number' },
+    message: 'the environment variable CALLS_TIMEOUT does not hold a number',
+  },
+  {
+    error: { kind: 'unlisted-variable', env: 'CALLS_REGION', values: ['north', 'south'] },
+    message: "the environment variable CALLS_REGION does not hold one of 'north', 'south'",
+  },
   { error: { kind: 'missing-option', flag: '--limit' }, message: 'the option --limit is missing' },
   { error: { kind: 'option-without-value', flag: '--limit' }, message: 'the option --limit needs a value' },
   { error: { kind: 'unknown-option', flag: '--verbose' }, message: 'the option --verbose is unknown' },
@@ -53,6 +61,10 @@ describe('the message of a word outside a choice', () => {
 })
 
 describe('the message of a usage error', () => {
+  it('the message for a missing environment global names its variable and no flag', () => {
+    expect(usageMessage({ kind: 'missing-variable', env: 'CALLS_TOKEN' })).toBe('the environment variable CALLS_TOKEN is not set')
+  })
+
   it.each(MESSAGES)('the message of $error.kind is: $message', ({ error, message }) => {
     expect(usageMessage(error)).toBe(message)
   })

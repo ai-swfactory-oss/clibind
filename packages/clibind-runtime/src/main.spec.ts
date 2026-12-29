@@ -61,9 +61,19 @@ describe('main', () => {
             opencli: {
               opencli: '0.1',
               info: { title: 'calls' },
-              command: { name: 'calls', description: 'Reads calls.', options: [], arguments: [], commands: [], exitCodes: [] },
+              command: {
+                name: 'calls',
+                description: 'Reads calls.',
+                options: [],
+                arguments: [],
+                commands: [],
+                exitCodes: [],
+                metadata: [],
+              },
             },
-            globals: { account: { flag: '--account', env: 'CALLS_ACCOUNT', type: 'string', presence: { kind: 'required' } } },
+            globals: {
+              account: { kind: 'option', flag: '--account', env: 'CALLS_ACCOUNT', type: 'string', presence: { kind: 'required' } },
+            },
           },
           config =>
             config.account === 'closed'
@@ -240,6 +250,75 @@ describe('main', () => {
   })
 })
 
+const SETTING_CASES: readonly { readonly argv: readonly string[]; readonly env: Readonly<Record<string, string>> }[] = [
+  { argv: ['calls'], env: { CALLS_PIN: 'a-secret' } },
+  { argv: ['numbers'], env: {} },
+  { argv: ['calls'], env: { CALLS_PIN: '42' } },
+]
+
+describe('main with a setting that is read only from the environment', () => {
+  let mistyped: readonly unknown[]
+  let unknown: readonly unknown[]
+  let given: readonly unknown[]
+
+  beforeAll(async () => {
+    const created = createMemoryFiles({ entries: [] })
+    assert(created.kind === 'files', 'the empty tree is refused')
+    const { files } = created
+    const runs = await Promise.all(
+      SETTING_CASES.map(async ({ argv, env }) => {
+        const terminal = createMemoryTerminal({ input: '', output: [], closed: [], writes: { kind: 'immediate' } })
+        const process = createMemoryOwnProcess({ exitCodes: [] })
+        await createClibindRuntime({ ports: { terminal, process, files } }).main(
+          {
+            argv,
+            env,
+            versionFrom: { packageName: 'calls', fromPath: 'calls/dist/cli.js' },
+            opencli: {
+              opencli: '0.1',
+              info: { title: 'calls' },
+              command: {
+                name: 'calls',
+                description: 'Reads calls.',
+                options: [],
+                arguments: [],
+                commands: [],
+                exitCodes: [],
+                metadata: [],
+              },
+            },
+            globals: { pin: { kind: 'environment', env: 'CALLS_PIN', type: 'number', presence: { kind: 'required' } } },
+          },
+          config => ({ ok: true, value: config }),
+          command =>
+            command({ words: ['calls'], input: {}, output: 'json', exits: [] }, async sdk => ({
+              ok: true,
+              value: await Promise.resolve(sdk),
+            })),
+        )
+        return { exitCodes: process.state().exitCodes, output: terminal.state().output }
+      }),
+    )
+    mistyped = runs.slice(0, 1)
+    unknown = runs.slice(1, 2)
+    given = runs.slice(2)
+  })
+
+  it('a number environment global given a non-number exits 64 and the message does not contain the value', () => {
+    expect(mistyped).toStrictEqual([
+      { exitCodes: [64], output: [{ stream: 'stderr', text: 'the environment variable CALLS_PIN does not hold a number\n' }] },
+    ])
+  })
+
+  it('an unknown command with a required global missing exits 64 with a message naming the command', () => {
+    expect(unknown).toStrictEqual([{ exitCodes: [64], output: [{ stream: 'stderr', text: "no command matches 'numbers'\n" }] }])
+  })
+
+  it('a number environment global reaches the sdk as a number', () => {
+    expect(given).toStrictEqual([{ exitCodes: [0], output: [{ stream: 'stdout', text: '{"pin":42}\n' }] }])
+  })
+})
+
 describe('main with no version to print', () => {
   let output: unknown
 
@@ -256,7 +335,7 @@ describe('main with no version to print', () => {
         opencli: {
           opencli: '0.1',
           info: { title: 'calls' },
-          command: { name: 'calls', description: 'Reads calls.', options: [], arguments: [], commands: [], exitCodes: [] },
+          command: { name: 'calls', description: 'Reads calls.', options: [], arguments: [], commands: [], exitCodes: [], metadata: [] },
         },
         globals: {},
       },

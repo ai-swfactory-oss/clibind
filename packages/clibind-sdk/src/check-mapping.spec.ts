@@ -65,6 +65,7 @@ describe('a mapping that is wrong by itself', () => {
         ...CALLS_MAPPING,
         globals: [
           {
+            kind: 'option',
             flag: '--account',
             env: 'CALLS_ACCOUNT',
             field: ['account'],
@@ -109,6 +110,7 @@ describe('a mapping that is wrong by itself', () => {
         ...CALLS_MAPPING,
         globals: [
           {
+            kind: 'option',
             flag: '--region',
             env: 'CALLS_REGION',
             field: ['region'],

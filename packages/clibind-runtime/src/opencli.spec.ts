@@ -14,7 +14,8 @@ const DOCUMENT = `{
     "options": [],
     "arguments": [],
     "commands": [],
-    "exitCodes": []
+    "exitCodes": [],
+    "metadata": []
   }
 }
 `
@@ -26,7 +27,15 @@ describe('the OpenCLI document', () => {
         {
           opencli: '0.1',
           info: { title: 'calls' },
-          command: { name: 'calls', description: 'Reads phone calls.', options: [], arguments: [], commands: [], exitCodes: [] },
+          command: {
+            name: 'calls',
+            description: 'Reads phone calls.',
+            options: [],
+            arguments: [],
+            commands: [],
+            exitCodes: [],
+            metadata: [],
+          },
         },
         '7.8.9',
       ),

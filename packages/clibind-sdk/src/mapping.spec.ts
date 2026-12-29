@@ -46,7 +46,16 @@ describe('the mapping schema', () => {
     expect(
       parseMapping({
         ...CALLS_MAPPING,
-        globals: [{ flag: '--account', env: 'CALLS_ACCOUNT', field: ['account'], type: 'string', description: 'The account to read.' }],
+        globals: [
+          {
+            kind: 'option',
+            flag: '--account',
+            env: 'CALLS_ACCOUNT',
+            field: ['account'],
+            type: 'string',
+            description: 'The account to read.',
+          },
+        ],
         commands: [
           {
             ...LIST,
@@ -65,6 +74,42 @@ describe('the mapping schema', () => {
           { path: ['globals', '0', 'presence'], message: 'Invalid input: expected object, received undefined' },
           { path: ['commands', '0', 'input', '0', 'presence'], message: 'Invalid input: expected object, received undefined' },
           { path: ['commands', '0', 'input', '1', 'presence'], message: 'Invalid input: expected object, received undefined' },
+        ],
+      },
+    })
+  })
+
+  it('a global with no kind and an environment global with a flag are each refused naming the path', () => {
+    expect(
+      parseMapping({
+        ...CALLS_MAPPING,
+        globals: [
+          {
+            flag: '--account',
+            env: 'CALLS_ACCOUNT',
+            field: ['account'],
+            type: 'string',
+            presence: { kind: 'required' },
+            description: 'The account to read.',
+          },
+          {
+            kind: 'environment',
+            flag: '--token',
+            env: 'CALLS_TOKEN',
+            field: ['token'],
+            type: 'string',
+            presence: { kind: 'required' },
+            description: 'The access token.',
+          },
+        ],
+      }),
+    ).toStrictEqual({
+      ok: false,
+      error: {
+        kind: 'invalid-mapping',
+        issues: [
+          { path: ['globals', '0', 'kind'], message: "Invalid discriminator value. Expected 'option' | 'environment'" },
+          { path: ['globals', '1'], message: 'Unrecognized key: "flag"' },
         ],
       },
     })

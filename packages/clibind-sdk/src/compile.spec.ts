@@ -33,6 +33,7 @@ void createClibindRuntime({
     opencli: opencli,
     globals: {
       account: {
+        kind: 'option',
         flag: '--account',
         env: 'CALLS_ACCOUNT',
         type: 'string',
@@ -200,6 +201,100 @@ const OPENCLI = `{
         "code": 141,
         "description": "broken-pipe"
       }
+    ],
+    "metadata": []
+  }
+}
+`
+
+const STATED_SETTING = `    globals: {
+      account: {
+        kind: 'environment',
+        env: 'CALLS_ACCOUNT',
+        type: 'string',
+        presence: { kind: 'required' },
+      },
+    },
+`
+
+const DOCUMENTED_SETTING = `{
+  "opencli": "0.1",
+  "info": {
+    "title": "calls"
+  },
+  "command": {
+    "name": "calls",
+    "description": "Reads phone calls.",
+    "options": [],
+    "arguments": [],
+    "commands": [
+      {
+        "name": "calls",
+        "description": "Reads calls.",
+        "options": [],
+        "arguments": [],
+        "commands": [
+          {
+            "name": "by-state",
+            "description": "Lists the calls in one state.",
+            "options": [
+              {
+                "name": "--state",
+                "description": "Which calls.",
+                "required": false,
+                "arguments": [
+                  {
+                    "name": "state",
+                    "required": true,
+                    "acceptedValues": [
+                      "open",
+                      "closed"
+                    ]
+                  }
+                ],
+                "metadata": [
+                  {
+                    "name": "default",
+                    "value": "open"
+                  }
+                ]
+              }
+            ],
+            "arguments": [],
+            "commands": []
+          }
+        ]
+      }
+    ],
+    "exitCodes": [
+      {
+        "code": 0,
+        "description": "success"
+      },
+      {
+        "code": 1,
+        "description": "failed"
+      },
+      {
+        "code": 64,
+        "description": "usage"
+      },
+      {
+        "code": 141,
+        "description": "broken-pipe"
+      }
+    ],
+    "metadata": [
+      {
+        "name": "environment",
+        "value": {
+          "name": "CALLS_ACCOUNT",
+          "description": "The account to read.",
+          "required": true,
+          "acceptedValues": [],
+          "metadata": []
+        }
+      }
     ]
   }
 }
@@ -318,6 +413,8 @@ describe('compiling a mapping', () => {
   let recent: string
   let byState: string
   let longChoice: string
+  let settingDocument: string
+  let settingSource: string
 
   beforeAll(() => {
     const encoder = new TextEncoder()
@@ -383,6 +480,27 @@ describe('compiling a mapping', () => {
     })
     assert(long.ok, 'the mapping with a long choice is refused')
     longChoice = long.value.map(({ bytes }) => decoder.decode(bytes)).join('')
+    const environment = compile(tree, {
+      ...CALL,
+      mapping: {
+        ...CALLS_MAPPING,
+        globals: [
+          {
+            kind: 'environment',
+            env: 'CALLS_ACCOUNT',
+            field: ['account'],
+            type: 'string',
+            presence: { kind: 'required' },
+            description: 'The account to read.',
+          },
+        ],
+        commands: [BY_STATE],
+      },
+    })
+    assert(environment.ok, 'the mapping with an environment global is refused')
+    const written = environment.value.map(({ bytes }) => decoder.decode(bytes))
+    settingDocument = written.slice(0, 1).join('')
+    settingSource = written.slice(1).join('')
     const withClock = compile(
       {
         entries: [
@@ -443,6 +561,14 @@ describe('compiling a mapping', () => {
 
   it('the opencli document lists the accepted words of a choice', () => {
     expect(byState).toContain(DOCUMENTED_CHOICE)
+  })
+
+  it('an environment global compiles to a cli.ts that names its variable and no flag', () => {
+    expect(settingSource).toContain(STATED_SETTING)
+  })
+
+  it('the opencli document lists an environment global as metadata of the root command and not as an option', () => {
+    expect(settingDocument).toBe(DOCUMENTED_SETTING)
   })
 
   it('an sdk that takes a clock port is created with the standard clock', () => {

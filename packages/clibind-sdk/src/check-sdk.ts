@@ -1,7 +1,7 @@
 import { type FileEntry, joinPath, type Tree } from '@ai-swfactory-oss/files'
 import { compileProject } from '@ai-swfactory-oss/typescript'
 
-import { inputLabelOf, labelOf } from './check-mapping'
+import { globalLabelOf, inputLabelOf, labelOf } from './check-mapping'
 import type { CliMapping, CommandMapping } from './mapping'
 import { headOf } from './path-segments'
 import { argumentShapes, configShape, constantTypeOf, inputTypeOf, shapeType, valueTypeOf } from './shape'
@@ -135,11 +135,11 @@ const globalStages = (mapping: CliMapping): Stages => [
     return [
       {
         line: `type ${field} = ${within(CONFIG, global.field)}`,
-        message: () => `the global option ${global.flag} fills the field ${name}, which the sdk's config does not have`,
+        message: () => `${globalLabelOf(global)} fills the field ${name}, which the sdk's config does not have`,
       },
       {
         line: `type ${field}Value = Must<${valueTypeOf(global)}, ${field}>`,
-        message: detail => `the global option ${global.flag} cannot fill the field ${name}: ${detail}`,
+        message: detail => `${globalLabelOf(global)} cannot fill the field ${name}: ${detail}`,
       },
     ]
   }),

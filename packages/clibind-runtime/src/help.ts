@@ -81,5 +81,9 @@ export const helpText = (template: OpenCliTemplate, words: readonly string[]): s
     ...section('Arguments', command.arguments.map(argumentRow)),
     ...section('Options', path.length > 1 ? command.options.map(optionRow) : []),
     ...section('Global options', [...root.options.map(optionRow), ...RUNTIME_ROWS]),
+    ...section(
+      'Environment',
+      root.metadata.filter(({ name }) => name === 'environment').map(({ value }) => argumentRow(value)),
+    ),
   ].join('\n\n')}\n`
 }

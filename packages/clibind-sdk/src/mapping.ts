@@ -44,7 +44,8 @@ export interface SwitchMapping {
 
 export type InputMapping = PositionalMapping | OptionMapping | SwitchMapping
 
-export interface GlobalMapping {
+export interface GlobalOptionMapping {
+  readonly kind: 'option'
   readonly flag: string
   readonly env: string
   readonly field: readonly string[]
@@ -52,6 +53,17 @@ export interface GlobalMapping {
   readonly presence: PresenceMapping
   readonly description: string
 }
+
+export interface EnvironmentMapping {
+  readonly kind: 'environment'
+  readonly env: string
+  readonly field: readonly string[]
+  readonly type: TypeMapping
+  readonly presence: PresenceMapping
+  readonly description: string
+}
+
+export type GlobalMapping = GlobalOptionMapping | EnvironmentMapping
 
 export interface ConstantMapping {
   readonly field: readonly string[]
@@ -128,6 +140,13 @@ const inputSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('switch'), flag, field, description: text }),
 ])
 
+const env = z.string().regex(ENV)
+
+const globalSchema = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('option'), flag, env, field, type, presence, description: text }),
+  z.strictObject({ kind: z.literal('environment'), env, field, type, presence, description: text }),
+])
+
 const commandSchema = z.strictObject({
   words: z.array(z.string().regex(WORD)).min(1),
   operation: field,
@@ -143,7 +162,7 @@ export const mappingSchema = z.strictObject({
   name: z.string().regex(WORD),
   description: text,
   sdk: z.strictObject({ package: z.string().regex(PACKAGE), create: z.string().regex(IDENTIFIER) }),
-  globals: z.array(z.strictObject({ flag, env: z.string().regex(ENV), field, type, presence, description: text })),
+  globals: z.array(globalSchema),
   groups: z.record(text, text),
   commands: z.array(commandSchema).min(1),
 })

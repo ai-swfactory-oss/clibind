@@ -91,6 +91,39 @@ const exitCodesOf = (mapping: CliMapping): readonly DataValue[] => {
     }))
 }
 
+const globalOptionsOf = ({ globals }: CliMapping): readonly DataValue[] =>
+  globals.flatMap(global =>
+    global.kind === 'option'
+      ? [
+          {
+            name: global.flag,
+            description: `${global.description} Read from ${global.env} when absent.`,
+            required: false,
+            arguments: [{ name: nameIn(globals, global.field), required: true, acceptedValues: acceptedValuesOf(global.type) }],
+            metadata: metadataOf(global.presence),
+          },
+        ]
+      : [],
+  )
+
+const settingsOf = ({ globals }: CliMapping): readonly DataValue[] =>
+  globals.flatMap(global =>
+    global.kind === 'environment'
+      ? [
+          {
+            name: global.kind,
+            value: {
+              name: global.env,
+              description: global.description,
+              required: global.presence.kind === 'required',
+              acceptedValues: acceptedValuesOf(global.type),
+              metadata: metadataOf(global.presence),
+            },
+          },
+        ]
+      : [],
+  )
+
 export const openCliText = (mapping: CliMapping): string =>
   jsonDocument({
     opencli: OPENCLI_VERSION,
@@ -98,15 +131,10 @@ export const openCliText = (mapping: CliMapping): string =>
     command: {
       name: mapping.name,
       description: mapping.description,
-      options: mapping.globals.map(global => ({
-        name: global.flag,
-        description: `${global.description} Read from ${global.env} when absent.`,
-        required: false,
-        arguments: [{ name: nameIn(mapping.globals, global.field), required: true, acceptedValues: acceptedValuesOf(global.type) }],
-        metadata: metadataOf(global.presence),
-      })),
+      options: globalOptionsOf(mapping),
       arguments: [],
       commands: commandsUnder(mapping, []),
       exitCodes: exitCodesOf(mapping),
+      metadata: settingsOf(mapping),
     },
   })

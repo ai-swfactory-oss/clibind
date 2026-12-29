@@ -14,7 +14,7 @@ export type {
 } from './command'
 export type { CommandFailure, Ending, FailureExit, OutputForm, OutputFormOf } from './ending'
 export { type CheckedFailureCode, type FailureCode, failureCodeOf } from './failure-code'
-export type { ConfigOf, Env, GlobalInput, GlobalInputs } from './globals'
+export type { ConfigOf, Env, EnvironmentInput, GlobalInput, GlobalInputs, GlobalOptionInput } from './globals'
 export {
   type ClibindRuntime,
   type ClibindRuntimeOptions,
@@ -32,6 +32,7 @@ export type {
   OpenCliOption,
   OpenCliOptionValue,
   OpenCliRootCommand,
+  OpenCliSetting,
   OpenCliTemplate,
 } from './opencli'
 export type { OwnVersionRequest } from './own-version'

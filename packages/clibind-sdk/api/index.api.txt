@@ -11,11 +11,13 @@ CompileFailure: type CompileFailure = UnreadableMapping | RefusedMapping | Refus
 CompileRequest: interface CompileRequest { readonly mapping: string; }
 ConstantMapping: interface ConstantMapping { readonly field: readonly string[]; readonly value: DataValue; }
 EXIT_TABLE: const EXIT_TABLE: readonly ExitRow[]
+EnvironmentMapping: interface EnvironmentMapping { readonly kind: 'environment'; readonly env: string; readonly field: readonly string[]; readonly type: TypeMapping; readonly presence: PresenceMapping; readonly description: string; }
 ExitCodeResult: interface ExitCodeResult { readonly parser: 'exit-code'; readonly value: boolean; }
 ExitRow: interface ExitRow { readonly code: number; readonly outcome: Outcome; }
 FAILURE_CATEGORIES: const FAILURE_CATEGORIES: readonly FailureCategory[]
 FailureCategory: type FailureCategory = 'failed' | 'unreadable-output' | 'usage' | 'broken-pipe';
-GlobalMapping: interface GlobalMapping { readonly flag: string; readonly env: string; readonly field: readonly string[]; readonly type: TypeMapping; readonly presence: PresenceMapping; readonly description: string; }
+GlobalMapping: type GlobalMapping = GlobalOptionMapping | EnvironmentMapping;
+GlobalOptionMapping: interface GlobalOptionMapping { readonly kind: 'option'; readonly flag: string; readonly env: string; readonly field: readonly string[]; readonly type: TypeMapping; readonly presence: PresenceMapping; readonly description: string; }
 InputMapping: type InputMapping = PositionalMapping | OptionMapping | SwitchMapping;
 InvalidMapping: interface InvalidMapping { readonly kind: 'invalid-mapping'; readonly issues: readonly MappingIssue[]; }
 JsonResult: interface JsonResult { readonly parser: 'json'; readonly value: unknown; }

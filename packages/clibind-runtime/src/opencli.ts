@@ -42,8 +42,14 @@ export interface OpenCliExitCode {
   readonly description: string
 }
 
+export interface OpenCliSetting {
+  readonly name: string
+  readonly value: OpenCliArgument
+}
+
 export interface OpenCliRootCommand extends OpenCliCommand {
   readonly exitCodes: readonly OpenCliExitCode[]
+  readonly metadata: readonly OpenCliSetting[]
 }
 
 export interface OpenCliTemplate {

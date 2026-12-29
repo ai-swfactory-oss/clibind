@@ -84,17 +84,16 @@ const run = async <G extends GlobalInputs, Sdk, F extends CommandFailure>(
 ): Promise<Ending> => {
   const answered = await runtimeEnding(files, input.argv, input.versionFrom, input.opencli)
   if (answered.kind === 'found') return answered.value
-  const globals = readGlobals(input.globals, input.argv, input.env)
-  if (!globals.ok) return usageEnding(usageMessage(globals.error))
-  const { config, rest } = globals.value
+  const { config, rest } = readGlobals(input.globals, input.argv, input.env)
   const matched = commandFor(
     commands.map(define => define(command)),
     rest,
   )
   if (matched.kind === 'not-found') return usageEnding(usageMessage({ kind: 'unknown-command', words: rest }))
+  if (!config.ok) return usageEnding(usageMessage(config.error))
   const call = matched.value.prepare(rest.slice(matched.value.words.length))
   if (!call.ok) return usageEnding(usageMessage(call.error))
-  const sdk = createSdk(config)
+  const sdk = createSdk(config.value)
   return sdk.ok ? call.value(sdk.value) : usageEnding(sdk.error.message)
 }
 

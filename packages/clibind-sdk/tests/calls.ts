@@ -100,6 +100,7 @@ export const CALLS_MAPPING: CliMapping = {
   sdk: { package: '@example/calls-sdk', create: 'createCalls' },
   globals: [
     {
+      kind: 'option',
       flag: '--account',
       env: 'CALLS_ACCOUNT',
       field: ['account'],

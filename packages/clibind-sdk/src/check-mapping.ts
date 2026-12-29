@@ -1,5 +1,5 @@
 import { compactJson } from './json'
-import type { CliMapping, CommandMapping, InputMapping, PresenceMapping, TypeMapping } from './mapping'
+import type { CliMapping, CommandMapping, GlobalMapping, InputMapping, PresenceMapping, TypeMapping } from './mapping'
 import { headOf, startsWith } from './path-segments'
 
 const RUNTIME_FLAGS: readonly string[] = ['--help', '-h', '--version', '--opencli']
@@ -22,6 +22,9 @@ export const labelOf = (command: CommandMapping): string => `the command '${comm
 export const inputLabelOf = (command: CommandMapping, input: InputMapping): string =>
   `the ${input.kind} ${input.kind === 'positional' ? input.field.join('.') : input.flag} of ${labelOf(command)}`
 
+export const globalLabelOf = (global: GlobalMapping): string =>
+  global.kind === 'option' ? `the global option ${global.flag}` : `the environment variable ${global.env}`
+
 const repeated = (values: readonly string[]): readonly string[] => [
   ...new Set(values.filter((value, index) => values.indexOf(value) !== index)),
 ]
@@ -30,7 +33,7 @@ const flagsOf = (command: CommandMapping): readonly string[] =>
   command.input.flatMap(input => (input.kind === 'positional' ? [] : [input.flag]))
 
 const flagIssues = (mapping: CliMapping): readonly string[] => {
-  const globals = mapping.globals.map(global => global.flag)
+  const globals = mapping.globals.flatMap(global => (global.kind === 'option' ? [global.flag] : []))
   const all = [...new Set([...globals, ...mapping.commands.flatMap(flagsOf)])]
   return [
     ...all.filter(flag => RUNTIME_FLAGS.includes(flag)).map(flag => `the flag ${flag} belongs to the runtime`),
@@ -121,6 +124,6 @@ export const mappingIssues = (mapping: CliMapping): readonly string[] => [
   ...flagIssues(mapping),
   ...groupIssues(mapping),
   ...overlapIssues('the global options', mapping.globals),
-  ...mapping.globals.flatMap(global => defaultIssues(`the global option ${global.flag}`, global)),
+  ...mapping.globals.flatMap(global => defaultIssues(globalLabelOf(global), global)),
   ...mapping.commands.flatMap(commandIssues),
 ]

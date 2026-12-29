@@ -134,7 +134,8 @@ const globalsRecord = ({ globals }: CliMapping): Expression =>
     globals.map(global => ({
       key: nameIn(globals, global.field),
       value: block([
-        { key: 'flag', value: text(global.flag) },
+        { key: 'kind', value: text(global.kind) },
+        ...(global.kind === 'option' ? [{ key: 'flag', value: text(global.flag) }] : []),
         { key: 'env', value: text(global.env) },
         { key: 'type', value: typeExpression(global.type, GLOBAL_VALUES_INDENT) },
         { key: 'presence', value: presenceRecord(global.presence) },

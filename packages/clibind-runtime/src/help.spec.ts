@@ -79,8 +79,52 @@ const OPENCLI: OpenCliTemplate = {
       },
     ],
     exitCodes: [{ code: 0, description: 'success' }],
+    metadata: [],
   },
 }
+
+const WITH_SETTINGS: OpenCliTemplate = {
+  opencli: '0.1',
+  info: { title: 'calls' },
+  command: {
+    name: 'calls',
+    description: 'Reads phone calls.',
+    options: [],
+    arguments: [],
+    commands: [],
+    exitCodes: [],
+    metadata: [
+      {
+        name: 'environment',
+        value: { name: 'CALLS_TOKEN', description: 'The access token.', required: true, acceptedValues: [], metadata: [] },
+      },
+      {
+        name: 'environment',
+        value: {
+          name: 'CALLS_REGION',
+          description: 'The region.',
+          required: false,
+          acceptedValues: ['north', 'south'],
+          metadata: [{ name: 'default', value: 'north' }],
+        },
+      },
+    ],
+  },
+}
+
+const SETTINGS_HELP = `Usage: calls [options]
+
+Reads phone calls.
+
+Global options:
+  -h, --help  Print this help.
+  --version   Print the version.
+  --opencli   Print the OpenCLI document.
+
+Environment:
+  CALLS_TOKEN     The access token.
+  [CALLS_REGION]  The region. One of: north, south. Default: north.
+`
 
 const LIST_HELP = `Usage: calls calls list [options] <account>
 
@@ -164,6 +208,10 @@ describe('help', () => {
       expect(helpText(OPENCLI, words)).toBe(LIST_HELP)
     },
   )
+
+  it('--help lists an environment global under Environment and not under the global options', () => {
+    expect(helpText(WITH_SETTINGS, ['--help'])).toBe(SETTINGS_HELP)
+  })
 
   it('--help with no command prints the help of the whole cli', () => {
     expect(helpText(OPENCLI, ['--help'])).toBe(ROOT_HELP)
