@@ -4,6 +4,13 @@ import { z } from 'zod'
 
 export type ScalarType = 'string' | 'number'
 
+export interface ChoiceMapping {
+  readonly kind: 'choice'
+  readonly values: readonly string[]
+}
+
+export type TypeMapping = ScalarType | ChoiceMapping
+
 export type PresenceMapping =
   | { readonly kind: 'required' }
   | { readonly kind: 'defaulted'; readonly value: string | number }
@@ -14,7 +21,7 @@ export type OutputForm = 'json' | 'lines' | 'exit-code'
 export interface PositionalMapping {
   readonly kind: 'positional'
   readonly field: readonly string[]
-  readonly type: ScalarType
+  readonly type: TypeMapping
   readonly presence: PresenceMapping
   readonly description: string
 }
@@ -23,7 +30,7 @@ export interface OptionMapping {
   readonly kind: 'option'
   readonly flag: string
   readonly field: readonly string[]
-  readonly type: ScalarType
+  readonly type: TypeMapping
   readonly presence: PresenceMapping
   readonly description: string
 }
@@ -41,7 +48,7 @@ export interface GlobalMapping {
   readonly flag: string
   readonly env: string
   readonly field: readonly string[]
-  readonly type: ScalarType
+  readonly type: TypeMapping
   readonly presence: PresenceMapping
   readonly description: string
 }
@@ -99,7 +106,15 @@ const flag = z.string().regex(FLAG)
 
 const field = z.array(z.string().regex(IDENTIFIER)).min(1)
 
-const scalar = z.enum(['string', 'number'])
+const words = z
+  .array(text)
+  .min(1)
+  .refine(values => new Set(values).size === values.length, 'A word is listed more than once')
+
+const type = z.union(
+  [z.enum(['string', 'number']), z.strictObject({ kind: z.literal('choice'), values: words })],
+  'Invalid type: expected "string", "number" or a choice with its values',
+)
 
 const presence = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('required') }),
@@ -108,8 +123,8 @@ const presence = z.discriminatedUnion('kind', [
 ])
 
 const inputSchema = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('positional'), field, type: scalar, presence, description: text }),
-  z.strictObject({ kind: z.literal('option'), flag, field, type: scalar, presence, description: text }),
+  z.strictObject({ kind: z.literal('positional'), field, type, presence, description: text }),
+  z.strictObject({ kind: z.literal('option'), flag, field, type, presence, description: text }),
   z.strictObject({ kind: z.literal('switch'), flag, field, description: text }),
 ])
 
@@ -128,7 +143,7 @@ export const mappingSchema = z.strictObject({
   name: z.string().regex(WORD),
   description: text,
   sdk: z.strictObject({ package: z.string().regex(PACKAGE), create: z.string().regex(IDENTIFIER) }),
-  globals: z.array(z.strictObject({ flag, env: z.string().regex(ENV), field, type: scalar, presence, description: text })),
+  globals: z.array(z.strictObject({ flag, env: z.string().regex(ENV), field, type, presence, description: text })),
   groups: z.record(text, text),
   commands: z.array(commandSchema).min(1),
 })

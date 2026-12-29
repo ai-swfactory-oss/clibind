@@ -2,6 +2,7 @@ export type { CompileDiagnostic } from './diagnostic'
 export type { ExitRow, FailureCategory, Outcome } from './exits'
 export { EXIT_TABLE, FAILURE_CATEGORIES } from './exits'
 export type {
+  ChoiceMapping,
   CliMapping,
   CommandMapping,
   ConstantMapping,
@@ -16,6 +17,7 @@ export type {
   PresenceMapping,
   ScalarType,
   SwitchMapping,
+  TypeMapping,
 } from './mapping'
 export { mappingJsonSchema, parseMapping } from './mapping'
 export {

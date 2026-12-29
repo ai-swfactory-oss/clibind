@@ -1,7 +1,7 @@
 import type { Tree } from '@ai-swfactory-oss/files'
 import { assert, beforeAll, describe, expect, it } from 'vitest'
 
-import { CALLS_MAPPING, CALLS_SDK, LIST, RECENT } from '../tests/calls'
+import { BY_STATE, CALLS_MAPPING, CALLS_SDK, LIST, RECENT } from '../tests/calls'
 import { compile, type CompileCall } from './compile'
 
 const CLI_SOURCE = `#!/usr/bin/env node
@@ -125,7 +125,8 @@ const OPENCLI = `{
         "arguments": [
           {
             "name": "account",
-            "required": true
+            "required": true,
+            "acceptedValues": []
           }
         ],
         "metadata": []
@@ -150,7 +151,8 @@ const OPENCLI = `{
                 "arguments": [
                   {
                     "name": "since",
-                    "required": true
+                    "required": true,
+                    "acceptedValues": []
                   }
                 ],
                 "metadata": []
@@ -168,6 +170,7 @@ const OPENCLI = `{
                 "name": "id",
                 "description": "The call.",
                 "required": true,
+                "acceptedValues": [],
                 "metadata": []
               }
             ],
@@ -231,7 +234,8 @@ const DOCUMENTED_PRESENCES = `            "options": [
                 "arguments": [
                   {
                     "name": "limit",
-                    "required": true
+                    "required": true,
+                    "acceptedValues": []
                   }
                 ],
                 "metadata": [
@@ -248,7 +252,8 @@ const DOCUMENTED_PRESENCES = `            "options": [
                 "arguments": [
                   {
                     "name": "since",
-                    "required": true
+                    "required": true,
+                    "acceptedValues": []
                   }
                 ],
                 "metadata": []
@@ -259,9 +264,45 @@ const DOCUMENTED_PRESENCES = `            "options": [
                 "name": "account",
                 "description": "Whose calls.",
                 "required": true,
+                "acceptedValues": [],
                 "metadata": []
               }
             ],
+`
+
+const STATED_CHOICE = `          state: {
+            kind: 'option',
+            flag: '--state',
+            type: {
+              kind: 'choice',
+              values: ['open', 'closed'],
+            },
+            presence: { kind: 'defaulted', value: 'open' },
+          },
+`
+
+const DOCUMENTED_CHOICE = `                "arguments": [
+                  {
+                    "name": "state",
+                    "required": true,
+                    "acceptedValues": [
+                      "open",
+                      "closed"
+                    ]
+                  }
+                ],
+`
+
+const STATED_LONG_CHOICE = `            type: {
+              kind: 'choice',
+              values: [
+                'the-first-of-the-long-words',
+                'the-second-of-the-long-words',
+                'the-third-of-the-long-words',
+                'the-fourth-of-the-long-words',
+                'the-fifth-of-the-long-words',
+              ],
+            },
 `
 
 const CALL: CompileCall = { directory: 'packages/calls-cli', output: 'packages/calls-cli/src', mapping: CALLS_MAPPING }
@@ -275,6 +316,8 @@ describe('compiling a mapping', () => {
   let oneObject: string
   let clocked: string
   let recent: string
+  let byState: string
+  let longChoice: string
 
   beforeAll(() => {
     const encoder = new TextEncoder()
@@ -305,6 +348,41 @@ describe('compiling a mapping', () => {
     const presences = compile(tree, { ...CALL, mapping: { ...CALLS_MAPPING, commands: [RECENT] } })
     assert(presences.ok, 'the mapping with the three presences is refused')
     recent = presences.value.map(({ bytes }) => decoder.decode(bytes)).join('')
+    const choice = compile(tree, { ...CALL, mapping: { ...CALLS_MAPPING, commands: [BY_STATE] } })
+    assert(choice.ok, 'the mapping with a choice is refused')
+    byState = choice.value.map(({ bytes }) => decoder.decode(bytes)).join('')
+    const long = compile(tree, {
+      ...CALL,
+      mapping: {
+        ...CALLS_MAPPING,
+        commands: [
+          {
+            ...LIST,
+            input: [
+              {
+                kind: 'option',
+                flag: '--since',
+                field: ['filter', 'since'],
+                type: {
+                  kind: 'choice',
+                  values: [
+                    'the-first-of-the-long-words',
+                    'the-second-of-the-long-words',
+                    'the-third-of-the-long-words',
+                    'the-fourth-of-the-long-words',
+                    'the-fifth-of-the-long-words',
+                  ],
+                },
+                presence: { kind: 'required' },
+                description: 'First day.',
+              },
+            ],
+          },
+        ],
+      },
+    })
+    assert(long.ok, 'the mapping with a long choice is refused')
+    longChoice = long.value.map(({ bytes }) => decoder.decode(bytes)).join('')
     const withClock = compile(
       {
         entries: [
@@ -353,6 +431,18 @@ describe('compiling a mapping', () => {
 
   it('the opencli document marks a defaulted and an optional input as not required and carries the default as metadata', () => {
     expect(recent).toContain(DOCUMENTED_PRESENCES)
+  })
+
+  it('an option with a choice compiles to a cli.ts that lists its words', () => {
+    expect(byState).toContain(STATED_CHOICE)
+  })
+
+  it('a choice too long for one line lists each word on a line of its own', () => {
+    expect(longChoice).toContain(STATED_LONG_CHOICE)
+  })
+
+  it('the opencli document lists the accepted words of a choice', () => {
+    expect(byState).toContain(DOCUMENTED_CHOICE)
   })
 
   it('an sdk that takes a clock port is created with the standard clock', () => {

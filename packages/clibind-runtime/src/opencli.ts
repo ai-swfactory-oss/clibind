@@ -11,12 +11,14 @@ export interface OpenCliArgument {
   readonly name: string
   readonly description: string
   readonly required: boolean
+  readonly acceptedValues: readonly string[]
   readonly metadata: readonly OpenCliMetadata[]
 }
 
 export interface OpenCliOptionValue {
   readonly name: string
   readonly required: boolean
+  readonly acceptedValues: readonly string[]
 }
 
 export interface OpenCliOption {

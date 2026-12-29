@@ -34,17 +34,25 @@ const matchedIn = (root: OpenCliCommand, valued: ReadonlySet<string>, words: rea
 
 const bracketed = (label: string, required: boolean): string => (required ? label : `[${label}]`)
 
-const withDefault = (description: string, metadata: readonly OpenCliMetadata[]): string =>
-  [description, ...metadata.filter(({ name }) => name === 'default').map(({ value }) => `Default: ${String(value)}.`)].join(' ')
+const described = (description: string, acceptedValues: readonly string[], metadata: readonly OpenCliMetadata[]): string =>
+  [
+    description,
+    ...(acceptedValues.length > 0 ? [`One of: ${acceptedValues.join(', ')}.`] : []),
+    ...metadata.filter(({ name }) => name === 'default').map(({ value }) => `Default: ${String(value)}.`),
+  ].join(' ')
 
 const optionRow = (option: OpenCliOption): Row => ({
   label: bracketed([option.name, ...option.arguments.map(value => `<${value.name}>`)].join(' '), option.required),
-  description: withDefault(option.description, option.metadata),
+  description: described(
+    option.description,
+    option.arguments.flatMap(value => value.acceptedValues),
+    option.metadata,
+  ),
 })
 
 const argumentRow = (argument: OpenCliArgument): Row => ({
   label: bracketed(argument.name, argument.required),
-  description: withDefault(argument.description, argument.metadata),
+  description: described(argument.description, argument.acceptedValues, argument.metadata),
 })
 
 const section = (title: string, rows: readonly Row[]): readonly string[] => {

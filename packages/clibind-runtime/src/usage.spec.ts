@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 
 import { type UsageError, usageMessage } from './usage'
 
@@ -27,6 +27,30 @@ const MESSAGES: readonly { readonly error: UsageError; readonly message: string 
   { error: { kind: 'unexpected-arguments', words: ['call-2', 'call-3'] }, message: "the argument 'call-2 call-3' is unexpected" },
   { error: { kind: 'unknown-command', words: ['numbers', 'delete'] }, message: "no command matches 'numbers delete'" },
 ]
+
+const VALUES: readonly string[] = ['open', 'closed']
+
+const UNLISTED: readonly UsageError[] = [
+  { kind: 'unlisted-global-option', flag: '--region', values: VALUES, text: 'east' },
+  { kind: 'unlisted-option', flag: '--state', values: VALUES, text: 'Open' },
+  { kind: 'unlisted-argument', name: 'state', values: VALUES, text: 'held' },
+]
+
+describe('the message of a word outside a choice', () => {
+  let messages: readonly string[]
+
+  beforeAll(() => {
+    messages = UNLISTED.map(usageMessage)
+  })
+
+  it('the message for a word outside a choice names the input and lists the accepted words', () => {
+    expect(messages).toStrictEqual([
+      "the global option --region takes one of 'open', 'closed', not 'east'",
+      "the option --state takes one of 'open', 'closed', not 'Open'",
+      "the argument <state> takes one of 'open', 'closed', not 'held'",
+    ])
+  })
+})
 
 describe('the message of a usage error', () => {
   it.each(MESSAGES)('the message of $error.kind is: $message', ({ error, message }) => {

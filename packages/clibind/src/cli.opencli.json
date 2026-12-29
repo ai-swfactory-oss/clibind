@@ -18,6 +18,7 @@
             "name": "mapping",
             "description": "The mapping, a JSON file.",
             "required": true,
+            "acceptedValues": [],
             "metadata": []
           }
         ],

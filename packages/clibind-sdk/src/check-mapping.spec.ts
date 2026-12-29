@@ -103,6 +103,49 @@ describe('a mapping that is wrong by itself', () => {
     ])
   })
 
+  it('a default that is not one of the words of its choice is refused naming the input', () => {
+    expect(
+      mappingIssues({
+        ...CALLS_MAPPING,
+        globals: [
+          {
+            flag: '--region',
+            env: 'CALLS_REGION',
+            field: ['region'],
+            type: { kind: 'choice', values: ['north', 'south'] },
+            presence: { kind: 'defaulted', value: 7 },
+            description: 'The region.',
+          },
+        ],
+        commands: [
+          {
+            ...LIST,
+            input: [
+              {
+                kind: 'positional',
+                field: ['order'],
+                type: { kind: 'choice', values: ['up', 'down'] },
+                presence: { kind: 'defaulted', value: 'up' },
+                description: 'The order.',
+              },
+              {
+                kind: 'option',
+                flag: '--state',
+                field: ['state'],
+                type: { kind: 'choice', values: ['open', 'closed'] },
+                presence: { kind: 'defaulted', value: 'Open' },
+                description: 'Which calls.',
+              },
+            ],
+          },
+        ],
+      }),
+    ).toStrictEqual([
+      'the global option --region has the default 7, which is not one of its words "north", "south"',
+      `the option --state of the command 'calls list' has the default "Open", which is not one of its words "open", "closed"`,
+    ])
+  })
+
   it('a required positional after an optional or a defaulted one is refused naming both', () => {
     expect(
       mappingIssues({

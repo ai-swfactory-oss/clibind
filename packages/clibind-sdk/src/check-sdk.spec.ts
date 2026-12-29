@@ -1,7 +1,7 @@
 import type { Tree } from '@ai-swfactory-oss/files'
 import { beforeAll, describe, expect, it } from 'vitest'
 
-import { CALLS_MAPPING, CALLS_SDK, LIST, RECENT } from '../tests/calls'
+import { BY_STATE, CALLS_MAPPING, CALLS_SDK, LIST, RECENT } from '../tests/calls'
 import { checkSdk } from './check-sdk'
 import type { CliMapping } from './mapping'
 
@@ -44,7 +44,7 @@ const DISAGREEMENTS: readonly { readonly title: string; readonly mapping: CliMap
     message: "the command 'calls list' fills the field filter.until, which the operation calls.list does not take",
   },
   {
-    title: 'an input whose type the field does not hold is refused naming the command and the field',
+    title: 'an input whose type the field does not hold is refused naming the input, the command and the field',
     mapping: {
       ...CALLS_MAPPING,
       commands: [
@@ -63,7 +63,8 @@ const DISAGREEMENTS: readonly { readonly title: string; readonly mapping: CliMap
         },
       ],
     },
-    message: "the command 'calls list' cannot fill the field filter.since: Type 'number' does not satisfy the constraint 'string'.",
+    message:
+      "the option --since of the command 'calls list' cannot fill the field filter.since: Type 'number' does not satisfy the constraint 'string'.",
   },
   {
     title: 'an operation that returns a bare promise is refused naming its declared return type',
@@ -100,6 +101,7 @@ describe('a mapping and the sdk it names', () => {
   let withoutResult: Tree
   let withClock: Tree
   let optional: readonly unknown[]
+  let choices: readonly unknown[]
 
   beforeAll(() => {
     const encoder = new TextEncoder()
@@ -174,6 +176,44 @@ describe('a mapping and the sdk it names', () => {
         ['clock'],
       ),
     ]
+    choices = [
+      checkSdk(tree, DIRECTORY, { ...CALLS_MAPPING, commands: [BY_STATE] }, ['clock']),
+      checkSdk(
+        tree,
+        DIRECTORY,
+        {
+          ...CALLS_MAPPING,
+          commands: [
+            {
+              ...BY_STATE,
+              input: [
+                {
+                  kind: 'option',
+                  flag: '--state',
+                  field: ['state'],
+                  type: { kind: 'choice', values: ['open', 'held'] },
+                  presence: { kind: 'required' },
+                  description: 'Which calls.',
+                },
+              ],
+            },
+          ],
+        },
+        ['clock'],
+      ),
+    ]
+  })
+
+  it('a choice fits a field that takes its words, and is refused when the field does not take one of them', () => {
+    expect(choices).toStrictEqual([
+      { kind: 'fits', ports: [] },
+      {
+        kind: 'differs',
+        messages: [
+          `the option --state of the command 'calls by-state' cannot fill the field state: Type '"open" | "held"' does not satisfy the constraint '"open" | "closed"'.`,
+        ],
+      },
+    ])
   })
 
   it('an optional option fits a field that takes given or absent, and is refused for a field that takes only the plain value', () => {
@@ -182,7 +222,7 @@ describe('a mapping and the sdk it names', () => {
       {
         kind: 'differs',
         messages: [
-          `the command 'calls list' cannot fill the field filter.since: Type '{ readonly kind: "given"; readonly value: string; } | { readonly kind: "absent"; }' does not satisfy the constraint 'string'.`,
+          `the option --since of the command 'calls list' cannot fill the field filter.since: Type '{ readonly kind: "given"; readonly value: string; } | { readonly kind: "absent"; }' does not satisfy the constraint 'string'.`,
         ],
       },
     ])

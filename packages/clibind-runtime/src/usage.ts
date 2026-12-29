@@ -4,6 +4,7 @@ export type GlobalUsageError =
   | { readonly kind: 'missing-global-option'; readonly flag: string; readonly env: string }
   | { readonly kind: 'global-option-without-value'; readonly flag: string }
   | { readonly kind: 'mistyped-global-option'; readonly flag: string; readonly type: ScalarType; readonly text: string }
+  | { readonly kind: 'unlisted-global-option'; readonly flag: string; readonly values: readonly string[]; readonly text: string }
   | { readonly kind: 'unreadable-global-options' }
 
 export type CommandUsageError =
@@ -11,12 +12,16 @@ export type CommandUsageError =
   | { readonly kind: 'option-without-value'; readonly flag: string }
   | { readonly kind: 'unknown-option'; readonly flag: string }
   | { readonly kind: 'mistyped-option'; readonly flag: string; readonly type: ScalarType; readonly text: string }
+  | { readonly kind: 'unlisted-option'; readonly flag: string; readonly values: readonly string[]; readonly text: string }
   | { readonly kind: 'missing-argument'; readonly name: string }
   | { readonly kind: 'mistyped-argument'; readonly name: string; readonly type: ScalarType; readonly text: string }
+  | { readonly kind: 'unlisted-argument'; readonly name: string; readonly values: readonly string[]; readonly text: string }
   | { readonly kind: 'unexpected-arguments'; readonly words: readonly string[] }
   | { readonly kind: 'unreadable-input' }
 
 export type UsageError = GlobalUsageError | CommandUsageError | { readonly kind: 'unknown-command'; readonly words: readonly string[] }
+
+const listed = (values: readonly string[]): string => values.map(value => `'${value}'`).join(', ')
 
 export const usageMessage = (error: UsageError): string => {
   switch (error.kind) {
@@ -26,6 +31,8 @@ export const usageMessage = (error: UsageError): string => {
       return `the global option ${error.flag} needs a value`
     case 'mistyped-global-option':
       return `the global option ${error.flag} takes a ${error.type}, not '${error.text}'`
+    case 'unlisted-global-option':
+      return `the global option ${error.flag} takes one of ${listed(error.values)}, not '${error.text}'`
     case 'unreadable-global-options':
       return 'the global options could not be read'
     case 'missing-option':
@@ -36,10 +43,14 @@ export const usageMessage = (error: UsageError): string => {
       return `the option ${error.flag} is unknown`
     case 'mistyped-option':
       return `the option ${error.flag} takes a ${error.type}, not '${error.text}'`
+    case 'unlisted-option':
+      return `the option ${error.flag} takes one of ${listed(error.values)}, not '${error.text}'`
     case 'missing-argument':
       return `the argument <${error.name}> is missing`
     case 'mistyped-argument':
       return `the argument <${error.name}> takes a ${error.type}, not '${error.text}'`
+    case 'unlisted-argument':
+      return `the argument <${error.name}> takes one of ${listed(error.values)}, not '${error.text}'`
     case 'unexpected-arguments':
       return `the argument '${error.words.join(' ')}' is unexpected`
     case 'unreadable-input':

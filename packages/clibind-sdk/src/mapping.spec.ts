@@ -70,6 +70,70 @@ describe('the mapping schema', () => {
     })
   })
 
+  it('a choice with no words and a choice with a repeated word are each refused naming the path', () => {
+    expect(
+      parseMapping({
+        ...CALLS_MAPPING,
+        commands: [
+          {
+            ...LIST,
+            input: [
+              {
+                kind: 'positional',
+                field: ['order'],
+                type: { kind: 'choice', values: [] },
+                presence: { kind: 'required' },
+                description: 'The order.',
+              },
+              {
+                kind: 'option',
+                flag: '--state',
+                field: ['state'],
+                type: { kind: 'choice', values: ['open', 'closed', 'open'] },
+                presence: { kind: 'required' },
+                description: 'Which calls.',
+              },
+            ],
+          },
+        ],
+      }),
+    ).toStrictEqual({
+      ok: false,
+      error: {
+        kind: 'invalid-mapping',
+        issues: [
+          { path: ['commands', '0', 'input', '0', 'type', 'values'], message: 'Too small: expected array to have >=1 items' },
+          { path: ['commands', '0', 'input', '1', 'type', 'values'], message: 'A word is listed more than once' },
+        ],
+      },
+    })
+  })
+
+  it('a type that is none of the three is refused naming the path and the types there are', () => {
+    expect(
+      parseMapping({
+        ...CALLS_MAPPING,
+        commands: [
+          {
+            ...LIST,
+            input: [{ kind: 'positional', field: ['id'], type: 'boolean', presence: { kind: 'required' }, description: 'The call.' }],
+          },
+        ],
+      }),
+    ).toStrictEqual({
+      ok: false,
+      error: {
+        kind: 'invalid-mapping',
+        issues: [
+          {
+            path: ['commands', '0', 'input', '0', 'type'],
+            message: 'Invalid type: expected "string", "number" or a choice with its values',
+          },
+        ],
+      },
+    })
+  })
+
   it('a mapping read from JSON is the mapping that was written', () => {
     expect(parseMapping(written)).toStrictEqual({ ok: true, value: CALLS_MAPPING })
   })

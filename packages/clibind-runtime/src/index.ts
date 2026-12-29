@@ -1,3 +1,4 @@
+export type { ChoiceType } from './choice'
 export type {
   Command,
   CommandCall,
@@ -36,5 +37,5 @@ export type {
 export type { OwnVersionRequest } from './own-version'
 export type { Absent, Given, GivenOrAbsent, Presence } from './presence'
 export type { ScalarOf, ScalarType } from './scalar'
-export type { NumberInput, StringInput, TypedInput, TypedValueOf } from './typed-value'
+export type { ChoiceInput, InputType, NumberInput, StringInput, TypedInput, TypedValueOf, ValueOfType } from './typed-value'
 export type { CommandUsageError } from './usage'

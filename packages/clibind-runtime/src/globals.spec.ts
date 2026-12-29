@@ -15,6 +15,15 @@ const OPTIONAL: GlobalInputs = {
   region: { flag: '--region', env: 'CALLS_REGION', type: 'string', presence: { kind: 'optional' } },
 }
 
+const CHOICE: GlobalInputs = {
+  region: {
+    flag: '--region',
+    env: 'CALLS_REGION',
+    type: { kind: 'choice', values: ['north', 'south'] },
+    presence: { kind: 'required' },
+  },
+}
+
 const ENV = { CALLS_ACCOUNT: 'from-env', CALLS_TIMEOUT: '30' }
 
 describe('the global options', () => {
@@ -49,6 +58,28 @@ describe('the global options', () => {
     { argv: ['calls', '--account'], env: ENV, error: { kind: 'global-option-without-value', flag: '--account' } },
   ])('a global option that does not fit is refused as $error.kind', ({ argv, env, error }) => {
     expect(readGlobals(GLOBALS, argv, env)).toStrictEqual({ ok: false, error })
+  })
+})
+
+describe('a global option that takes one of a list of words', () => {
+  let regions: readonly unknown[]
+
+  beforeAll(() => {
+    regions = [
+      readGlobals(CHOICE, ['--region', 'north'], {}),
+      readGlobals(CHOICE, [], { CALLS_REGION: 'south' }),
+      readGlobals(CHOICE, ['--region', 'east'], { CALLS_REGION: 'south' }),
+      readGlobals(CHOICE, [], { CALLS_REGION: 'North' }),
+    ]
+  })
+
+  it('a global with a choice passes a listed word and refuses another from its flag and from the environment', () => {
+    expect(regions).toStrictEqual([
+      { ok: true, value: { config: { region: 'north' }, rest: [] } },
+      { ok: true, value: { config: { region: 'south' }, rest: [] } },
+      { ok: false, error: { kind: 'unlisted-global-option', flag: '--region', values: ['north', 'south'], text: 'east' } },
+      { ok: false, error: { kind: 'unlisted-global-option', flag: '--region', values: ['north', 'south'], text: 'North' } },
+    ])
   })
 })
 

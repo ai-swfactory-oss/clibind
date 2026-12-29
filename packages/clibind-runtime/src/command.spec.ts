@@ -40,6 +40,54 @@ describe('a command', () => {
   })
 })
 
+const CHOICES = [
+  ['up', '--state', 'open'],
+  ['sideways', '--state', 'open'],
+  ['Up', '--state', 'open'],
+  ['up', '--state', 'held'],
+  ['up', '--state', 'Open'],
+]
+
+describe('a command whose inputs take one of a list of words', () => {
+  let read: readonly unknown[]
+
+  beforeAll(async () => {
+    const sort = command(
+      {
+        words: ['calls', 'sort'],
+        input: {
+          order: { kind: 'positional', type: { kind: 'choice', values: ['up', 'down'] }, presence: { kind: 'required' } },
+          state: { kind: 'option', flag: '--state', type: { kind: 'choice', values: ['open', 'closed'] }, presence: { kind: 'required' } },
+        },
+        output: 'json',
+        exits: [],
+      },
+      (_: string, input) => {
+        const words: readonly ['up' | 'down', 'open' | 'closed'] = [input.order, input.state]
+        return Promise.resolve({ ok: true, value: words })
+      },
+    )
+    read = await Promise.all(
+      CHOICES.map(async words => {
+        const call = sort.prepare(words)
+        if (!call.ok) return call.error
+        const ending = await call.value('sdk')
+        return ending.text
+      }),
+    )
+  })
+
+  it('a positional and an option with a choice pass a listed word and refuse another, also when only its case differs', () => {
+    expect(read).toStrictEqual([
+      '["up","open"]\n',
+      { kind: 'unlisted-argument', name: 'order', values: ['up', 'down'], text: 'sideways' },
+      { kind: 'unlisted-argument', name: 'order', values: ['up', 'down'], text: 'Up' },
+      { kind: 'unlisted-option', flag: '--state', values: ['open', 'closed'], text: 'held' },
+      { kind: 'unlisted-option', flag: '--state', values: ['open', 'closed'], text: 'Open' },
+    ])
+  })
+})
+
 const SEARCHES = [[], ['--since', '2026-01-01'], ['--since', ''], ['--limit', '5']]
 
 describe('a command whose options may be left out', () => {

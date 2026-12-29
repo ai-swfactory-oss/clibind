@@ -23,6 +23,7 @@ const CASES: readonly Case[] = [
   { name: 'json failure', argv: ['calls', 'lost'], closed: [] },
   { name: 'text failure', argv: ['numbers', 'lost'], closed: [] },
   { name: 'mistyped', argv: ['calls', 'list', 'acme', '--limit', 'five', '--account', 'closed'], closed: [] },
+  { name: 'unlisted', argv: ['calls', 'sort', '--state', 'Open', '--account', 'closed'], closed: [] },
   { name: 'unknown command', argv: ['numbers', 'delete', '--account', 'closed'], closed: [] },
   { name: 'refused config', argv: ['calls', '--account', 'closed'], closed: [] },
   { name: 'crash', argv: ['calls', 'crash'], closed: [] },
@@ -96,6 +97,23 @@ describe('main', () => {
                 exits: [],
               },
               async (_, input) => ({ ok: true, value: await Promise.resolve(input.id) }),
+            ),
+          command =>
+            command(
+              {
+                words: ['calls', 'sort'],
+                input: {
+                  state: {
+                    kind: 'option',
+                    flag: '--state',
+                    type: { kind: 'choice', values: ['open', 'closed'] },
+                    presence: { kind: 'required' },
+                  },
+                },
+                output: 'json',
+                exits: [],
+              },
+              async (_, input) => ({ ok: true, value: await Promise.resolve(input.state) }),
             ),
           command =>
             command({ words: ['calls', 'lost'], input: {}, output: 'json', exits: [] }, async () => ({
@@ -178,6 +196,13 @@ describe('main', () => {
     expect(runs.mistyped).toStrictEqual({
       exitCodes: [64],
       output: [{ stream: 'stderr', text: "the option --limit takes a number, not 'five'\n" }],
+    })
+  })
+
+  it('an option given a word outside its choice exits 64 and creates no sdk', () => {
+    expect(runs.unlisted).toStrictEqual({
+      exitCodes: [64],
+      output: [{ stream: 'stderr', text: "the option --state takes one of 'open', 'closed', not 'Open'\n" }],
     })
   })
 

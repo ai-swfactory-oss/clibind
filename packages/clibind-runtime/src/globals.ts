@@ -1,8 +1,8 @@
 import { err, ok, type Result } from '@ai-swfactory-oss/fp'
 
 import { type Found, lastOf } from './found'
-import { END_OF_OPTIONS, type Mistyped } from './scalar'
-import { isTypedValue, type Missing, type TypedInput, type TypedValue, type TypedValueOf, typedValueOf } from './typed-value'
+import { END_OF_OPTIONS } from './scalar'
+import { type InputError, isTypedValue, type TypedInput, type TypedValue, type TypedValueOf, typedValueOf } from './typed-value'
 import type { GlobalUsageError } from './usage'
 
 export type Env = Readonly<Record<string, string | undefined>>
@@ -35,10 +35,16 @@ const isConfig = <G extends GlobalInputs>(globals: G, values: Readonly<Record<st
     Object.entries(values).some(([read, value]) => read === name && isTypedValue(global, value)),
   )
 
-const globalError = ({ flag, env }: GlobalInput, error: Missing | Mistyped): GlobalUsageError =>
-  error.kind === 'missing'
-    ? { kind: 'missing-global-option', flag, env }
-    : { kind: 'mistyped-global-option', flag, type: error.type, text: error.text }
+const globalError = ({ flag, env }: GlobalInput, error: InputError): GlobalUsageError => {
+  switch (error.kind) {
+    case 'missing':
+      return { kind: 'missing-global-option', flag, env }
+    case 'mistyped':
+      return { kind: 'mistyped-global-option', flag, type: error.type, text: error.text }
+    case 'unlisted':
+      return { kind: 'unlisted-global-option', flag, values: error.values, text: error.text }
+  }
+}
 
 const splitWords = (flags: ReadonlySet<string>, argv: readonly string[]): Result<SplitWords, GlobalUsageError> => {
   const given: GivenGlobal[] = []

@@ -1,7 +1,7 @@
 import { type FileEntry, joinPath, type Tree } from '@ai-swfactory-oss/files'
 import { compileProject } from '@ai-swfactory-oss/typescript'
 
-import { labelOf } from './check-mapping'
+import { inputLabelOf, labelOf } from './check-mapping'
 import type { CliMapping, CommandMapping } from './mapping'
 import { headOf } from './path-segments'
 import { argumentShapes, configShape, constantTypeOf, inputTypeOf, shapeType, valueTypeOf } from './shape'
@@ -165,8 +165,8 @@ const commandStages = (command: CommandMapping, index: number): Stages => {
   const operation = `Operation${id}`
   const returned = `Returned${id}`
   const fills = [
-    ...command.input.map(input => ({ field: input.field, type: inputTypeOf(input) })),
-    ...command.constants.map(constant => ({ field: constant.field, type: constantTypeOf(constant) })),
+    ...command.input.map(input => ({ filler: inputLabelOf(command, input), field: input.field, type: inputTypeOf(input) })),
+    ...command.constants.map(constant => ({ filler: label, field: constant.field, type: constantTypeOf(constant) })),
   ]
   return [
     [
@@ -183,7 +183,7 @@ const commandStages = (command: CommandMapping, index: number): Stages => {
       },
     ],
     [
-      ...fills.flatMap(({ field, type }, at): readonly TypeCheck[] => {
+      ...fills.flatMap(({ filler, field, type }, at): readonly TypeCheck[] => {
         const name = field.join('.')
         const fieldType = `Field${id}_${String(at)}`
         return [
@@ -193,7 +193,7 @@ const commandStages = (command: CommandMapping, index: number): Stages => {
           },
           {
             line: `type ${fieldType}Value = Must<${type}, ${fieldType}>`,
-            message: detail => `${label} cannot fill the field ${name}: ${detail}`,
+            message: detail => `${filler} cannot fill the field ${name}: ${detail}`,
           },
         ]
       }),

@@ -6,7 +6,8 @@ import {
   renderTypeScriptSource,
 } from '@ai-swfactory-oss/typescript-source'
 
-import type { CliMapping, CommandMapping, InputMapping, PresenceMapping } from './mapping'
+import { compactJson } from './json'
+import type { CliMapping, CommandMapping, InputMapping, PresenceMapping, TypeMapping } from './mapping'
 import { argumentShapes, configShape, nameIn, shapeExpression } from './shape'
 
 export type KnownPort = 'clock' | 'files'
@@ -22,6 +23,12 @@ const INTERPRETER = '#!/usr/bin/env node'
 const RUNTIME = '@ai-swfactory-oss/clibind-runtime'
 
 const FILES_ROOT = '/'
+
+const LINE_WIDTH = 140
+
+const GLOBAL_VALUES_INDENT = 10
+
+const INPUT_VALUES_INDENT = 14
 
 interface NamedImport {
   readonly from: string
@@ -111,6 +118,17 @@ const presenceRecord = (presence: PresenceMapping): Expression =>
     ...(presence.kind === 'defaulted' ? [{ key: 'value', value: data(presence.value) }] : []),
   ])
 
+const valuesLayout = (values: readonly string[], indent: number): 'inline' | 'multi-line' =>
+  indent + `values: [${values.map(compactJson).join(', ')}],`.length > LINE_WIDTH ? 'multi-line' : 'inline'
+
+const typeExpression = (type: TypeMapping, valuesIndent: number): Expression =>
+  typeof type === 'string'
+    ? text(type)
+    : block([
+        { key: 'kind', value: text(type.kind) },
+        { key: 'values', value: { kind: 'array', layout: valuesLayout(type.values, valuesIndent), elements: type.values.map(text) } },
+      ])
+
 const globalsRecord = ({ globals }: CliMapping): Expression =>
   block(
     globals.map(global => ({
@@ -118,7 +136,7 @@ const globalsRecord = ({ globals }: CliMapping): Expression =>
       value: block([
         { key: 'flag', value: text(global.flag) },
         { key: 'env', value: text(global.env) },
-        { key: 'type', value: text(global.type) },
+        { key: 'type', value: typeExpression(global.type, GLOBAL_VALUES_INDENT) },
         { key: 'presence', value: presenceRecord(global.presence) },
       ]),
     })),
@@ -129,14 +147,14 @@ const inputEntry = (input: InputMapping): Expression => {
     case 'positional':
       return block([
         { key: 'kind', value: text(input.kind) },
-        { key: 'type', value: text(input.type) },
+        { key: 'type', value: typeExpression(input.type, INPUT_VALUES_INDENT) },
         { key: 'presence', value: presenceRecord(input.presence) },
       ])
     case 'option':
       return block([
         { key: 'kind', value: text(input.kind) },
         { key: 'flag', value: text(input.flag) },
-        { key: 'type', value: text(input.type) },
+        { key: 'type', value: typeExpression(input.type, INPUT_VALUES_INDENT) },
         { key: 'presence', value: presenceRecord(input.presence) },
       ])
     case 'switch':

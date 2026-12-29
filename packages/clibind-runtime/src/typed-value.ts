@@ -1,8 +1,9 @@
 import { err, ok, type Result } from '@ai-swfactory-oss/fp'
 
+import { choiceOf, type ChoiceType, type Unlisted } from './choice'
 import type { Found } from './found'
 import { absent, given, type GivenOrAbsent, type Presence } from './presence'
-import { type Mistyped, type ScalarOf, scalarOf } from './scalar'
+import { type Mistyped, type ScalarOf, scalarOf, type ScalarType } from './scalar'
 
 export interface StringInput {
   readonly type: 'string'
@@ -14,17 +15,28 @@ export interface NumberInput {
   readonly presence: Presence<number>
 }
 
-export type TypedInput = StringInput | NumberInput
+export interface ChoiceInput {
+  readonly type: ChoiceType
+  readonly presence: Presence<string>
+}
+
+export type TypedInput = StringInput | NumberInput | ChoiceInput
+
+export type InputType = ScalarType | ChoiceType
+
+export type ValueOfType<T extends InputType> = T extends ChoiceType ? T['values'][number] : T extends ScalarType ? ScalarOf<T> : never
 
 type PresentValue<K extends string, T> = K extends 'optional' ? GivenOrAbsent<T> : T
 
-export type TypedValueOf<I extends TypedInput> = I extends TypedInput ? PresentValue<I['presence']['kind'], ScalarOf<I['type']>> : never
+export type TypedValueOf<I extends TypedInput> = I extends TypedInput ? PresentValue<I['presence']['kind'], ValueOfType<I['type']>> : never
 
 export type TypedValue = string | number | GivenOrAbsent<string | number>
 
-export interface Missing {
+interface Missing {
   readonly kind: 'missing'
 }
+
+export type InputError = Missing | Mistyped | Unlisted
 
 const leftOut = (presence: TypedInput['presence']): Result<TypedValue, Missing> => {
   switch (presence.kind) {
@@ -37,14 +49,20 @@ const leftOut = (presence: TypedInput['presence']): Result<TypedValue, Missing> 
   }
 }
 
-export const typedValueOf = ({ type, presence }: TypedInput, text: Found<string>): Result<TypedValue, Missing | Mistyped> => {
+const valueOf = (type: InputType, text: string): Result<string | number, Mistyped | Unlisted> =>
+  typeof type === 'string' ? scalarOf(type, text) : choiceOf(type, text)
+
+export const typedValueOf = ({ type, presence }: TypedInput, text: Found<string>): Result<TypedValue, InputError> => {
   if (text.kind === 'not-found') return leftOut(presence)
-  const value = scalarOf(type, text.value)
+  const value = valueOf(type, text.value)
   if (!value.ok) return value
   return ok(presence.kind === 'optional' ? given(value.value) : value.value)
 }
 
+const isOfType = (type: InputType, value: TypedValue | boolean): boolean =>
+  typeof type === 'string' ? typeof value === type : typeof value === 'string' && type.values.includes(value)
+
 export const isTypedValue = ({ type, presence }: TypedInput, value: TypedValue | boolean): boolean => {
-  if (presence.kind !== 'optional') return typeof value === type
-  return typeof value === 'object' && (value.kind === 'absent' || typeof value.value === type)
+  if (presence.kind !== 'optional') return isOfType(type, value)
+  return typeof value === 'object' && (value.kind === 'absent' || isOfType(type, value.value))
 }

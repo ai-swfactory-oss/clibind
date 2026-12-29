@@ -1,7 +1,7 @@
 import type { DataValue } from '@ai-swfactory-oss/typescript-source'
 
 import { jsonDocument } from './json'
-import type { CliMapping, CommandMapping, InputMapping, PresenceMapping } from './mapping'
+import type { CliMapping, CommandMapping, InputMapping, PresenceMapping, TypeMapping } from './mapping'
 import { startsWith } from './path-segments'
 import { nameIn } from './shape'
 
@@ -22,6 +22,8 @@ const RUNTIME_EXITS: readonly ExitMeaning[] = [
 const metadataOf = (presence: PresenceMapping): readonly DataValue[] =>
   presence.kind === 'defaulted' ? [{ name: 'default', value: presence.value }] : []
 
+const acceptedValuesOf = (type: TypeMapping): readonly string[] => (typeof type === 'string' ? [] : type.values)
+
 const optionsOf = (command: CommandMapping, input: InputMapping): readonly DataValue[] => {
   switch (input.kind) {
     case 'positional':
@@ -32,7 +34,7 @@ const optionsOf = (command: CommandMapping, input: InputMapping): readonly DataV
           name: input.flag,
           description: input.description,
           required: input.presence.kind === 'required',
-          arguments: [{ name: nameIn(command.input, input.field), required: true }],
+          arguments: [{ name: nameIn(command.input, input.field), required: true, acceptedValues: acceptedValuesOf(input.type) }],
           metadata: metadataOf(input.presence),
         },
       ]
@@ -48,6 +50,7 @@ const argumentsOf = (command: CommandMapping, input: InputMapping): readonly Dat
           name: nameIn(command.input, input.field),
           description: input.description,
           required: input.presence.kind === 'required',
+          acceptedValues: acceptedValuesOf(input.type),
           metadata: metadataOf(input.presence),
         },
       ]
@@ -99,7 +102,7 @@ export const openCliText = (mapping: CliMapping): string =>
         name: global.flag,
         description: `${global.description} Read from ${global.env} when absent.`,
         required: false,
-        arguments: [{ name: nameIn(mapping.globals, global.field), required: true }],
+        arguments: [{ name: nameIn(mapping.globals, global.field), required: true, acceptedValues: acceptedValuesOf(global.type) }],
         metadata: metadataOf(global.presence),
       })),
       arguments: [],

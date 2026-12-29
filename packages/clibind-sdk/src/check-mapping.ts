@@ -1,5 +1,5 @@
 import { compactJson } from './json'
-import type { CliMapping, CommandMapping, PresenceMapping, ScalarType } from './mapping'
+import type { CliMapping, CommandMapping, InputMapping, PresenceMapping, TypeMapping } from './mapping'
 import { headOf, startsWith } from './path-segments'
 
 const RUNTIME_FLAGS: readonly string[] = ['--help', '-h', '--version', '--opencli']
@@ -13,11 +13,14 @@ interface Filled {
 }
 
 interface Typed {
-  readonly type: ScalarType
+  readonly type: TypeMapping
   readonly presence: PresenceMapping
 }
 
 export const labelOf = (command: CommandMapping): string => `the command '${command.words.join(' ')}'`
+
+export const inputLabelOf = (command: CommandMapping, input: InputMapping): string =>
+  `the ${input.kind} ${input.kind === 'positional' ? input.field.join('.') : input.flag} of ${labelOf(command)}`
 
 const repeated = (values: readonly string[]): readonly string[] => [
   ...new Set(values.filter((value, index) => values.indexOf(value) !== index)),
@@ -62,22 +65,19 @@ const exitIssues = (command: CommandMapping): readonly string[] =>
         `${labelOf(command)} exits ${String(code)} for the failure ${kind}: a code is an integer from ${String(LOWEST_CODE)} to ${String(HIGHEST_CODE)}`,
     )
 
+const takes = (type: TypeMapping, value: string | number): boolean =>
+  typeof type === 'string' ? typeof value === type : typeof value === 'string' && type.values.includes(value)
+
+const typeLabel = (type: TypeMapping): string =>
+  typeof type === 'string' ? `a ${type}` : `one of its words ${type.values.map(compactJson).join(', ')}`
+
 const defaultIssues = (label: string, { type, presence }: Typed): readonly string[] =>
-  presence.kind === 'defaulted' && typeof presence.value !== type
-    ? [`${label} has the default ${compactJson(presence.value)}, which is not a ${type}`]
+  presence.kind === 'defaulted' && !takes(type, presence.value)
+    ? [`${label} has the default ${compactJson(presence.value)}, which is not ${typeLabel(type)}`]
     : []
 
 const inputDefaultIssues = (command: CommandMapping): readonly string[] =>
-  command.input.flatMap(input => {
-    switch (input.kind) {
-      case 'positional':
-        return defaultIssues(`the positional ${input.field.join('.')} of ${labelOf(command)}`, input)
-      case 'option':
-        return defaultIssues(`the option ${input.flag} of ${labelOf(command)}`, input)
-      case 'switch':
-        return []
-    }
-  })
+  command.input.flatMap(input => (input.kind === 'switch' ? [] : defaultIssues(inputLabelOf(command, input), input)))
 
 const orderIssues = (command: CommandMapping): readonly string[] => {
   const positionals = command.input.flatMap(input => (input.kind === 'positional' ? [input] : []))

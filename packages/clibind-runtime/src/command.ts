@@ -2,8 +2,8 @@ import { err, mapErr, ok, type Result } from '@ai-swfactory-oss/fp'
 
 import { type CommandFailure, type Ending, failureEnding, type FailureExit, type OutputFormOf, successEnding } from './ending'
 import { firstOf, type Found, lastOf } from './found'
-import { END_OF_OPTIONS, type Mistyped } from './scalar'
-import { isTypedValue, type Missing, type TypedInput, type TypedValue, type TypedValueOf, typedValueOf } from './typed-value'
+import { END_OF_OPTIONS } from './scalar'
+import { type InputError, isTypedValue, type TypedInput, type TypedValue, type TypedValueOf, typedValueOf } from './typed-value'
 import type { CommandUsageError } from './usage'
 
 export type PositionalInput = TypedInput & { readonly kind: 'positional' }
@@ -90,13 +90,29 @@ const readWords = (inputs: CommandInputs, words: readonly string[]): Result<Read
 
 const argumentError =
   (name: string) =>
-  (error: Missing | Mistyped): CommandUsageError =>
-    error.kind === 'missing' ? { kind: 'missing-argument', name } : { kind: 'mistyped-argument', name, type: error.type, text: error.text }
+  (error: InputError): CommandUsageError => {
+    switch (error.kind) {
+      case 'missing':
+        return { kind: 'missing-argument', name }
+      case 'mistyped':
+        return { kind: 'mistyped-argument', name, type: error.type, text: error.text }
+      case 'unlisted':
+        return { kind: 'unlisted-argument', name, values: error.values, text: error.text }
+    }
+  }
 
 const optionError =
   (flag: string) =>
-  (error: Missing | Mistyped): CommandUsageError =>
-    error.kind === 'missing' ? { kind: 'missing-option', flag } : { kind: 'mistyped-option', flag, type: error.type, text: error.text }
+  (error: InputError): CommandUsageError => {
+    switch (error.kind) {
+      case 'missing':
+        return { kind: 'missing-option', flag }
+      case 'mistyped':
+        return { kind: 'mistyped-option', flag, type: error.type, text: error.text }
+      case 'unlisted':
+        return { kind: 'unlisted-option', flag, values: error.values, text: error.text }
+    }
+  }
 
 const textOf = (flag: string, options: readonly GivenOption[]): Found<string> =>
   lastOf(options.filter(option => option.flag === flag).map(({ text }) => text))

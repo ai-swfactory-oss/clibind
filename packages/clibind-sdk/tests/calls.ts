@@ -12,12 +12,14 @@ export interface RecentRequest {
   readonly limit: number
   readonly since: { readonly kind: 'given'; readonly value: string } | { readonly kind: 'absent' }
 }
+export interface StateRequest { readonly state: 'open' | 'closed' }
 export interface CallsSdk {
   readonly calls: {
     readonly list: (request: ListRequest) => Promise<Result<{ readonly total: number }, NotFound>>
     readonly get: (id: string, options: { readonly details: boolean }) => Promise<Result<{ readonly id: string }, NotFound>>
     readonly count: () => Promise<number>
     readonly recent: (request: RecentRequest) => Promise<Result<{ readonly total: number }, NotFound>>
+    readonly byState: (request: StateRequest) => Promise<Result<{ readonly total: number }, NotFound>>
   }
 }
 export declare const createCalls: (config: { readonly account: string }) => Result<CallsSdk, BadAccount>
@@ -66,6 +68,26 @@ export const RECENT: CommandMapping = {
       description: 'How many calls.',
     },
     { kind: 'option', flag: '--since', field: ['since'], type: 'string', presence: { kind: 'optional' }, description: 'First day.' },
+  ],
+  constants: [],
+  output: 'json',
+  exits: {},
+}
+
+export const BY_STATE: CommandMapping = {
+  words: ['calls', 'by-state'],
+  operation: ['calls', 'byState'],
+  arguments: [],
+  description: 'Lists the calls in one state.',
+  input: [
+    {
+      kind: 'option',
+      flag: '--state',
+      field: ['state'],
+      type: { kind: 'choice', values: ['open', 'closed'] },
+      presence: { kind: 'defaulted', value: 'open' },
+      description: 'Which calls.',
+    },
   ],
   constants: [],
   output: 'json',

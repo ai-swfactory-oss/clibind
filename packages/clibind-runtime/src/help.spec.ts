@@ -14,7 +14,7 @@ const OPENCLI: OpenCliTemplate = {
         name: '--account',
         description: 'The account to read.',
         required: false,
-        arguments: [{ name: 'account', required: true }],
+        arguments: [{ name: 'account', required: true, acceptedValues: [] }],
         metadata: [],
       },
     ],
@@ -34,12 +34,27 @@ const OPENCLI: OpenCliTemplate = {
                 name: '--limit',
                 description: 'How many calls.',
                 required: true,
-                arguments: [{ name: 'limit', required: true }],
+                arguments: [{ name: 'limit', required: true, acceptedValues: [] }],
                 metadata: [],
               },
               { name: '--missed', description: 'Only missed calls.', required: false, arguments: [], metadata: [] },
             ],
-            arguments: [{ name: 'account', description: 'Whose calls.', required: true, metadata: [] }],
+            arguments: [{ name: 'account', description: 'Whose calls.', required: true, acceptedValues: [], metadata: [] }],
+            commands: [],
+          },
+          {
+            name: 'sort',
+            description: 'Sorts calls.',
+            options: [
+              {
+                name: '--state',
+                description: 'Which calls.',
+                required: false,
+                arguments: [{ name: 'state', required: true, acceptedValues: ['open', 'closed'] }],
+                metadata: [{ name: 'default', value: 'open' }],
+              },
+            ],
+            arguments: [{ name: 'order', description: 'The order.', required: true, acceptedValues: ['up', 'down'], metadata: [] }],
             commands: [],
           },
           {
@@ -50,13 +65,13 @@ const OPENCLI: OpenCliTemplate = {
                 name: '--lines',
                 description: 'How many lines.',
                 required: false,
-                arguments: [{ name: 'lines', required: true }],
+                arguments: [{ name: 'lines', required: true, acceptedValues: [] }],
                 metadata: [{ name: 'default', value: 20 }],
               },
             ],
             arguments: [
-              { name: 'id', description: 'The call.', required: true, metadata: [] },
-              { name: 'page', description: 'The page to print.', required: false, metadata: [] },
+              { name: 'id', description: 'The call.', required: true, acceptedValues: [], metadata: [] },
+              { name: 'page', description: 'The page to print.', required: false, acceptedValues: [], metadata: [] },
             ],
             commands: [],
           },
@@ -103,6 +118,23 @@ Global options:
   --opencli              Print the OpenCLI document.
 `
 
+const SORT_HELP = `Usage: calls calls sort [options] <order>
+
+Sorts calls.
+
+Arguments:
+  order  The order. One of: up, down.
+
+Options:
+  [--state <state>]  Which calls. One of: open, closed. Default: open.
+
+Global options:
+  [--account <account>]  The account to read.
+  -h, --help             Print this help.
+  --version              Print the version.
+  --opencli              Print the OpenCLI document.
+`
+
 const ROOT_HELP = `Usage: calls <command> [options]
 
 Reads phone calls.
@@ -120,6 +152,10 @@ Global options:
 describe('help', () => {
   it('--help shows an input that may be left out in square brackets and shows a default', () => {
     expect(helpText(OPENCLI, ['calls', 'get', '--help'])).toBe(GET_HELP)
+  })
+
+  it('--help lists the accepted words of a choice', () => {
+    expect(helpText(OPENCLI, ['calls', 'sort', '--help'])).toBe(SORT_HELP)
   })
 
   it.each([{ words: ['--account', 'acme', 'calls', 'list', '--help'] }, { words: ['calls', 'list', '-h'] }])(
