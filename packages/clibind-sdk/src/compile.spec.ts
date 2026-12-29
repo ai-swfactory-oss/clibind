@@ -620,6 +620,11 @@ const DOCUMENTED_HIDDEN = `          {
     ],
 `
 
+const HIDDEN_GROUP = `        "name": "calls",
+        "description": "Reads calls.",
+        "hidden": true,
+`
+
 const CALL: CompileCall = { directory: 'packages/calls-cli', output: 'packages/calls-cli/src', mapping: CALLS_MAPPING }
 
 const SDK_MANIFEST = '{"name":"@example/calls-sdk","type":"module","exports":{".":{"source":"./src/index.ts"}}}'
@@ -637,6 +642,7 @@ describe('compiling a mapping', () => {
   let settingSource: string
   let switched: string
   let hidden: string
+  let hiddenGroup: string
 
   beforeAll(() => {
     const encoder = new TextEncoder()
@@ -741,6 +747,9 @@ describe('compiling a mapping', () => {
     })
     assert(withHidden.ok, 'the mapping with a hidden command is refused')
     hidden = withHidden.value.map(({ bytes }) => decoder.decode(bytes)).join('')
+    const allHidden = compile(tree, { ...CALL, mapping: { ...CALLS_MAPPING, commands: [{ ...LIST, hidden: true }] } })
+    assert(allHidden.ok, 'the mapping whose commands are all hidden is refused')
+    hiddenGroup = allHidden.value.map(({ bytes }) => decoder.decode(bytes)).join('')
     const withSwitches = compile(
       {
         entries: [
@@ -878,6 +887,10 @@ describe('compiling a mapping', () => {
 
   it('the opencli document lists the exit codes of each command and marks a hidden command and a hidden input', () => {
     expect(hidden).toContain(DOCUMENTED_HIDDEN)
+  })
+
+  it('a group whose commands are all hidden is marked as hidden', () => {
+    expect(hiddenGroup).toContain(HIDDEN_GROUP)
   })
 
   it('the opencli document lists the negation of a switch', () => {
