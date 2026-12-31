@@ -2,10 +2,11 @@ import { err, mapErr, ok, type Result } from '@ai-swfactory-oss/fp'
 
 import { type CommandFailure, type Ending, failureEnding, type FailureExit, type OutputFormOf, successEnding } from './ending'
 import { firstOf, type Found, lastOf } from './found'
+import { isTypedValue } from './is-typed-value'
 import { END_OF_OPTIONS } from './scalar'
 import { switchedBy } from './switch'
 import { type Switch, switchFlagsOf } from './switch-flags'
-import { type InputError, isTypedValue, type TypedInput, type TypedValue, type TypedValueOf, typedValueOf } from './typed-value'
+import { type InputError, type TypedInput, type TypedValue, type TypedValueOf, typedValueOf } from './typed-value'
 import type { CommandUsageError } from './usage'
 
 export type PositionalInput = TypedInput & { readonly kind: 'positional' }

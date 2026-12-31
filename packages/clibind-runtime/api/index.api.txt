@@ -45,9 +45,12 @@ InputType: type InputType = ScalarType | ChoiceType;
 InputValueOf: type InputValueOf<A extends CommandInput> = A extends TypedInput ? TypedValueOf<A> : boolean;
 InputValues: type InputValues<I extends CommandInputs> = { readonly [K in keyof I]: InputValueOf<I[K]>; };
 InvalidCli: interface InvalidCli { readonly kind: 'invalid-cli'; readonly issues: readonly string[]; readonly message: string; }
-JsonResult: interface JsonResult { readonly parser: 'json'; readonly value: unknown; }
+InvalidInput: interface InvalidInput { readonly kind: 'invalid-input'; readonly message: string; }
+InvalidTool: interface InvalidTool { readonly kind: 'invalid-tool'; readonly issues: readonly string[]; readonly message: string; }
+JsonResult: interface JsonResult { readonly parser: 'json'; readonly value: DataValue; }
 LinesResult: interface LinesResult { readonly parser: 'lines'; readonly value: readonly string[]; }
 MainInput: interface MainInput<G extends GlobalInputs> { readonly argv: readonly string[]; readonly env: Env; readonly versionFrom: OwnVersionRequest; readonly opencli: OpenCliTemplate; readonly globals: G; }
+NamedExit: interface NamedExit<K extends string> { readonly kind: 'named-exit'; readonly name: K; readonly message: string; readonly exitCode: number; }
 Negation: type Negation = { readonly kind: 'none'; } | { readonly flag: string; readonly kind: 'flag'; };
 NumberInput: interface NumberInput { readonly type: 'number'; readonly presence: Presence<number>; }
 OpenCliArgument: interface OpenCliArgument { readonly name: string; readonly description: string; readonly hidden: boolean; readonly required: boolean; readonly acceptedValues: readonly string[]; readonly metadata: readonly OpenCliMetadata[]; }
@@ -65,6 +68,7 @@ OutputFailed: interface OutputFailed { readonly success: false; readonly categor
 OutputForm: type OutputForm = 'json' | 'lines' | 'exit-code';
 OutputFormOf: type OutputFormOf<T> = unknown extends T ? OutputForm : [ T ] extends [ readonly string[] ] ? OutputForm : Exclude<OutputForm, 'lines'>;
 OutputRead: interface OutputRead { readonly success: true; readonly result: OperationResult; }
+OwnToolFailure: type OwnToolFailure = UnnamedExit | UnreadableOutput | InvalidInput | ToolNotStarted | ToolTimedOut | ToolSignalled | ToolRunFailed;
 OwnVersionRequest: interface OwnVersionRequest { readonly packageName: string; readonly fromPath: string; }
 Parser: type Parser = 'lines' | 'json' | 'porcelain-v2' | 'exit-code';
 PorcelainChanged: interface PorcelainChanged { readonly kind: 'changed' | 'unmerged'; readonly xy: string; readonly path: string; }
@@ -84,11 +88,23 @@ StreamFormOf: type StreamFormOf<T> = unknown extends T ? StreamForm : [ T ] exte
 StringInput: interface StringInput { readonly type: 'string'; readonly presence: Presence<string>; }
 Switch: interface Switch { readonly flag: string; readonly default: boolean; readonly negation: Negation; }
 SwitchInput: interface SwitchInput extends Switch { readonly kind: 'switch'; }
+Tool: type Tool<D> = D extends { readonly operations: infer O; } ? { readonly [K in keyof O]: OperationOf<O[K]>; } : never;
+ToolFailure: type ToolFailure<K extends string> = NamedExit<K> | OwnToolFailure;
+ToolNotStarted: interface ToolNotStarted { readonly kind: 'not-started'; readonly message: string; }
+ToolOptions: interface ToolOptions extends ToolProgram { readonly ports: ToolPorts; }
+ToolPorts: interface ToolPorts { readonly process: Process; }
+ToolProgram: type ToolProgram = Omit<Invocation, 'args' | 'stdin'>;
+ToolRunFailed: interface ToolRunFailed { readonly kind: 'run-failed'; readonly message: string; }
+ToolSignalled: interface ToolSignalled { readonly kind: 'signalled'; readonly message: string; }
+ToolTimedOut: interface ToolTimedOut { readonly kind: 'timed-out'; readonly message: string; }
 TypedInput: type TypedInput = StringInput | NumberInput | ChoiceInput;
 TypedValueOf: type TypedValueOf<I extends TypedInput> = I extends TypedInput ? PresentValue<I['presence']['kind'], ValueOfType<I['type']>> : never;
+UnnamedExit: interface UnnamedExit { readonly kind: 'failed'; readonly message: string; readonly exitCode: number; }
+UnreadableOutput: interface UnreadableOutput { readonly kind: 'unreadable-output'; readonly message: string; }
 ValueOfType: type ValueOfType<T extends InputType> = T extends ChoiceType ? T['values'][number] : T extends ScalarType ? ScalarOf<T> : never;
 createCliRunner: const createCliRunner: ({ ports }: ClibindRuntimeOptions) => CliRunner
 createClibindRuntime: const createClibindRuntime: ({ ports }: ClibindRuntimeOptions) => ClibindRuntime
+createTool: const createTool: <const D extends DataObject>(data: D, options: ToolOptions) => Result<Tool<D>, InvalidTool>
 failureCodeOf: const failureCodeOf: (value: number) => CheckedFailureCode
 openCliOf: const openCliOf: (cli: CliData) => OpenCliTemplate
 readCli: const readCli: (data: DataValue) => Result<CliData, InvalidCli>

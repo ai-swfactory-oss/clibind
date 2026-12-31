@@ -1,10 +1,11 @@
 import { err, mapErr, ok, type Result } from '@ai-swfactory-oss/fp'
 
 import { type Found, lastOf } from './found'
+import { isTypedValue } from './is-typed-value'
 import { END_OF_OPTIONS } from './scalar'
 import { SWITCH_WORDS, switchedBy, switchOf } from './switch'
 import { type Switch, switchFlagsOf } from './switch-flags'
-import { type InputError, isTypedValue, type TypedInput, type TypedValue, type TypedValueOf, typedValueOf } from './typed-value'
+import { type InputError, type TypedInput, type TypedValue, type TypedValueOf, typedValueOf } from './typed-value'
 import type { GlobalUsageError } from './usage'
 
 export type Env = Readonly<Record<string, string | undefined>>

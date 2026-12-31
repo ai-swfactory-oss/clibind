@@ -93,9 +93,54 @@ await createCliRunner({ ports }).runCli(
 
 `tsc` checks the file against the SDK that `create` returns. It refuses an operation, a field, an input type, a choice word or a failure that the SDK does not have, and a required field with no value. The error names the operation, such as `the operation calls.list has no field filter.from`. What a type cannot see, such as a flag declared twice, is checked when the CLI starts: an invalid file is refused on stderr with exit code 1, before any command runs.
 
+## A tool as an SDK
+
+A JSON file can also describe an existing executable, such as git. `createTool` reads it and gives one typed function for each operation, with no generated code:
+
+```json
+{
+  "name": "git",
+  "operations": {
+    "log": {
+      "description": "Lists commits.",
+      "args": ["log", "--format=%H"],
+      "input": {
+        "limit": { "number": { "flag": "--max-count", "description": "How many." } },
+        "revision": { "string": { "position": 1, "description": "Where to start." } }
+      },
+      "output": { "lines": {} },
+      "exits": { "not-a-repository": 128 }
+    }
+  }
+}
+```
+
+```ts
+const git = createTool(data, {
+  program: { package: 'git', version: '2.52.0' },
+  location: 'usr/bin/git',
+  cwd: 'work/repository',
+  env: { LC_ALL: 'C' },
+  input: { entries: [] },
+  timeLimitMs: 10_000,
+  ports: { process },
+})
+if (git.ok) await git.value.log({ limit: 5, revision: 'HEAD' })
+```
+
+`process` is the process port of `@ai-swfactory-oss/process`, and everything beside `ports` is what that port needs to run the program. An invalid file is refused before anything is spawned.
+
+- **The argv** is `args`, then the options, then the positionals. Nothing else is added, and no shell reads it. A positional that starts with a dash is refused, because the program would read it as an option.
+- **The inputs** have the types of a command's inputs, without defaults, constants, hidden inputs or nested fields.
+- **`output`** names the parser: `lines`, `json`, `porcelain-v2` (the status of git) or `exit-code`, which reads 0 as `true` and 1 as `false`.
+- **`exits`** names exit codes, and a failure with such a code is a `named-exit` that holds the `name`. Any other code that is not a result is `failed`, with its `exitCode`. The message is what the program wrote to stderr.
+- **The other failures** are `invalid-input`, `unreadable-output`, `not-started`, `timed-out`, `signalled` and `run-failed`, when the process port could not complete the run.
+
+The files a run changes are not part of the result.
+
 ## Package
 
-The repository holds one package, `@ai-swfactory-oss/clibind-runtime`: the runtime a CLI runs on. `createCliRunner` runs a CLI, `readCli` checks the file and refuses an invalid one with the place of each problem, and `openCliOf` gives its OpenCLI document.
+The repository holds one package, `@ai-swfactory-oss/clibind-runtime`: the runtime a CLI runs on. `createCliRunner` runs a CLI, `readCli` checks the file and refuses an invalid one with the place of each problem, and `openCliOf` gives its OpenCLI document. `createTool` makes an SDK of an existing executable.
 
 ## Licence
 

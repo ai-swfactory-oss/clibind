@@ -1,4 +1,7 @@
 import { fromThrowing } from '@ai-swfactory-oss/fp'
+import { z } from 'zod'
+
+import type { DataValue } from './json-tree'
 
 export type Parser = 'lines' | 'json' | 'porcelain-v2' | 'exit-code'
 
@@ -40,7 +43,7 @@ export interface LinesResult {
 
 export interface JsonResult {
   readonly parser: 'json'
-  readonly value: unknown
+  readonly value: DataValue
 }
 
 export interface PorcelainResult {
@@ -69,6 +72,8 @@ export interface OutputFailed {
 interface NotJson {
   readonly kind: 'not-json'
 }
+
+const jsonSchema = z.json()
 
 const headOf = (words: readonly string[]): string => words.slice(0, 1).join('')
 
@@ -103,10 +108,11 @@ const unreadable = (parser: Parser, detail: string): OutputFailed => ({
 
 const readJson = (stdout: string): OutputRead | OutputFailed => {
   const read = fromThrowing(
-    (): JsonResult => ({ parser: 'json', value: JSON.parse(stdout) }),
+    (): unknown => JSON.parse(stdout),
     (): NotJson => ({ kind: 'not-json' }),
   )
-  return read.ok ? { success: true, result: read.value } : unreadable('json', 'it is not JSON')
+  const json = jsonSchema.safeParse(read.ok ? read.value : undefined)
+  return json.success ? { success: true, result: { parser: 'json', value: json.data } } : unreadable('json', 'it is not JSON')
 }
 
 const readPorcelain = (stdout: string): OutputRead | OutputFailed => {

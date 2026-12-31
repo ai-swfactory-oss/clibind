@@ -7,7 +7,7 @@ interface Described {
   readonly description: string
 }
 
-type Keys<T> = T extends unknown ? Extract<keyof T, string> : never
+export type Keys<T> = T extends unknown ? Extract<keyof T, string> : never
 
 type Under<T, K> = T extends unknown ? (K extends keyof T ? NonNullable<T[K]> : never) : never
 
@@ -39,9 +39,9 @@ type ValueOf<T> = [Kind<T>] extends [NoKind] ? { readonly [K in keyof T]: ValueO
 
 export type ConfigFrom<D> = D extends { readonly globals: infer G } ? ValueOf<G> : object
 
-type InputOf<C> = C extends { readonly input: infer I } ? I : object
+export type InputOf<C> = C extends { readonly input: infer I } ? I : object
 
-type ArgumentsOf<I> = [keyof I] extends [never]
+export type ArgumentsOf<I> = [keyof I] extends [never]
   ? []
   : I extends { readonly '0': infer A }
     ? I extends { readonly '1': infer B }
@@ -63,7 +63,7 @@ type UnknownIn<I, A> = I extends { readonly '0': unknown }
 
 type FormOf<C> = C extends { readonly output: infer O } ? Keys<O> : 'json'
 
-type ExitsOf<C> = C extends { readonly exits: infer E } ? Keys<E> : never
+export type ExitsOf<C> = C extends { readonly exits: infer E } ? Keys<E> : never
 
 type CheckedExits<C, F extends CommandFailure, L extends string> = [Exclude<ExitsOf<C>, F['kind']>] extends [never]
   ? C
