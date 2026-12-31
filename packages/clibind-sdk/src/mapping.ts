@@ -1,6 +1,7 @@
 import { err, ok, type Result } from '@ai-swfactory-oss/fp'
-import type { DataValue } from '@ai-swfactory-oss/typescript-source'
 import { z } from 'zod'
+
+import type { DataValue } from './json'
 
 export type ScalarType = 'string' | 'number'
 
@@ -198,7 +199,7 @@ const report = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('option'), name: z.string().regex(IDENTIFIER) }),
 ])
 
-export const mappingSchema = z.strictObject({
+const mappingSchema = z.strictObject({
   name: z.string().regex(WORD),
   description: text,
   sdk: z.strictObject({ package: z.string().regex(PACKAGE), create: z.string().regex(IDENTIFIER), report }),

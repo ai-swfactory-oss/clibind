@@ -43,16 +43,10 @@
   "files": [],
   "references": [
     {
-      "path": "./packages/clibind"
-    },
-    {
       "path": "./packages/clibind-runtime"
     },
     {
       "path": "./packages/clibind-sdk"
-    },
-    {
-      "path": "./packages/typescript-source"
     }
   ],
   "include": [

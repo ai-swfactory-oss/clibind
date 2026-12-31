@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "license": "MIT",
-  "description": "clibind workspace: the clibind compiler (SDK), its command line, and the runtime every generated CLI runs on.",
+  "description": "clibind workspace: the mapping of a command line as plain data, and the runtime a CLI runs on.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/ai-swfactory-oss/clibind.git"

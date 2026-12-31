@@ -1,0 +1,602 @@
+import { describe, expect, it } from 'vitest'
+
+import { BY_STATE, CALLS_MAPPING, LIST, RECENT } from '../tests/calls'
+import { openCliOf } from './opencli'
+
+describe('the OpenCLI document of a mapping', () => {
+  it('lists every group, command, input and exit code', () => {
+    expect(openCliOf(CALLS_MAPPING)).toStrictEqual({
+      opencli: '0.1',
+      info: {
+        title: 'calls',
+      },
+      command: {
+        name: 'calls',
+        description: 'Reads phone calls.',
+        hidden: false,
+        options: [
+          {
+            name: '--account',
+            description: 'The account to read. Read from CALLS_ACCOUNT when absent.',
+            hidden: false,
+            required: false,
+            arguments: [
+              {
+                name: 'account',
+                required: true,
+                acceptedValues: [],
+              },
+            ],
+            metadata: [],
+          },
+        ],
+        arguments: [],
+        commands: [
+          {
+            name: 'calls',
+            description: 'Reads calls.',
+            hidden: false,
+            options: [],
+            arguments: [],
+            commands: [
+              {
+                name: 'list',
+                description: 'Lists calls.',
+                hidden: false,
+                options: [
+                  {
+                    name: '--since',
+                    description: 'First day.',
+                    hidden: false,
+                    required: true,
+                    arguments: [
+                      {
+                        name: 'since',
+                        required: true,
+                        acceptedValues: [],
+                      },
+                    ],
+                    metadata: [],
+                  },
+                ],
+                arguments: [],
+                commands: [],
+                exitCodes: [
+                  {
+                    code: 0,
+                    description: 'success',
+                  },
+                  {
+                    code: 1,
+                    description: 'failed',
+                  },
+                  {
+                    code: 3,
+                    description: 'not-found',
+                  },
+                  {
+                    code: 64,
+                    description: 'usage',
+                  },
+                  {
+                    code: 141,
+                    description: 'broken-pipe',
+                  },
+                ],
+              },
+              {
+                name: 'get',
+                description: 'Prints one call.',
+                hidden: false,
+                options: [],
+                arguments: [
+                  {
+                    name: 'id',
+                    description: 'The call.',
+                    hidden: false,
+                    required: true,
+                    acceptedValues: [],
+                    metadata: [],
+                  },
+                ],
+                commands: [],
+                exitCodes: [
+                  {
+                    code: 0,
+                    description: 'success',
+                  },
+                  {
+                    code: 1,
+                    description: 'failed',
+                  },
+                  {
+                    code: 64,
+                    description: 'usage',
+                  },
+                  {
+                    code: 141,
+                    description: 'broken-pipe',
+                  },
+                ],
+              },
+            ],
+            exitCodes: [],
+          },
+        ],
+        exitCodes: [
+          {
+            code: 0,
+            description: 'success',
+          },
+          {
+            code: 1,
+            description: 'failed',
+          },
+          {
+            code: 3,
+            description: 'not-found',
+          },
+          {
+            code: 64,
+            description: 'usage',
+          },
+          {
+            code: 141,
+            description: 'broken-pipe',
+          },
+        ],
+        metadata: [],
+      },
+    })
+  })
+
+  it('a defaulted and an optional input are not required, and the default is metadata', () => {
+    expect(openCliOf({ ...CALLS_MAPPING, commands: [RECENT] })).toMatchObject({
+      command: {
+        commands: [
+          {
+            commands: [
+              {
+                options: [
+                  {
+                    name: '--limit',
+                    description: 'How many calls.',
+                    hidden: false,
+                    required: false,
+                    arguments: [
+                      {
+                        name: 'limit',
+                        required: true,
+                        acceptedValues: [],
+                      },
+                    ],
+                    metadata: [
+                      {
+                        name: 'default',
+                        value: 20,
+                      },
+                    ],
+                  },
+                  {
+                    name: '--since',
+                    description: 'First day.',
+                    hidden: false,
+                    required: false,
+                    arguments: [
+                      {
+                        name: 'since',
+                        required: true,
+                        acceptedValues: [],
+                      },
+                    ],
+                    metadata: [],
+                  },
+                ],
+                arguments: [
+                  {
+                    name: 'account',
+                    description: 'Whose calls.',
+                    hidden: false,
+                    required: true,
+                    acceptedValues: [],
+                    metadata: [],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    })
+  })
+
+  it('a choice lists its accepted words', () => {
+    expect(openCliOf({ ...CALLS_MAPPING, commands: [BY_STATE] })).toMatchObject({
+      command: {
+        commands: [
+          {
+            commands: [
+              {
+                options: [
+                  {
+                    arguments: [
+                      {
+                        name: 'state',
+                        required: true,
+                        acceptedValues: ['open', 'closed'],
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    })
+  })
+
+  it('an environment setting is metadata of the root command and not an option', () => {
+    expect(
+      openCliOf({
+        ...CALLS_MAPPING,
+        globals: [
+          {
+            kind: 'environment',
+            env: 'CALLS_ACCOUNT',
+            field: ['account'],
+            type: 'string',
+            presence: { kind: 'required' },
+            description: 'The account to read.',
+          },
+        ],
+        commands: [BY_STATE],
+      }),
+    ).toStrictEqual({
+      opencli: '0.1',
+      info: {
+        title: 'calls',
+      },
+      command: {
+        name: 'calls',
+        description: 'Reads phone calls.',
+        hidden: false,
+        options: [],
+        arguments: [],
+        commands: [
+          {
+            name: 'calls',
+            description: 'Reads calls.',
+            hidden: false,
+            options: [],
+            arguments: [],
+            commands: [
+              {
+                name: 'by-state',
+                description: 'Lists the calls in one state.',
+                hidden: false,
+                options: [
+                  {
+                    name: '--state',
+                    description: 'Which calls.',
+                    hidden: false,
+                    required: false,
+                    arguments: [
+                      {
+                        name: 'state',
+                        required: true,
+                        acceptedValues: ['open', 'closed'],
+                      },
+                    ],
+                    metadata: [
+                      {
+                        name: 'default',
+                        value: 'open',
+                      },
+                    ],
+                  },
+                ],
+                arguments: [],
+                commands: [],
+                exitCodes: [
+                  {
+                    code: 0,
+                    description: 'success',
+                  },
+                  {
+                    code: 1,
+                    description: 'failed',
+                  },
+                  {
+                    code: 64,
+                    description: 'usage',
+                  },
+                  {
+                    code: 141,
+                    description: 'broken-pipe',
+                  },
+                ],
+              },
+            ],
+            exitCodes: [],
+          },
+        ],
+        exitCodes: [
+          {
+            code: 0,
+            description: 'success',
+          },
+          {
+            code: 1,
+            description: 'failed',
+          },
+          {
+            code: 64,
+            description: 'usage',
+          },
+          {
+            code: 141,
+            description: 'broken-pipe',
+          },
+        ],
+        metadata: [
+          {
+            name: 'environment',
+            value: {
+              name: 'CALLS_ACCOUNT',
+              description: 'The account to read.',
+              hidden: false,
+              required: true,
+              acceptedValues: [],
+              metadata: [],
+            },
+          },
+        ],
+      },
+    })
+  })
+
+  it('a hidden command and a hidden input are marked, and the command lists its own exit codes', () => {
+    expect(
+      openCliOf({
+        ...CALLS_MAPPING,
+        commands: [
+          {
+            ...RECENT,
+            hidden: true,
+            input: [
+              {
+                kind: 'positional',
+                field: ['account'],
+                type: 'string',
+                presence: { kind: 'required' },
+                description: 'Whose calls.',
+                hidden: false,
+              },
+              {
+                kind: 'option',
+                flag: '--limit',
+                field: ['limit'],
+                type: 'number',
+                presence: { kind: 'defaulted', value: 20 },
+                description: 'How many calls.',
+                hidden: true,
+              },
+              {
+                kind: 'option',
+                flag: '--since',
+                field: ['since'],
+                type: 'string',
+                presence: { kind: 'optional' },
+                description: 'First day.',
+                hidden: false,
+              },
+            ],
+            exits: { 'not-found': 4 },
+          },
+        ],
+      }),
+    ).toMatchObject({
+      command: {
+        commands: [
+          {
+            commands: [
+              {
+                name: 'recent',
+                description: 'Lists recent calls.',
+                hidden: true,
+                options: [
+                  {
+                    name: '--limit',
+                    description: 'How many calls.',
+                    hidden: true,
+                    required: false,
+                    arguments: [
+                      {
+                        name: 'limit',
+                        required: true,
+                        acceptedValues: [],
+                      },
+                    ],
+                    metadata: [
+                      {
+                        name: 'default',
+                        value: 20,
+                      },
+                    ],
+                  },
+                  {
+                    name: '--since',
+                    description: 'First day.',
+                    hidden: false,
+                    required: false,
+                    arguments: [
+                      {
+                        name: 'since',
+                        required: true,
+                        acceptedValues: [],
+                      },
+                    ],
+                    metadata: [],
+                  },
+                ],
+                arguments: [
+                  {
+                    name: 'account',
+                    description: 'Whose calls.',
+                    hidden: false,
+                    required: true,
+                    acceptedValues: [],
+                    metadata: [],
+                  },
+                ],
+                commands: [],
+                exitCodes: [
+                  {
+                    code: 0,
+                    description: 'success',
+                  },
+                  {
+                    code: 1,
+                    description: 'failed',
+                  },
+                  {
+                    code: 4,
+                    description: 'not-found',
+                  },
+                  {
+                    code: 64,
+                    description: 'usage',
+                  },
+                  {
+                    code: 141,
+                    description: 'broken-pipe',
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    })
+  })
+
+  it('a group whose commands are all hidden is hidden', () => {
+    expect(openCliOf({ ...CALLS_MAPPING, commands: [{ ...LIST, hidden: true }] })).toMatchObject({
+      command: {
+        commands: [
+          {
+            name: 'calls',
+            description: 'Reads calls.',
+            hidden: true,
+          },
+        ],
+      },
+    })
+  })
+
+  it('a group with one command that is not hidden is not hidden', () => {
+    expect(openCliOf({ ...CALLS_MAPPING, commands: [LIST, { ...RECENT, hidden: true }] })).toMatchObject({
+      command: {
+        commands: [
+          {
+            name: 'calls',
+            hidden: false,
+          },
+        ],
+      },
+    })
+  })
+
+  it('a switch of a command lists its negation and its default', () => {
+    expect(
+      openCliOf({
+        ...CALLS_MAPPING,
+        commands: [
+          {
+            ...LIST,
+            input: [
+              {
+                kind: 'switch',
+                flag: '--details',
+                field: ['options', 'details'],
+                default: true,
+                negation: { kind: 'flag', flag: '--no-details' },
+                description: 'Print details.',
+                hidden: false,
+              },
+            ],
+            constants: [],
+          },
+        ],
+      }),
+    ).toMatchObject({
+      command: {
+        commands: [
+          {
+            commands: [
+              {
+                options: [
+                  {
+                    name: '--details',
+                    description: 'Print details.',
+                    hidden: false,
+                    required: false,
+                    arguments: [],
+                    metadata: [
+                      {
+                        name: 'negation',
+                        value: '--no-details',
+                      },
+                      {
+                        name: 'default',
+                        value: true,
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    })
+  })
+
+  it('a global switch lists its variable and its negation', () => {
+    expect(
+      openCliOf({
+        ...CALLS_MAPPING,
+        globals: [
+          {
+            kind: 'switch',
+            flag: '--verbose',
+            env: 'CALLS_VERBOSE',
+            field: ['verbose'],
+            default: false,
+            negation: { kind: 'flag', flag: '--quiet' },
+            description: 'Say more.',
+          },
+        ],
+      }),
+    ).toMatchObject({
+      command: {
+        options: [
+          {
+            name: '--verbose',
+            description: 'Say more. Read from CALLS_VERBOSE when absent.',
+            hidden: false,
+            required: false,
+            arguments: [],
+            metadata: [
+              {
+                name: 'negation',
+                value: '--quiet',
+              },
+            ],
+          },
+        ],
+      },
+    })
+  })
+})

@@ -1,6 +1,7 @@
-export type { CompileDiagnostic } from './diagnostic'
+export { mappingIssues } from './check-mapping'
 export type { ExitRow, FailureCategory, Outcome } from './exits'
 export { EXIT_TABLE, FAILURE_CATEGORIES } from './exits'
+export type { DataValue } from './json'
 export type {
   ChoiceMapping,
   CliMapping,
@@ -26,18 +27,7 @@ export type {
   TypeMapping,
 } from './mapping'
 export { mappingJsonSchema, parseMapping } from './mapping'
-export {
-  type Clibind,
-  type ClibindConfig,
-  type ClibindOptions,
-  type ClibindPorts,
-  type CompileFailure,
-  type CompileRequest,
-  createClibind,
-  type RefusedCompile,
-  type RefusedMapping,
-  type UnreadableMapping,
-} from './mapping-compiler'
+export { openCliOf } from './opencli'
 export type {
   CliOutput,
   ExitCodeResult,

@@ -1,6 +1,4 @@
-import type { DataValue } from '@ai-swfactory-oss/typescript-source'
-
-import { jsonDocument } from './json'
+import type { DataValue } from './json'
 import type {
   CliMapping,
   CommandMapping,
@@ -11,8 +9,8 @@ import type {
   SwitchMapping,
   TypeMapping,
 } from './mapping'
+import { nameIn } from './name-in'
 import { startsWith } from './path-segments'
-import { nameIn } from './shape'
 
 const OPENCLI_VERSION = '0.1'
 
@@ -168,18 +166,17 @@ const settingsOf = ({ globals }: CliMapping): readonly DataValue[] =>
       : [],
   )
 
-export const openCliText = (mapping: CliMapping): string =>
-  jsonDocument({
-    opencli: OPENCLI_VERSION,
-    info: { title: mapping.name },
-    command: {
-      name: mapping.name,
-      description: mapping.description,
-      hidden: false,
-      options: globalOptionsOf(mapping),
-      arguments: [],
-      commands: commandsUnder(mapping, []),
-      exitCodes: exitCodesOf(mapping.commands),
-      metadata: settingsOf(mapping),
-    },
-  })
+export const openCliOf = (mapping: CliMapping): DataValue => ({
+  opencli: OPENCLI_VERSION,
+  info: { title: mapping.name },
+  command: {
+    name: mapping.name,
+    description: mapping.description,
+    hidden: false,
+    options: globalOptionsOf(mapping),
+    arguments: [],
+    commands: commandsUnder(mapping, []),
+    exitCodes: exitCodesOf(mapping.commands),
+    metadata: settingsOf(mapping),
+  },
+})

@@ -26,12 +26,12 @@ interface Typed {
   readonly presence: PresenceMapping
 }
 
-export const labelOf = (command: CommandMapping): string => `the command '${command.words.join(' ')}'`
+const labelOf = (command: CommandMapping): string => `the command '${command.words.join(' ')}'`
 
-export const inputLabelOf = (command: CommandMapping, input: InputMapping): string =>
+const inputLabelOf = (command: CommandMapping, input: InputMapping): string =>
   `the ${input.kind} ${input.kind === 'positional' ? input.field.join('.') : input.flag} of ${labelOf(command)}`
 
-export const globalLabelOf = (global: GlobalMapping): string =>
+const globalLabelOf = (global: GlobalMapping): string =>
   global.kind === 'environment' ? `the environment variable ${global.env}` : `the global ${global.kind} ${global.flag}`
 
 const repeated = (values: readonly string[]): readonly string[] => [

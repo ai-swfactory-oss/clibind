@@ -1,6 +1,6 @@
 {
   "name": "@ai-swfactory-oss/clibind-sdk",
-  "description": "The clibind compiler: checks a mapping, which is plain data, against a TypeScript SDK's types and compiles it into a complete typed CLI, returned as files.",
+  "description": "The mapping of a command line, which is plain data: its schema, the checks of the mapping by itself, and its OpenCLI document.",
   "type": "module",
   "license": "MIT",
   "repository": {
@@ -20,11 +20,6 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
-    "./generate": {
-      "source": "./src/generate/index.ts",
-      "types": "./dist/generate/index.d.ts",
-      "import": "./dist/generate/index.js"
-    },
     "./package.json": "./package.json"
   },
   "files": [
@@ -35,10 +30,7 @@
     "!dist/**/*.tgz"
   ],
   "dependencies": {
-    "@ai-swfactory-oss/files": "8.0.0",
     "@ai-swfactory-oss/fp": "2.0.0",
-    "@ai-swfactory-oss/typescript": "3.0.0",
-    "@ai-swfactory-oss/typescript-source": "workspace:*",
     "zod": "4.6.7"
   }
 }

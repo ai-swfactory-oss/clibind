@@ -8,24 +8,6 @@ importers:
 
   .: {}
 
-  packages/clibind:
-    dependencies:
-      '@ai-swfactory-oss/clibind-runtime':
-        specifier: workspace:*
-        version: link:../clibind-runtime
-      '@ai-swfactory-oss/clibind-sdk':
-        specifier: workspace:*
-        version: link:../clibind-sdk
-      '@ai-swfactory-oss/files':
-        specifier: 8.0.0
-        version: 8.0.0
-      '@ai-swfactory-oss/process':
-        specifier: 10.0.0
-        version: 10.0.0
-      '@ai-swfactory-oss/terminal':
-        specifier: 3.0.0
-        version: 3.0.0
-
   packages/clibind-runtime:
     dependencies:
       '@ai-swfactory-oss/files':
@@ -43,34 +25,17 @@ importers:
 
   packages/clibind-sdk:
     dependencies:
-      '@ai-swfactory-oss/files':
-        specifier: 8.0.0
-        version: 8.0.0
       '@ai-swfactory-oss/fp':
         specifier: 2.0.0
         version: 2.0.0
-      '@ai-swfactory-oss/typescript':
-        specifier: 3.0.0
-        version: 3.0.0
-      '@ai-swfactory-oss/typescript-source':
-        specifier: workspace:*
-        version: link:../typescript-source
       zod:
         specifier: 4.6.7
         version: 4.6.7
 
-  packages/typescript-source: {}
-
 packages:
-
-  '@ai-swfactory-oss/bytes@1.0.2':
-    resolution: {integrity: sha512-mh8WRYff0cke4blSxlodfd85OBva2nrsVq6oPGyko/boEzchg75QHAO8E+3cAlaI3Owht1TEGUyb1VCh1lI+GQ==, tarball: https://npm.pkg.github.com/download/@ai-swfactory-oss/bytes/1.0.2/1454f493fda299eff49e9d59572f936c7121b0b3}
 
   '@ai-swfactory-oss/bytes@2.0.0':
     resolution: {integrity: sha512-xw/PL1MGmStjRpQQ2XkQsGBoQY9EFELdPI0dJSa9cX1W3CeupJ53co8xwYFsatTqV11bzXWKNEJaNFt7ZjNVjA==, tarball: https://npm.pkg.github.com/download/@ai-swfactory-oss/bytes/2.0.0/f0e6ff41146ef7d17f39d0fd13aa324fdfd766f3}
-
-  '@ai-swfactory-oss/files@6.0.1':
-    resolution: {integrity: sha512-lkEhd5DXZ9qEcvyB2s8qPoOI3wS/9PhpMi4/Z7udAqlmW6DO73UnQQ+B+QLzOo8jaHwfdA4m2ieyPcjS9Guwyg==, tarball: https://npm.pkg.github.com/download/@ai-swfactory-oss/files/6.0.1/7941df195ffd50690b5a4b4e483627cb55e65ae5}
 
   '@ai-swfactory-oss/files@8.0.0':
     resolution: {integrity: sha512-Y7evP4xLfx4RM1+sNdJ7xKXbn8LxpmGHwUTebsiocwflKV332bcDW1dD603nyEEa/4o7GcnQfd+RHC9Pq05/ZQ==, tarball: https://npm.pkg.github.com/download/@ai-swfactory-oss/files/8.0.0/86db7554e77388ea4f5dcbc40e590d400bff3416}
@@ -84,28 +49,14 @@ packages:
   '@ai-swfactory-oss/terminal@3.0.0':
     resolution: {integrity: sha512-vz2i+r3+Kgdtv14hZU8g8H7dx9zgUWG62QoVHhpfPIjsfS/2/WX9JBGIZCniy1zyrtormrDIV8+NEBs9c/0mSQ==, tarball: https://npm.pkg.github.com/download/@ai-swfactory-oss/terminal/3.0.0/13b2d58ad0991067d23c4d51b4754fad177254e0}
 
-  '@ai-swfactory-oss/typescript@3.0.0':
-    resolution: {integrity: sha512-q6Py+19Sd/0z42hdjdAUx3uWD16/N8uyYpAABWie/19KR1LsfnLEH3no3jKY7tu1d6Iq1Sl5evgZIiXthyQRDg==, tarball: https://npm.pkg.github.com/download/@ai-swfactory-oss/typescript/3.0.0/86b52ef13a7f1534eb19d302ca9dd658cbd0fc78}
-
-  typescript@6.0.3:
-    resolution: {integrity: sha512-y2TvuxSZPDyQakkFRPZHKFm+KKVqIisdg9/CZwm9ftvKXLP8NRWj38/ODjNbr43SsoXqNuAisEf1GdCxqWcdBw==}
-    engines: {node: '>=14.17'}
-    hasBin: true
-
   zod@4.6.7:
     resolution: {integrity: sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg==}
 
 snapshots:
 
-  '@ai-swfactory-oss/bytes@1.0.2': {}
-
   '@ai-swfactory-oss/bytes@2.0.0':
     dependencies:
       '@ai-swfactory-oss/fp': 2.0.0
-
-  '@ai-swfactory-oss/files@6.0.1':
-    dependencies:
-      '@ai-swfactory-oss/bytes': 1.0.2
 
   '@ai-swfactory-oss/files@8.0.0':
     dependencies:
@@ -123,12 +74,5 @@ snapshots:
   '@ai-swfactory-oss/terminal@3.0.0':
     dependencies:
       '@ai-swfactory-oss/fp': 2.0.0
-
-  '@ai-swfactory-oss/typescript@3.0.0':
-    dependencies:
-      '@ai-swfactory-oss/files': 6.0.1
-      typescript: 6.0.3
-
-  typescript@6.0.3: {}
 
   zod@4.6.7: {}
