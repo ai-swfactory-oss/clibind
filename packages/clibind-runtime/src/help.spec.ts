@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 
 import { helpText } from './help'
 import type { OpenCliTemplate } from './opencli'
@@ -385,12 +385,6 @@ Global options:
 `
 
 describe('help', () => {
-  let withHidden: readonly string[]
-
-  beforeAll(() => {
-    withHidden = [helpText(WITH_HIDDEN, ['--help']), helpText(WITH_HIDDEN, ['put', '--help'])]
-  })
-
   it('--help shows an input that may be left out in square brackets and shows a default', () => {
     expect(helpText(OPENCLI, ['calls', 'get', '--help'])).toBe(GET_HELP)
   })
@@ -418,8 +412,12 @@ describe('help', () => {
     expect(helpText(NOTES, ['add', '--help'])).toContain(EXIT_CODES)
   })
 
-  it('--help leaves out a hidden command and a hidden input', () => {
-    expect(withHidden).toStrictEqual([STORE_HELP, PUT_HELP])
+  it('--help leaves out a hidden command', () => {
+    expect(helpText(WITH_HIDDEN, ['--help'])).toBe(STORE_HELP)
+  })
+
+  it('--help of a command leaves out its hidden option and its hidden argument', () => {
+    expect(helpText(WITH_HIDDEN, ['put', '--help'])).toBe(PUT_HELP)
   })
 
   it('a description of two lines is indented to the column of its first line', () => {

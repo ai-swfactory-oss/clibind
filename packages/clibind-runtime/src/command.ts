@@ -145,7 +145,7 @@ export const readInputs = <I extends CommandInputs>(inputs: I, words: readonly s
   return isInputValues(inputs, values) ? ok(values) : err({ kind: 'unreadable-input' })
 }
 
-export const command = <Sdk, const I extends CommandInputs, T, F extends CommandFailure>(
+export const createCommand = <Sdk, const I extends CommandInputs, T, F extends CommandFailure>(
   definition: CommandDefinition<I, T, F>,
   run: (sdk: Sdk, input: InputValues<I>) => Promise<Result<T, F>>,
 ): Command<Sdk> => ({

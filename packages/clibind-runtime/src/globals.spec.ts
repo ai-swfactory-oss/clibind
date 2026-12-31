@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 
 import { type GlobalInputs, readGlobals } from './globals'
 
@@ -63,83 +63,81 @@ describe('the global options', () => {
     })
   })
 
-  it.each([
-    { argv: ['calls'], env: { CALLS_TIMEOUT: '30' }, error: { kind: 'missing-global-option', flag: '--account', env: 'CALLS_ACCOUNT' } },
-    {
-      argv: ['calls'],
-      env: { CALLS_ACCOUNT: 'acme', CALLS_TIMEOUT: 'soon' },
-      error: { kind: 'mistyped-global-option', flag: '--timeout', type: 'number', text: 'soon' },
-    },
-    { argv: ['calls', '--account'], env: ENV, error: { kind: 'global-option-without-value', flag: '--account' } },
-  ])('a global option that does not fit is refused as $error.kind', ({ argv, env, error }) => {
-    expect(readGlobals(GLOBALS, argv, env)).toStrictEqual({ config: { ok: false, error }, rest: ['calls'] })
+  it('a required global option found in neither its flag nor its variable is refused as missing', () => {
+    expect(readGlobals(GLOBALS, ['calls'], { CALLS_TIMEOUT: '30' })).toStrictEqual({
+      config: { ok: false, error: { kind: 'missing-global-option', flag: '--account', env: 'CALLS_ACCOUNT' } },
+      rest: ['calls'],
+    })
+  })
+
+  it('a number global option whose variable holds a word is refused as mistyped', () => {
+    expect(readGlobals(GLOBALS, ['calls'], { CALLS_ACCOUNT: 'acme', CALLS_TIMEOUT: 'soon' })).toStrictEqual({
+      config: { ok: false, error: { kind: 'mistyped-global-option', flag: '--timeout', type: 'number', text: 'soon' } },
+      rest: ['calls'],
+    })
+  })
+
+  it('a global option at the end of the words is refused as without a value', () => {
+    expect(readGlobals(GLOBALS, ['calls', '--account'], ENV)).toStrictEqual({
+      config: { ok: false, error: { kind: 'global-option-without-value', flag: '--account' } },
+      rest: ['calls'],
+    })
   })
 })
 
 describe('a global option that takes one of a list of words', () => {
-  let regions: readonly unknown[]
-
-  beforeAll(() => {
-    regions = [
-      readGlobals(CHOICE, ['--region', 'north'], {}),
-      readGlobals(CHOICE, [], { CALLS_REGION: 'south' }),
-      readGlobals(CHOICE, ['--region', 'east'], { CALLS_REGION: 'south' }),
-      readGlobals(CHOICE, [], { CALLS_REGION: 'North' }),
-    ].map(({ config }) => config)
+  it('a global with a choice passes a listed word from its flag', () => {
+    expect(readGlobals(CHOICE, ['--region', 'north'], {})).toStrictEqual({ config: { ok: true, value: { region: 'north' } }, rest: [] })
   })
 
-  it('a global with a choice passes a listed word and refuses another from its flag and from the environment', () => {
-    expect(regions).toStrictEqual([
-      { ok: true, value: { region: 'north' } },
-      { ok: true, value: { region: 'south' } },
-      { ok: false, error: { kind: 'unlisted-global-option', flag: '--region', values: ['north', 'south'], text: 'east' } },
-      { ok: false, error: { kind: 'unlisted-global-option', flag: '--region', values: ['north', 'south'], text: 'North' } },
-    ])
+  it('a global with a choice passes a listed word from the environment', () => {
+    expect(readGlobals(CHOICE, [], { CALLS_REGION: 'south' })).toStrictEqual({ config: { ok: true, value: { region: 'south' } }, rest: [] })
+  })
+
+  it('a global with a choice refuses another word from its flag, also when its variable holds a listed one', () => {
+    expect(readGlobals(CHOICE, ['--region', 'east'], { CALLS_REGION: 'south' })).toStrictEqual({
+      config: { ok: false, error: { kind: 'unlisted-global-option', flag: '--region', values: ['north', 'south'], text: 'east' } },
+      rest: [],
+    })
+  })
+
+  it('a global with a choice refuses a word from the environment that differs only in its case', () => {
+    expect(readGlobals(CHOICE, [], { CALLS_REGION: 'North' })).toStrictEqual({
+      config: { ok: false, error: { kind: 'unlisted-global-option', flag: '--region', values: ['north', 'south'], text: 'North' } },
+      rest: [],
+    })
   })
 })
 
 describe('the global options that may be left out', () => {
-  let timeouts: readonly unknown[]
-
-  beforeAll(() => {
-    timeouts = [
-      readGlobals(DEFAULTED, ['--timeout', '5'], { CALLS_TIMEOUT: '30' }),
-      readGlobals(DEFAULTED, [], { CALLS_TIMEOUT: '30' }),
-      readGlobals(DEFAULTED, [], {}),
-    ].map(({ config }) => config)
+  it('a defaulted global is read from its flag before the environment', () => {
+    expect(readGlobals(DEFAULTED, ['--timeout', '5'], { CALLS_TIMEOUT: '30' })).toStrictEqual({
+      config: { ok: true, value: { timeout: 5 } },
+      rest: [],
+    })
   })
 
-  it('a defaulted global is read from its flag, then from the environment, then from its default', () => {
-    expect(timeouts).toStrictEqual([
-      { ok: true, value: { timeout: 5 } },
-      { ok: true, value: { timeout: 30 } },
-      { ok: true, value: { timeout: 60 } },
-    ])
+  it('a defaulted global whose flag is absent is read from the environment', () => {
+    expect(readGlobals(DEFAULTED, [], { CALLS_TIMEOUT: '30' })).toStrictEqual({ config: { ok: true, value: { timeout: 30 } }, rest: [] })
   })
 
-  it.each([
-    { env: {}, region: { kind: 'absent' } },
-    { env: { CALLS_REGION: 'north' }, region: { kind: 'given', value: 'north' } },
-  ])('an optional global with the environment $env is $region.kind', ({ env, region }) => {
-    expect(readGlobals(OPTIONAL, [], env)).toStrictEqual({ config: { ok: true, value: { region } }, rest: [] })
+  it('a defaulted global found in neither its flag nor its variable holds its default', () => {
+    expect(readGlobals(DEFAULTED, [], {})).toStrictEqual({ config: { ok: true, value: { timeout: 60 } }, rest: [] })
+  })
+
+  it('an optional global found in neither its flag nor its variable is absent', () => {
+    expect(readGlobals(OPTIONAL, [], {})).toStrictEqual({ config: { ok: true, value: { region: { kind: 'absent' } } }, rest: [] })
+  })
+
+  it('an optional global whose variable is set is given with its value', () => {
+    expect(readGlobals(OPTIONAL, [], { CALLS_REGION: 'north' })).toStrictEqual({
+      config: { ok: true, value: { region: { kind: 'given', value: 'north' } } },
+      rest: [],
+    })
   })
 })
 
 describe('a global switch', () => {
-  let read: readonly unknown[]
-
-  beforeAll(() => {
-    read = [
-      readGlobals(SWITCHES, [], {}),
-      readGlobals(SWITCHES, [], { CALLS_VERBOSE: '1' }),
-      readGlobals(SWITCHES, [], { CALLS_VERBOSE: 'true' }),
-      readGlobals(SWITCHES, [], { CALLS_VERBOSE: '0' }),
-      readGlobals(SWITCHES, [], { CALLS_VERBOSE: 'false' }),
-      readGlobals(SWITCHES, ['--quiet'], { CALLS_VERBOSE: 'true' }),
-      readGlobals(SWITCHES, [], { CALLS_VERBOSE: 'yes' }),
-    ].map(({ config }) => config)
-  })
-
   it('a global switch leaves the word after it to the command', () => {
     expect(readGlobals(SWITCHES, ['--verbose', 'calls', '--', '--quiet'], {})).toStrictEqual({
       config: { ok: true, value: { verbose: true } },
@@ -147,16 +145,30 @@ describe('a global switch', () => {
     })
   })
 
-  it('a global switch that is not given is read from its variable, and refuses a value that is not one of the four', () => {
-    expect(read).toStrictEqual([
-      { ok: true, value: { verbose: false } },
-      { ok: true, value: { verbose: true } },
-      { ok: true, value: { verbose: true } },
-      { ok: true, value: { verbose: false } },
-      { ok: true, value: { verbose: false } },
-      { ok: true, value: { verbose: false } },
-      { ok: false, error: { kind: 'unlisted-variable', env: 'CALLS_VERBOSE', values: ['1', 'true', '0', 'false'] } },
-    ])
+  it('a global switch found in neither its flags nor its variable holds its default', () => {
+    expect(readGlobals(SWITCHES, [], {})).toStrictEqual({ config: { ok: true, value: { verbose: false } }, rest: [] })
+  })
+
+  it.each(['1', 'true'])('a global switch whose variable holds %s is on', text => {
+    expect(readGlobals(SWITCHES, [], { CALLS_VERBOSE: text })).toStrictEqual({ config: { ok: true, value: { verbose: true } }, rest: [] })
+  })
+
+  it.each(['0', 'false'])('a global switch whose variable holds %s is off', text => {
+    expect(readGlobals(SWITCHES, [], { CALLS_VERBOSE: text })).toStrictEqual({ config: { ok: true, value: { verbose: false } }, rest: [] })
+  })
+
+  it('the negation of a global switch wins over its variable', () => {
+    expect(readGlobals(SWITCHES, ['--quiet'], { CALLS_VERBOSE: 'true' })).toStrictEqual({
+      config: { ok: true, value: { verbose: false } },
+      rest: [],
+    })
+  })
+
+  it('a global switch refuses a variable that holds none of the four accepted words', () => {
+    expect(readGlobals(SWITCHES, [], { CALLS_VERBOSE: 'yes' })).toStrictEqual({
+      config: { ok: false, error: { kind: 'unlisted-variable', env: 'CALLS_VERBOSE', values: ['1', 'true', '0', 'false'] } },
+      rest: [],
+    })
   })
 })
 

@@ -1,508 +1,1098 @@
 import { createMemoryFiles } from '@ai-swfactory-oss/files/memory'
-import { createMemoryOwnProcess } from '@ai-swfactory-oss/process/memory'
-import type { TerminalStream } from '@ai-swfactory-oss/terminal'
-import { createMemoryTerminal } from '@ai-swfactory-oss/terminal/memory'
+import { createMemoryOwnProcess, type MemoryOwnProcess } from '@ai-swfactory-oss/process/memory'
+import type { TerminalState } from '@ai-swfactory-oss/terminal'
+import { createMemoryTerminal, type MemoryTerminal } from '@ai-swfactory-oss/terminal/memory'
 import { assert, beforeAll, describe, expect, it } from 'vitest'
 
-import { createClibindRuntime } from './main'
+import type { GlobalInputs } from './globals'
+import { type CommandArgument, createClibindRuntime, type MainInput } from './main'
+import type { Report } from './progress'
 
-interface Case {
-  readonly name: string
-  readonly argv: readonly string[]
-  readonly closed: readonly TerminalStream[]
+const INSTALLED = createMemoryFiles({
+  entries: [{ path: 'calls/package.json', kind: 'file', content: btoa('{"name":"calls","version":"1.2.3"}'), executable: false, links: 1 }],
+})
+assert(INSTALLED.kind === 'files', 'the initial tree is refused')
+const { files } = INSTALLED
+
+const OPEN: TerminalState = { input: '', output: [], closed: [], writes: { kind: 'immediate' } }
+
+let terminal: MemoryTerminal
+let process: MemoryOwnProcess
+
+const CALLS = {
+  argv: [],
+  env: { CALLS_ACCOUNT: 'acme' },
+  versionFrom: { packageName: 'calls', fromPath: 'calls/dist/cli.js' },
+  opencli: {
+    opencli: '0.1',
+    info: { title: 'calls' },
+    command: {
+      name: 'calls',
+      description: 'Reads calls.',
+      hidden: false,
+      options: [],
+      arguments: [],
+      commands: [],
+      exitCodes: [],
+      metadata: [],
+    },
+  },
+  globals: { account: { kind: 'option', flag: '--account', env: 'CALLS_ACCOUNT', type: 'string', presence: { kind: 'required' } } },
+} satisfies MainInput<GlobalInputs>
+
+interface Account {
+  readonly account: string
 }
 
-const CASES: readonly Case[] = [
-  { name: 'list', argv: ['calls', 'list', '42', '--limit', '5', '--missed'], closed: [] },
-  { name: 'switch absent', argv: ['calls', 'list', 'acme', '--limit', '5'], closed: [] },
-  { name: 'calls', argv: ['calls'], closed: [] },
-  { name: 'dashed argument', argv: ['calls', 'get', '--', '-call-1'], closed: [] },
-  { name: 'help argument', argv: ['calls', 'get', '--', '--help'], closed: [] },
-  { name: 'lines', argv: ['numbers', 'list'], closed: [] },
-  { name: 'exit code', argv: ['numbers', 'release'], closed: [] },
-  { name: 'json failure', argv: ['calls', 'lost'], closed: [] },
-  { name: 'text failure', argv: ['numbers', 'lost'], closed: [] },
-  { name: 'mistyped', argv: ['calls', 'list', 'acme', '--limit', 'five', '--account', 'closed'], closed: [] },
-  { name: 'unlisted', argv: ['calls', 'sort', '--state', 'Open', '--account', 'closed'], closed: [] },
-  { name: 'unknown command', argv: ['numbers', 'delete', '--account', 'closed'], closed: [] },
-  { name: 'refused config', argv: ['calls', '--account', 'closed'], closed: [] },
-  { name: 'crash', argv: ['calls', 'crash'], closed: [] },
-  { name: 'broken pipe', argv: ['calls'], closed: ['stdout'] },
-  { name: 'closed stderr', argv: ['numbers', 'lost'], closed: ['stderr'] },
-  { name: 'version', argv: ['--version', '--account', 'closed'], closed: [] },
+const CALLS_COMMANDS: readonly CommandArgument<Account>[] = [
+  command =>
+    command({ words: ['calls'], input: {}, output: 'json', exits: [] }, async sdk => ({
+      ok: true,
+      value: await Promise.resolve(sdk),
+    })),
+  command =>
+    command(
+      {
+        words: ['calls', 'list'],
+        input: {
+          account: { kind: 'positional', type: 'string', presence: { kind: 'required' } },
+          limit: { kind: 'option', flag: '--limit', type: 'number', presence: { kind: 'required' } },
+          missed: { kind: 'switch', flag: '--missed', default: false, negation: { kind: 'none' } },
+        },
+        output: 'json',
+        exits: [],
+      },
+      async (_, input) => ({ ok: true, value: await Promise.resolve(input) }),
+    ),
+  command =>
+    command(
+      {
+        words: ['calls', 'get'],
+        input: { id: { kind: 'positional', type: 'string', presence: { kind: 'required' } } },
+        output: 'json',
+        exits: [],
+      },
+      async (_, input) => ({ ok: true, value: await Promise.resolve(input.id) }),
+    ),
+  command =>
+    command(
+      {
+        words: ['calls', 'sort'],
+        input: {
+          state: {
+            kind: 'option',
+            flag: '--state',
+            type: { kind: 'choice', values: ['open', 'closed'] },
+            presence: { kind: 'required' },
+          },
+        },
+        output: 'json',
+        exits: [],
+      },
+      async (_, input) => ({ ok: true, value: await Promise.resolve(input.state) }),
+    ),
+  command =>
+    command({ words: ['calls', 'lost'], input: {}, output: 'json', exits: [] }, async () => ({
+      ok: false,
+      error: await Promise.resolve({ kind: 'not-found', message: 'there is no such call', id: 'call-9' }),
+    })),
+  command =>
+    command({ words: ['calls', 'crash'], input: {}, output: 'json', exits: [] }, async () => {
+      await Promise.resolve()
+      throw new Error('a secret detail')
+    }),
+  command =>
+    command({ words: ['numbers', 'list'], input: {}, output: 'lines', exits: [] }, async () => ({
+      ok: true,
+      value: await Promise.resolve(['+15550100', '+15550101']),
+    })),
+  command =>
+    command({ words: ['numbers', 'release'], input: {}, output: 'exit-code', exits: [] }, async () => ({
+      ok: true,
+      value: await Promise.resolve(null),
+    })),
+  command =>
+    command({ words: ['numbers', 'lost'], input: {}, output: 'exit-code', exits: [] }, async () => ({
+      ok: false,
+      error: await Promise.resolve({ kind: 'offline', message: 'the exchange is offline' }),
+    })),
 ]
 
 describe('main', () => {
-  let runs: Readonly<Record<string, unknown>>
-
-  beforeAll(async () => {
-    const created = createMemoryFiles({
-      entries: [
-        {
-          path: 'calls/package.json',
-          kind: 'file',
-          content: btoa('{"name":"calls","version":"1.2.3"}'),
-          executable: false,
-          links: 1,
-        },
-      ],
+  describe('a command declaring a string positional, a number option and a switch', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...CALLS, argv: ['calls', 'list', '42', '--limit', '5', '--missed'] },
+        config => ({ ok: true, value: config }),
+        ...CALLS_COMMANDS,
+      )
     })
-    assert(created.kind === 'files', 'the initial tree is refused')
-    const { files } = created
-    const entries = await Promise.all(
-      CASES.map(async ({ name, argv, closed }) => {
-        const terminal = createMemoryTerminal({ input: '', output: [], closed, writes: { kind: 'immediate' } })
-        const process = createMemoryOwnProcess({ exitCodes: [] })
-        await createClibindRuntime({ ports: { terminal, process, files } }).main(
-          {
-            argv,
-            env: { CALLS_ACCOUNT: 'acme' },
-            versionFrom: { packageName: 'calls', fromPath: 'calls/dist/cli.js' },
-            opencli: {
-              opencli: '0.1',
-              info: { title: 'calls' },
-              command: {
-                name: 'calls',
-                description: 'Reads calls.',
-                hidden: false,
-                options: [],
-                arguments: [],
-                commands: [],
-                exitCodes: [],
-                metadata: [],
-              },
-            },
-            globals: {
-              account: { kind: 'option', flag: '--account', env: 'CALLS_ACCOUNT', type: 'string', presence: { kind: 'required' } },
-            },
-          },
-          config =>
-            config.account === 'closed'
-              ? { ok: false, error: { kind: 'bad-account', message: 'the account closed cannot be used' } }
-              : { ok: true, value: config },
-          command =>
-            command({ words: ['calls'], input: {}, output: 'json', exits: [] }, async sdk => ({
-              ok: true,
-              value: await Promise.resolve(sdk),
-            })),
-          command =>
-            command(
-              {
-                words: ['calls', 'list'],
-                input: {
-                  account: { kind: 'positional', type: 'string', presence: { kind: 'required' } },
-                  limit: { kind: 'option', flag: '--limit', type: 'number', presence: { kind: 'required' } },
-                  missed: { kind: 'switch', flag: '--missed', default: false, negation: { kind: 'none' } },
-                },
-                output: 'json',
-                exits: [],
-              },
-              async (_, input) => ({ ok: true, value: await Promise.resolve(input) }),
-            ),
-          command =>
-            command(
-              {
-                words: ['calls', 'get'],
-                input: { id: { kind: 'positional', type: 'string', presence: { kind: 'required' } } },
-                output: 'json',
-                exits: [],
-              },
-              async (_, input) => ({ ok: true, value: await Promise.resolve(input.id) }),
-            ),
-          command =>
-            command(
-              {
-                words: ['calls', 'sort'],
-                input: {
-                  state: {
-                    kind: 'option',
-                    flag: '--state',
-                    type: { kind: 'choice', values: ['open', 'closed'] },
-                    presence: { kind: 'required' },
-                  },
-                },
-                output: 'json',
-                exits: [],
-              },
-              async (_, input) => ({ ok: true, value: await Promise.resolve(input.state) }),
-            ),
-          command =>
-            command({ words: ['calls', 'lost'], input: {}, output: 'json', exits: [] }, async () => ({
-              ok: false,
-              error: await Promise.resolve({ kind: 'not-found', message: 'there is no such call', id: 'call-9' }),
-            })),
-          command =>
-            command({ words: ['calls', 'crash'], input: {}, output: 'json', exits: [] }, async () => {
-              await Promise.resolve()
-              throw new Error('a secret detail')
-            }),
-          command =>
-            command({ words: ['numbers', 'list'], input: {}, output: 'lines', exits: [] }, async () => ({
-              ok: true,
-              value: await Promise.resolve(['+15550100', '+15550101']),
-            })),
-          command =>
-            command({ words: ['numbers', 'release'], input: {}, output: 'exit-code', exits: [] }, async () => ({
-              ok: true,
-              value: await Promise.resolve(null),
-            })),
-          command =>
-            command({ words: ['numbers', 'lost'], input: {}, output: 'exit-code', exits: [] }, async () => ({
-              ok: false,
-              error: await Promise.resolve({ kind: 'offline', message: 'the exchange is offline' }),
-            })),
-        )
-        return [name, { exitCodes: process.state().exitCodes, output: terminal.state().output }] as const
-      }),
-    )
-    runs = Object.fromEntries(entries)
-  })
 
-  it('a command declaring a string positional, a number option and a switch receives those values with those types', () => {
-    expect(runs.list).toStrictEqual({
-      exitCodes: [0],
-      output: [{ stream: 'stdout', text: '{"account":"42","limit":5,"missed":true}\n' }],
+    it('writes those values with those types to stdout', () => {
+      expect(terminal.state().output).toStrictEqual([{ stream: 'stdout', text: '{"account":"42","limit":5,"missed":true}\n' }])
+    })
+
+    it('exits 0', () => {
+      expect(process.state().exitCodes).toStrictEqual([0])
     })
   })
 
-  it('a switch that is not given is false', () => {
-    expect(runs['switch absent']).toStrictEqual({
-      exitCodes: [0],
-      output: [{ stream: 'stdout', text: '{"account":"acme","limit":5,"missed":false}\n' }],
+  describe('a switch that is not given', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...CALLS, argv: ['calls', 'list', 'acme', '--limit', '5'] },
+        config => ({ ok: true, value: config }),
+        ...CALLS_COMMANDS,
+      )
+    })
+
+    it('is false in the result on stdout', () => {
+      expect(terminal.state().output).toStrictEqual([{ stream: 'stdout', text: '{"account":"acme","limit":5,"missed":false}\n' }])
+    })
+
+    it('exits 0', () => {
+      expect(process.state().exitCodes).toStrictEqual([0])
     })
   })
 
-  it('with commands calls and calls list declared, argv calls runs calls with the sdk made from the config', () => {
-    expect(runs.calls).toStrictEqual({ exitCodes: [0], output: [{ stream: 'stdout', text: '{"account":"acme"}\n' }] })
-  })
+  describe('argv calls with the commands calls and calls list declared', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...CALLS, argv: ['calls'] },
+        config => ({ ok: true, value: config }),
+        ...CALLS_COMMANDS,
+      )
+    })
 
-  it('calls get -- -call-1 passes -call-1 as the id', () => {
-    expect(runs['dashed argument']).toStrictEqual({ exitCodes: [0], output: [{ stream: 'stdout', text: '"-call-1"\n' }] })
-  })
+    it('runs calls with the sdk made from the config', () => {
+      expect(terminal.state().output).toStrictEqual([{ stream: 'stdout', text: '{"account":"acme"}\n' }])
+    })
 
-  it('after a double dash a flag of the runtime is a positional', () => {
-    expect(runs['help argument']).toStrictEqual({ exitCodes: [0], output: [{ stream: 'stdout', text: '"--help"\n' }] })
-  })
-
-  it('a lines result is written to stdout as one line per string', () => {
-    expect(runs.lines).toStrictEqual({ exitCodes: [0], output: [{ stream: 'stdout', text: '+15550100\n+15550101\n' }] })
-  })
-
-  it('main records its exit code in a memory own process', () => {
-    expect(runs['exit code']).toStrictEqual({ exitCodes: [0], output: [] })
-  })
-
-  it('a failure in the json form writes its kind, message and other fields under error to stderr', () => {
-    expect(runs['json failure']).toStrictEqual({
-      exitCodes: [1],
-      output: [{ stream: 'stderr', text: '{"error":{"kind":"not-found","message":"there is no such call","id":"call-9"}}\n' }],
+    it('exits 0', () => {
+      expect(process.state().exitCodes).toStrictEqual([0])
     })
   })
 
-  it('a failure whose kind declares no code writes its message to stderr and exits 1', () => {
-    expect(runs['text failure']).toStrictEqual({ exitCodes: [1], output: [{ stream: 'stderr', text: 'the exchange is offline\n' }] })
-  })
+  describe('calls get -- -call-1', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...CALLS, argv: ['calls', 'get', '--', '-call-1'] },
+        config => ({ ok: true, value: config }),
+        ...CALLS_COMMANDS,
+      )
+    })
 
-  it('a number option given a non-number writes the usage message to stderr, exits 64 and calls no operation', () => {
-    expect(runs.mistyped).toStrictEqual({
-      exitCodes: [64],
-      output: [{ stream: 'stderr', text: "the option --limit takes a number, not 'five'\n" }],
+    it('passes -call-1 as the id', () => {
+      expect(terminal.state().output).toStrictEqual([{ stream: 'stdout', text: '"-call-1"\n' }])
+    })
+
+    it('exits 0', () => {
+      expect(process.state().exitCodes).toStrictEqual([0])
     })
   })
 
-  it('an option given a word outside its choice exits 64 and creates no sdk', () => {
-    expect(runs.unlisted).toStrictEqual({
-      exitCodes: [64],
-      output: [{ stream: 'stderr', text: "the option --state takes one of 'open', 'closed', not 'Open'\n" }],
+  describe('a flag of the runtime after a double dash', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...CALLS, argv: ['calls', 'get', '--', '--help'] },
+        config => ({ ok: true, value: config }),
+        ...CALLS_COMMANDS,
+      )
+    })
+
+    it('is read as a positional', () => {
+      expect(terminal.state().output).toStrictEqual([{ stream: 'stdout', text: '"--help"\n' }])
+    })
+
+    it('exits 0', () => {
+      expect(process.state().exitCodes).toStrictEqual([0])
     })
   })
 
-  it('an argv that matches no command is a usage error and creates no sdk', () => {
-    expect(runs['unknown command']).toStrictEqual({
-      exitCodes: [64],
-      output: [{ stream: 'stderr', text: "no command matches 'numbers delete'\n" }],
+  describe('a lines result', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...CALLS, argv: ['numbers', 'list'] },
+        config => ({ ok: true, value: config }),
+        ...CALLS_COMMANDS,
+      )
+    })
+
+    it('is written to stdout as one line per string', () => {
+      expect(terminal.state().output).toStrictEqual([{ stream: 'stdout', text: '+15550100\n+15550101\n' }])
+    })
+
+    it('exits 0', () => {
+      expect(process.state().exitCodes).toStrictEqual([0])
     })
   })
 
-  it('a createSdk that refuses its config writes the message to stderr and exits 64', () => {
-    expect(runs['refused config']).toStrictEqual({
-      exitCodes: [64],
-      output: [{ stream: 'stderr', text: 'the account closed cannot be used\n' }],
+  describe('an exit-code result', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...CALLS, argv: ['numbers', 'release'] },
+        config => ({ ok: true, value: config }),
+        ...CALLS_COMMANDS,
+      )
+    })
+
+    it('writes nothing', () => {
+      expect(terminal.state().output).toStrictEqual([])
+    })
+
+    it('exits 0', () => {
+      expect(process.state().exitCodes).toStrictEqual([0])
     })
   })
 
-  it('an operation whose promise rejects writes the fixed defect message to stderr and exits 1', () => {
-    expect(runs.crash).toStrictEqual({
-      exitCodes: [1],
-      output: [{ stream: 'stderr', text: 'the command stopped on an unexpected error\n' }],
+  describe('a failure in the json form', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...CALLS, argv: ['calls', 'lost'] },
+        config => ({ ok: true, value: config }),
+        ...CALLS_COMMANDS,
+      )
+    })
+
+    it('writes its kind, message and other fields under error to stderr', () => {
+      expect(terminal.state().output).toStrictEqual([
+        { stream: 'stderr', text: '{"error":{"kind":"not-found","message":"there is no such call","id":"call-9"}}\n' },
+      ])
+    })
+
+    it('exits 1', () => {
+      expect(process.state().exitCodes).toStrictEqual([1])
     })
   })
 
-  it('a broken pipe while writing a result exits 141', () => {
-    expect(runs['broken pipe']).toStrictEqual({ exitCodes: [141], output: [] })
+  describe('a failure whose kind declares no code', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...CALLS, argv: ['numbers', 'lost'] },
+        config => ({ ok: true, value: config }),
+        ...CALLS_COMMANDS,
+      )
+    })
+
+    it('writes its message to stderr', () => {
+      expect(terminal.state().output).toStrictEqual([{ stream: 'stderr', text: 'the exchange is offline\n' }])
+    })
+
+    it('exits 1', () => {
+      expect(process.state().exitCodes).toStrictEqual([1])
+    })
   })
 
-  it('a failure keeps its exit code when stderr is closed', () => {
-    expect(runs['closed stderr']).toStrictEqual({ exitCodes: [1], output: [] })
+  describe('a number option given a non-number', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...CALLS, argv: ['calls', 'list', 'acme', '--limit', 'five', '--account', 'closed'] },
+        () => ({ ok: false, error: { kind: 'created', message: 'the sdk was created' } }),
+        ...CALLS_COMMANDS,
+      )
+    })
+
+    it('writes the usage message to stderr and creates no sdk', () => {
+      expect(terminal.state().output).toStrictEqual([{ stream: 'stderr', text: "the option --limit takes a number, not 'five'\n" }])
+    })
+
+    it('exits 64', () => {
+      expect(process.state().exitCodes).toStrictEqual([64])
+    })
   })
 
-  it('--version prints the version to stdout, exits 0 and creates no sdk', () => {
-    expect(runs.version).toStrictEqual({ exitCodes: [0], output: [{ stream: 'stdout', text: '1.2.3\n' }] })
+  describe('an option given a word outside its choice', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...CALLS, argv: ['calls', 'sort', '--state', 'Open', '--account', 'closed'] },
+        () => ({ ok: false, error: { kind: 'created', message: 'the sdk was created' } }),
+        ...CALLS_COMMANDS,
+      )
+    })
+
+    it('writes the usage message to stderr and creates no sdk', () => {
+      expect(terminal.state().output).toStrictEqual([
+        { stream: 'stderr', text: "the option --state takes one of 'open', 'closed', not 'Open'\n" },
+      ])
+    })
+
+    it('exits 64', () => {
+      expect(process.state().exitCodes).toStrictEqual([64])
+    })
+  })
+
+  describe('an argv that matches no command', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...CALLS, argv: ['numbers', 'delete', '--account', 'closed'] },
+        () => ({ ok: false, error: { kind: 'created', message: 'the sdk was created' } }),
+        ...CALLS_COMMANDS,
+      )
+    })
+
+    it('writes a usage error to stderr and creates no sdk', () => {
+      expect(terminal.state().output).toStrictEqual([{ stream: 'stderr', text: "no command matches 'numbers delete'\n" }])
+    })
+
+    it('exits 64', () => {
+      expect(process.state().exitCodes).toStrictEqual([64])
+    })
+  })
+
+  describe('a createSdk that refuses its config', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...CALLS, argv: ['calls', '--account', 'closed'] },
+        config => ({ ok: false, error: { kind: 'bad-account', message: `the account ${config.account} cannot be used` } }),
+        ...CALLS_COMMANDS,
+      )
+    })
+
+    it('writes the message of the refusal to stderr', () => {
+      expect(terminal.state().output).toStrictEqual([{ stream: 'stderr', text: 'the account closed cannot be used\n' }])
+    })
+
+    it('exits 64', () => {
+      expect(process.state().exitCodes).toStrictEqual([64])
+    })
+  })
+
+  describe('an operation whose promise rejects', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...CALLS, argv: ['calls', 'crash'] },
+        config => ({ ok: true, value: config }),
+        ...CALLS_COMMANDS,
+      )
+    })
+
+    it('writes the fixed defect message to stderr', () => {
+      expect(terminal.state().output).toStrictEqual([{ stream: 'stderr', text: 'the command stopped on an unexpected error\n' }])
+    })
+
+    it('exits 1', () => {
+      expect(process.state().exitCodes).toStrictEqual([1])
+    })
+  })
+
+  describe('--version', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...CALLS, argv: ['--version', '--account', 'closed'] },
+        () => ({ ok: false, error: { kind: 'created', message: 'the sdk was created' } }),
+        ...CALLS_COMMANDS,
+      )
+    })
+
+    it('prints the version to stdout and creates no sdk', () => {
+      expect(terminal.state().output).toStrictEqual([{ stream: 'stdout', text: '1.2.3\n' }])
+    })
+
+    it('exits 0', () => {
+      expect(process.state().exitCodes).toStrictEqual([0])
+    })
   })
 })
 
-const SETTING_CASES: readonly { readonly argv: readonly string[]; readonly env: Readonly<Record<string, string>> }[] = [
-  { argv: ['calls'], env: { CALLS_PIN: 'a-secret' } },
-  { argv: ['numbers'], env: {} },
-  { argv: ['calls'], env: { CALLS_PIN: '42' } },
+const INPUT_COMMANDS: readonly CommandArgument<Account>[] = [
+  command =>
+    command(
+      {
+        words: ['calls', 'sort'],
+        input: {
+          order: { kind: 'positional', type: { kind: 'choice', values: ['up', 'down'] }, presence: { kind: 'required' } },
+          state: { kind: 'option', flag: '--state', type: { kind: 'choice', values: ['open', 'closed'] }, presence: { kind: 'required' } },
+        },
+        output: 'json',
+        exits: [],
+      },
+      (_, input) => {
+        const words: readonly ['up' | 'down', 'open' | 'closed'] = [input.order, input.state]
+        return Promise.resolve({ ok: true, value: words })
+      },
+    ),
+  command =>
+    command(
+      {
+        words: ['calls', 'search'],
+        input: {
+          since: { kind: 'option', flag: '--since', type: 'string', presence: { kind: 'optional' } },
+          limit: { kind: 'option', flag: '--limit', type: 'number', presence: { kind: 'defaulted', value: 20 } },
+        },
+        output: 'json',
+        exits: [],
+      },
+      (_, input) => Promise.resolve({ ok: true, value: input }),
+    ),
+  command =>
+    command(
+      {
+        words: ['calls', 'print'],
+        input: {
+          color: { kind: 'switch', flag: '--color', default: true, negation: { kind: 'flag', flag: '--no-color' } },
+          missed: { kind: 'switch', flag: '--missed', default: false, negation: { kind: 'none' } },
+        },
+        output: 'json',
+        exits: [],
+      },
+      (_, input) => Promise.resolve({ ok: true, value: input }),
+    ),
+  command =>
+    command(
+      {
+        words: ['calls', 'get'],
+        input: {
+          id: { kind: 'positional', type: 'string', presence: { kind: 'required' } },
+          page: { kind: 'positional', type: 'number', presence: { kind: 'optional' } },
+        },
+        output: 'json',
+        exits: [],
+      },
+      (_, input) => Promise.resolve({ ok: true, value: input }),
+    ),
+]
+
+describe('main passes the inputs of a command to its operation', () => {
+  describe('a listed word for a positional and an option with a choice', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...CALLS, argv: ['calls', 'sort', 'up', '--state', 'open'] },
+        config => ({ ok: true, value: config }),
+        ...INPUT_COMMANDS,
+      )
+    })
+
+    it('is passed to the operation', () => {
+      expect(terminal.state().output).toStrictEqual([{ stream: 'stdout', text: '["up","open"]\n' }])
+    })
+  })
+
+  describe('an optional and a defaulted option that are left out', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...CALLS, argv: ['calls', 'search'] },
+        config => ({ ok: true, value: config }),
+        ...INPUT_COMMANDS,
+      )
+    })
+
+    it('are passed as absent and as the default', () => {
+      expect(terminal.state().output).toStrictEqual([{ stream: 'stdout', text: '{"since":{"kind":"absent"},"limit":20}\n' }])
+    })
+  })
+
+  describe('an optional option that is given', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...CALLS, argv: ['calls', 'search', '--since', '2026-01-01'] },
+        config => ({ ok: true, value: config }),
+        ...INPUT_COMMANDS,
+      )
+    })
+
+    it('is passed as given with its value', () => {
+      expect(terminal.state().output).toStrictEqual([
+        { stream: 'stdout', text: '{"since":{"kind":"given","value":"2026-01-01"},"limit":20}\n' },
+      ])
+    })
+  })
+
+  describe('an optional option given the empty string', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...CALLS, argv: ['calls', 'search', '--since', ''] },
+        config => ({ ok: true, value: config }),
+        ...INPUT_COMMANDS,
+      )
+    })
+
+    it('is passed as given with the empty string', () => {
+      expect(terminal.state().output).toStrictEqual([{ stream: 'stdout', text: '{"since":{"kind":"given","value":""},"limit":20}\n' }])
+    })
+  })
+
+  describe('a defaulted option that is given', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...CALLS, argv: ['calls', 'search', '--limit', '5'] },
+        config => ({ ok: true, value: config }),
+        ...INPUT_COMMANDS,
+      )
+    })
+
+    it('is passed as given', () => {
+      expect(terminal.state().output).toStrictEqual([{ stream: 'stdout', text: '{"since":{"kind":"absent"},"limit":5}\n' }])
+    })
+  })
+
+  describe('a switch that is not given', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...CALLS, argv: ['calls', 'print'] },
+        config => ({ ok: true, value: config }),
+        ...INPUT_COMMANDS,
+      )
+    })
+
+    it('holds its default', () => {
+      expect(terminal.state().output).toStrictEqual([{ stream: 'stdout', text: '{"color":true,"missed":false}\n' }])
+    })
+  })
+
+  describe('a switch that is on by default and whose flag is given', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...CALLS, argv: ['calls', 'print', '--color'] },
+        config => ({ ok: true, value: config }),
+        ...INPUT_COMMANDS,
+      )
+    })
+
+    it('stays on', () => {
+      expect(terminal.state().output).toStrictEqual([{ stream: 'stdout', text: '{"color":true,"missed":false}\n' }])
+    })
+  })
+
+  describe('a switch whose negation is given', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...CALLS, argv: ['calls', 'print', '--no-color'] },
+        config => ({ ok: true, value: config }),
+        ...INPUT_COMMANDS,
+      )
+    })
+
+    it('is off', () => {
+      expect(terminal.state().output).toStrictEqual([{ stream: 'stdout', text: '{"color":false,"missed":false}\n' }])
+    })
+  })
+
+  describe('a negation after the flag of the switch', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...CALLS, argv: ['calls', 'print', '--color', '--no-color'] },
+        config => ({ ok: true, value: config }),
+        ...INPUT_COMMANDS,
+      )
+    })
+
+    it('turns it off', () => {
+      expect(terminal.state().output).toStrictEqual([{ stream: 'stdout', text: '{"color":false,"missed":false}\n' }])
+    })
+  })
+
+  describe('a flag after the negation of the switch', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...CALLS, argv: ['calls', 'print', '--no-color', '--color'] },
+        config => ({ ok: true, value: config }),
+        ...INPUT_COMMANDS,
+      )
+    })
+
+    it('turns it on', () => {
+      expect(terminal.state().output).toStrictEqual([{ stream: 'stdout', text: '{"color":true,"missed":false}\n' }])
+    })
+  })
+
+  describe('a switch that is off by default and whose flag is given', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...CALLS, argv: ['calls', 'print', '--missed'] },
+        config => ({ ok: true, value: config }),
+        ...INPUT_COMMANDS,
+      )
+    })
+
+    it('is on', () => {
+      expect(terminal.state().output).toStrictEqual([{ stream: 'stdout', text: '{"color":true,"missed":true}\n' }])
+    })
+  })
+
+  describe('an optional positional that is left out', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...CALLS, argv: ['calls', 'get', 'call-1'] },
+        config => ({ ok: true, value: config }),
+        ...INPUT_COMMANDS,
+      )
+    })
+
+    it('is passed as absent', () => {
+      expect(terminal.state().output).toStrictEqual([{ stream: 'stdout', text: '{"id":"call-1","page":{"kind":"absent"}}\n' }])
+    })
+  })
+
+  describe('an optional positional that is given', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...CALLS, argv: ['calls', 'get', 'call-1', '2'] },
+        config => ({ ok: true, value: config }),
+        ...INPUT_COMMANDS,
+      )
+    })
+
+    it('is passed as given with its value', () => {
+      expect(terminal.state().output).toStrictEqual([{ stream: 'stdout', text: '{"id":"call-1","page":{"kind":"given","value":2}}\n' }])
+    })
+  })
+})
+
+const PIN = {
+  ...CALLS,
+  globals: { pin: { kind: 'environment', env: 'CALLS_PIN', type: 'number', presence: { kind: 'required' } } },
+} satisfies MainInput<GlobalInputs>
+
+interface Pin {
+  readonly pin: number
+}
+
+const PIN_COMMANDS: readonly CommandArgument<Pin>[] = [
+  command => command({ words: ['calls'], input: {}, output: 'json', exits: [] }, sdk => Promise.resolve({ ok: true, value: sdk })),
 ]
 
 describe('main with a setting that is read only from the environment', () => {
-  let mistyped: readonly unknown[]
-  let unknown: readonly unknown[]
-  let given: readonly unknown[]
+  describe('a number environment global given a non-number', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...PIN, argv: ['calls'], env: { CALLS_PIN: 'a-secret' } },
+        config => ({ ok: true, value: config }),
+        ...PIN_COMMANDS,
+      )
+    })
 
-  beforeAll(async () => {
-    const created = createMemoryFiles({ entries: [] })
-    assert(created.kind === 'files', 'the empty tree is refused')
-    const { files } = created
-    const runs = await Promise.all(
-      SETTING_CASES.map(async ({ argv, env }) => {
-        const terminal = createMemoryTerminal({ input: '', output: [], closed: [], writes: { kind: 'immediate' } })
-        const process = createMemoryOwnProcess({ exitCodes: [] })
-        await createClibindRuntime({ ports: { terminal, process, files } }).main(
-          {
-            argv,
-            env,
-            versionFrom: { packageName: 'calls', fromPath: 'calls/dist/cli.js' },
-            opencli: {
-              opencli: '0.1',
-              info: { title: 'calls' },
-              command: {
-                name: 'calls',
-                description: 'Reads calls.',
-                hidden: false,
-                options: [],
-                arguments: [],
-                commands: [],
-                exitCodes: [],
-                metadata: [],
-              },
-            },
-            globals: { pin: { kind: 'environment', env: 'CALLS_PIN', type: 'number', presence: { kind: 'required' } } },
-          },
-          config => ({ ok: true, value: config }),
-          command =>
-            command({ words: ['calls'], input: {}, output: 'json', exits: [] }, async sdk => ({
-              ok: true,
-              value: await Promise.resolve(sdk),
-            })),
-        )
-        return { exitCodes: process.state().exitCodes, output: terminal.state().output }
-      }),
-    )
-    mistyped = runs.slice(0, 1)
-    unknown = runs.slice(1, 2)
-    given = runs.slice(2)
+    it('writes a message to stderr that does not contain the value', () => {
+      expect(terminal.state().output).toStrictEqual([
+        { stream: 'stderr', text: 'the environment variable CALLS_PIN does not hold a number\n' },
+      ])
+    })
+
+    it('exits 64', () => {
+      expect(process.state().exitCodes).toStrictEqual([64])
+    })
   })
 
-  it('a number environment global given a non-number exits 64 and the message does not contain the value', () => {
-    expect(mistyped).toStrictEqual([
-      { exitCodes: [64], output: [{ stream: 'stderr', text: 'the environment variable CALLS_PIN does not hold a number\n' }] },
-    ])
+  describe('an unknown command with a required global missing', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...PIN, argv: ['numbers'], env: {} },
+        config => ({ ok: true, value: config }),
+        ...PIN_COMMANDS,
+      )
+    })
+
+    it('writes a message to stderr that names the command', () => {
+      expect(terminal.state().output).toStrictEqual([{ stream: 'stderr', text: "no command matches 'numbers'\n" }])
+    })
+
+    it('exits 64', () => {
+      expect(process.state().exitCodes).toStrictEqual([64])
+    })
   })
 
-  it('an unknown command with a required global missing exits 64 with a message naming the command', () => {
-    expect(unknown).toStrictEqual([{ exitCodes: [64], output: [{ stream: 'stderr', text: "no command matches 'numbers'\n" }] }])
-  })
+  describe('a number environment global given a number', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...PIN, argv: ['calls'], env: { CALLS_PIN: '42' } },
+        config => ({ ok: true, value: config }),
+        ...PIN_COMMANDS,
+      )
+    })
 
-  it('a number environment global reaches the sdk as a number', () => {
-    expect(given).toStrictEqual([{ exitCodes: [0], output: [{ stream: 'stdout', text: '{"pin":42}\n' }] }])
+    it('reaches the sdk as a number', () => {
+      expect(terminal.state().output).toStrictEqual([{ stream: 'stdout', text: '{"pin":42}\n' }])
+    })
+
+    it('exits 0', () => {
+      expect(process.state().exitCodes).toStrictEqual([0])
+    })
   })
 })
 
-const STREAM_CASES: readonly Case[] = [
-  { name: 'reported', argv: ['calls', 'count'], closed: [] },
-  { name: 'reported failure', argv: ['calls', 'lost'], closed: [] },
-  { name: 'reported to nobody', argv: ['calls', 'count'], closed: ['stderr'] },
-  { name: 'followed', argv: ['calls', 'follow'], closed: [] },
-  { name: 'closed', argv: ['calls', 'follow'], closed: ['stdout'] },
-  { name: 'failed part way', argv: ['calls', 'break'], closed: [] },
-  { name: 'empty', argv: ['calls', 'none'], closed: [] },
-  { name: 'json', argv: ['calls', 'export'], closed: [] },
+interface Reporting {
+  readonly report: Report
+}
+
+const STREAM_COMMANDS: readonly CommandArgument<Reporting>[] = [
+  command =>
+    command({ words: ['calls', 'count'], input: {}, output: 'json', exits: [] }, async ({ report }) => {
+      report('reading page 1')
+      await Promise.resolve()
+      report('reading page 2')
+      return { ok: true, value: 2 }
+    }),
+  command =>
+    command({ words: ['calls', 'lost'], input: {}, output: 'lines', exits: [] }, async ({ report }) => {
+      report('reading page 1')
+      await Promise.resolve()
+      return { ok: false, error: { kind: 'not-found', message: 'there is no such call' } }
+    }),
+  (_, stream) =>
+    stream({ words: ['calls', 'follow'], input: {}, output: 'line-stream', exits: [] }, async function* () {
+      await Promise.resolve()
+      yield { ok: true, value: 'one' }
+      yield { ok: true, value: 'two' }
+      yield { ok: true, value: 'three' }
+    }),
+  (_, stream) =>
+    stream({ words: ['calls', 'watch'], input: {}, output: 'line-stream', exits: [] }, async function* ({ report }) {
+      await Promise.resolve()
+      report('reading one')
+      yield { ok: true, value: 'one' }
+      report('reading two')
+      yield { ok: true, value: 'two' }
+      report('reading three')
+      yield { ok: true, value: 'three' }
+    }),
+  (_, stream) =>
+    stream({ words: ['calls', 'break'], input: {}, output: 'line-stream', exits: [] }, async function* () {
+      await Promise.resolve()
+      yield { ok: true, value: 'one' }
+      yield { ok: true, value: 'two' }
+      yield { ok: false, error: { kind: 'offline', message: 'the exchange is offline' } }
+      yield { ok: true, value: 'three' }
+    }),
+  (_, stream) =>
+    stream({ words: ['calls', 'none'], input: {}, output: 'json-stream', exits: [] }, async function* () {
+      yield* await Promise.resolve([])
+    }),
+  (_, stream) =>
+    stream({ words: ['calls', 'export'], input: {}, output: 'json-stream', exits: [] }, async function* () {
+      await Promise.resolve()
+      yield { ok: true, value: { id: 'call-1' } }
+      yield { ok: true, value: { id: 'call-2' } }
+    }),
 ]
 
 describe('main with progress and streams', () => {
-  let runs: Readonly<Record<string, unknown>>
+  describe('a command that reports messages and returns a result', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...CALLS, argv: ['calls', 'count'] },
+        (_, report) => ({ ok: true, value: { report } }),
+        ...STREAM_COMMANDS,
+      )
+    })
 
-  beforeAll(async () => {
-    const created = createMemoryFiles({ entries: [] })
-    assert(created.kind === 'files', 'the empty tree is refused')
-    const { files } = created
-    const entries = await Promise.all(
-      STREAM_CASES.map(async ({ name, argv, closed }) => {
-        const terminal = createMemoryTerminal({ input: '', output: [], closed, writes: { kind: 'immediate' } })
-        const process = createMemoryOwnProcess({ exitCodes: [] })
-        const writtenBeforeRead: number[] = []
-        const reports: ((message: string) => void)[] = []
-        await createClibindRuntime({ ports: { terminal, process, files } }).main(
-          {
-            argv,
-            env: {},
-            versionFrom: { packageName: 'calls', fromPath: 'calls/dist/cli.js' },
-            opencli: {
-              opencli: '0.1',
-              info: { title: 'calls' },
-              command: {
-                name: 'calls',
-                description: 'Reads calls.',
-                hidden: false,
-                options: [],
-                arguments: [],
-                commands: [],
-                exitCodes: [],
-                metadata: [],
-              },
-            },
-            globals: {},
-          },
-          (config, report) => {
-            reports.push(report)
-            return { ok: true, value: config }
-          },
-          command =>
-            command({ words: ['calls', 'count'], input: {}, output: 'json', exits: [] }, async () => {
-              reports.forEach(report => {
-                report('reading page 1')
-              })
-              await Promise.resolve()
-              reports.forEach(report => {
-                report('reading page 2')
-              })
-              return { ok: true, value: 2 }
-            }),
-          command =>
-            command({ words: ['calls', 'lost'], input: {}, output: 'lines', exits: [] }, async () => {
-              reports.forEach(report => {
-                report('reading page 1')
-              })
-              await Promise.resolve()
-              return { ok: false, error: { kind: 'not-found', message: 'there is no such call' } }
-            }),
-          (_, stream) =>
-            stream({ words: ['calls', 'follow'], input: {}, output: 'line-stream', exits: [] }, async function* () {
-              await Promise.resolve()
-              writtenBeforeRead.push(terminal.state().output.length)
-              yield { ok: true, value: 'one' }
-              writtenBeforeRead.push(terminal.state().output.length)
-              yield { ok: true, value: 'two' }
-              writtenBeforeRead.push(terminal.state().output.length)
-              yield { ok: true, value: 'three' }
-            }),
-          (_, stream) =>
-            stream(
-              {
-                words: ['calls', 'break'],
-                input: {},
-                output: 'line-stream',
-                exits: [],
-              },
-              async function* () {
-                await Promise.resolve()
-                yield { ok: true, value: 'one' }
-                yield { ok: true, value: 'two' }
-                yield { ok: false, error: { kind: 'offline', message: 'the exchange is offline' } }
-                yield { ok: true, value: 'three' }
-              },
-            ),
-          (_, stream) =>
-            stream({ words: ['calls', 'none'], input: {}, output: 'json-stream', exits: [] }, async function* () {
-              yield* await Promise.resolve([])
-            }),
-          (_, stream) =>
-            stream({ words: ['calls', 'export'], input: {}, output: 'json-stream', exits: [] }, async function* () {
-              await Promise.resolve()
-              yield { ok: true, value: { id: 'call-1' } }
-              yield { ok: true, value: { id: 'call-2' } }
-            }),
-        )
-        return [name, { exitCodes: process.state().exitCodes, output: terminal.state().output, writtenBeforeRead }] as const
-      }),
-    )
-    runs = Object.fromEntries(entries)
-  })
-
-  it('reported messages are lines on stderr in their order, and stdout holds only the result', () => {
-    expect(runs.reported).toStrictEqual({
-      exitCodes: [0],
-      output: [
+    it('writes the messages to stderr in their order and only the result to stdout', () => {
+      expect(terminal.state().output).toStrictEqual([
         { stream: 'stderr', text: 'reading page 1\n' },
         { stream: 'stderr', text: 'reading page 2\n' },
         { stream: 'stdout', text: '2\n' },
-      ],
-      writtenBeforeRead: [],
+      ])
+    })
+
+    it('exits 0', () => {
+      expect(process.state().exitCodes).toStrictEqual([0])
     })
   })
 
-  it('reported messages come before the failure message of the command', () => {
-    expect(runs['reported failure']).toStrictEqual({
-      exitCodes: [1],
-      output: [
+  describe('a command that reports a message and then fails', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...CALLS, argv: ['calls', 'lost'] },
+        (_, report) => ({ ok: true, value: { report } }),
+        ...STREAM_COMMANDS,
+      )
+    })
+
+    it('writes the reported message before the failure message', () => {
+      expect(terminal.state().output).toStrictEqual([
         { stream: 'stderr', text: 'reading page 1\n' },
         { stream: 'stderr', text: 'there is no such call\n' },
-      ],
-      writtenBeforeRead: [],
+      ])
+    })
+
+    it('exits 1', () => {
+      expect(process.state().exitCodes).toStrictEqual([1])
     })
   })
 
-  it('messages reported to a closed stderr change neither the result nor the exit code', () => {
-    expect(runs['reported to nobody']).toStrictEqual({
-      exitCodes: [0],
-      output: [{ stream: 'stdout', text: '2\n' }],
-      writtenBeforeRead: [],
+  describe('a line stream', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...CALLS, argv: ['calls', 'follow'] },
+        (_, report) => ({ ok: true, value: { report } }),
+        ...STREAM_COMMANDS,
+      )
     })
-  })
 
-  it('each item of a stream is written before the next one is read', () => {
-    expect(runs.followed).toStrictEqual({
-      exitCodes: [0],
-      output: [
+    it('writes each item as one line on stdout', () => {
+      expect(terminal.state().output).toStrictEqual([
         { stream: 'stdout', text: 'one\n' },
         { stream: 'stdout', text: 'two\n' },
         { stream: 'stdout', text: 'three\n' },
-      ],
-      writtenBeforeRead: [0, 1, 2],
+      ])
+    })
+
+    it('exits 0', () => {
+      expect(process.state().exitCodes).toStrictEqual([0])
     })
   })
 
-  it('a stream that fails part way keeps its first items on stdout and exits the code of the failure', () => {
-    expect(runs['failed part way']).toStrictEqual({
-      exitCodes: [1],
-      output: [
+  describe('a line stream that reports before each item', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...CALLS, argv: ['calls', 'watch'] },
+        (_, report) => ({ ok: true, value: { report } }),
+        ...STREAM_COMMANDS,
+      )
+    })
+
+    it('writes each item before the next one is read', () => {
+      expect(terminal.state().output).toStrictEqual([
+        { stream: 'stderr', text: 'reading one\n' },
+        { stream: 'stdout', text: 'one\n' },
+        { stream: 'stderr', text: 'reading two\n' },
+        { stream: 'stdout', text: 'two\n' },
+        { stream: 'stderr', text: 'reading three\n' },
+        { stream: 'stdout', text: 'three\n' },
+      ])
+    })
+
+    it('exits 0', () => {
+      expect(process.state().exitCodes).toStrictEqual([0])
+    })
+  })
+
+  describe('a stream that fails part way', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...CALLS, argv: ['calls', 'break'] },
+        (_, report) => ({ ok: true, value: { report } }),
+        ...STREAM_COMMANDS,
+      )
+    })
+
+    it('keeps its first items on stdout and writes the failure message to stderr', () => {
+      expect(terminal.state().output).toStrictEqual([
         { stream: 'stdout', text: 'one\n' },
         { stream: 'stdout', text: 'two\n' },
         { stream: 'stderr', text: 'the exchange is offline\n' },
-      ],
-      writtenBeforeRead: [],
+      ])
+    })
+
+    it('exits 1', () => {
+      expect(process.state().exitCodes).toStrictEqual([1])
     })
   })
 
-  it('a stream stops being read when stdout is closed and the cli exits 141', () => {
-    expect(runs.closed).toStrictEqual({ exitCodes: [141], output: [], writtenBeforeRead: [0] })
+  describe('a stream with no items', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...CALLS, argv: ['calls', 'none'] },
+        (_, report) => ({ ok: true, value: { report } }),
+        ...STREAM_COMMANDS,
+      )
+    })
+
+    it('writes nothing', () => {
+      expect(terminal.state().output).toStrictEqual([])
+    })
+
+    it('exits 0', () => {
+      expect(process.state().exitCodes).toStrictEqual([0])
+    })
   })
 
-  it('a stream with no items writes nothing and exits 0', () => {
-    expect(runs.empty).toStrictEqual({ exitCodes: [0], output: [], writtenBeforeRead: [] })
-  })
+  describe('a json stream', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...CALLS, argv: ['calls', 'export'] },
+        (_, report) => ({ ok: true, value: { report } }),
+        ...STREAM_COMMANDS,
+      )
+    })
 
-  it('each item of a json stream is one line of JSON', () => {
-    expect(runs.json).toStrictEqual({
-      exitCodes: [0],
-      output: [
+    it('writes each item as one line of JSON', () => {
+      expect(terminal.state().output).toStrictEqual([
         { stream: 'stdout', text: '{"id":"call-1"}\n' },
         { stream: 'stdout', text: '{"id":"call-2"}\n' },
-      ],
-      writtenBeforeRead: [],
+      ])
+    })
+
+    it('exits 0', () => {
+      expect(process.state().exitCodes).toStrictEqual([0])
+    })
+  })
+})
+
+describe('main with a closed stdout', () => {
+  describe('a result written to a closed stdout', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal({ ...OPEN, closed: ['stdout'] })
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...CALLS, argv: ['calls'] },
+        config => ({ ok: true, value: config }),
+        ...CALLS_COMMANDS,
+      )
+    })
+
+    it('writes nothing', () => {
+      expect(terminal.state().output).toStrictEqual([])
+    })
+
+    it('exits 141', () => {
+      expect(process.state().exitCodes).toStrictEqual([141])
+    })
+  })
+
+  describe('a stream written to a closed stdout', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal({ ...OPEN, closed: ['stdout'] })
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...CALLS, argv: ['calls', 'follow'] },
+        (_, report) => ({ ok: true, value: { report } }),
+        ...STREAM_COMMANDS,
+      )
+    })
+
+    it('writes nothing', () => {
+      expect(terminal.state().output).toStrictEqual([])
+    })
+
+    it('exits 141', () => {
+      expect(process.state().exitCodes).toStrictEqual([141])
+    })
+  })
+
+  describe('a stream that reports before each item, with stdout closed', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal({ ...OPEN, closed: ['stdout'] })
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...CALLS, argv: ['calls', 'watch'] },
+        (_, report) => ({ ok: true, value: { report } }),
+        ...STREAM_COMMANDS,
+      )
+    })
+
+    it('is not read after its first item', () => {
+      expect(terminal.state().output).toStrictEqual([{ stream: 'stderr', text: 'reading one\n' }])
+    })
+
+    it('exits 141', () => {
+      expect(process.state().exitCodes).toStrictEqual([141])
+    })
+  })
+})
+
+describe('main with a closed stderr', () => {
+  describe('a failure with stderr closed', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal({ ...OPEN, closed: ['stderr'] })
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...CALLS, argv: ['numbers', 'lost'] },
+        config => ({ ok: true, value: config }),
+        ...CALLS_COMMANDS,
+      )
+    })
+
+    it('writes nothing', () => {
+      expect(terminal.state().output).toStrictEqual([])
+    })
+
+    it('exits 1', () => {
+      expect(process.state().exitCodes).toStrictEqual([1])
+    })
+  })
+
+  describe('messages reported to a closed stderr', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal({ ...OPEN, closed: ['stderr'] })
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...CALLS, argv: ['calls', 'count'] },
+        (_, report) => ({ ok: true, value: { report } }),
+        ...STREAM_COMMANDS,
+      )
+    })
+
+    it('leave the result on stdout', () => {
+      expect(terminal.state().output).toStrictEqual([{ stream: 'stdout', text: '2\n' }])
+    })
+
+    it('exits 0', () => {
+      expect(process.state().exitCodes).toStrictEqual([0])
     })
   })
 })
@@ -533,151 +1123,168 @@ Global options:
   --opencli   Print the OpenCLI document.
 `
 
-const NOTES_CASES: readonly (readonly string[])[] = [
-  [],
-  ['notes'],
-  ['notes', 'remove'],
-  ['notes', 'add', '--text', '--help'],
-  ['notes', 'add', '--text', '-h'],
+const NOTES: MainInput<Readonly<Record<string, never>>> = {
+  argv: [],
+  env: {},
+  versionFrom: { packageName: 'notes', fromPath: 'notes/dist/cli.js' },
+  opencli: {
+    opencli: '0.1',
+    info: { title: 'notes' },
+    command: {
+      name: 'notes',
+      description: 'Keeps notes.',
+      hidden: false,
+      options: [],
+      arguments: [],
+      commands: [
+        {
+          name: 'notes',
+          description: 'Reads and writes notes.',
+          hidden: false,
+          options: [],
+          arguments: [],
+          commands: [
+            {
+              name: 'add',
+              description: 'Adds a note.',
+              hidden: false,
+              options: [
+                {
+                  name: '--text',
+                  description: 'The note.',
+                  hidden: false,
+                  required: true,
+                  arguments: [{ name: 'text', required: true, acceptedValues: [] }],
+                  metadata: [],
+                },
+              ],
+              arguments: [],
+              commands: [],
+              exitCodes: [],
+            },
+          ],
+          exitCodes: [],
+        },
+      ],
+      exitCodes: [],
+      metadata: [],
+    },
+  },
+  globals: {},
+}
+
+const NOTES_COMMANDS: readonly CommandArgument<object>[] = [
+  command =>
+    command(
+      {
+        words: ['notes', 'add'],
+        input: { text: { kind: 'option', flag: '--text', type: 'string', presence: { kind: 'required' } } },
+        output: 'json',
+        exits: [],
+      },
+      (_, input) => Promise.resolve({ ok: true, value: input.text }),
+    ),
 ]
 
 describe('main with a group of commands', () => {
-  let bare: readonly unknown[]
-  let unmatched: readonly unknown[]
-  let values: readonly unknown[]
+  describe('an argv with no words', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...NOTES, argv: [] },
+        config => ({ ok: true, value: config }),
+        ...NOTES_COMMANDS,
+      )
+    })
 
-  beforeAll(async () => {
-    const created = createMemoryFiles({ entries: [] })
-    assert(created.kind === 'files', 'the empty tree is refused')
-    const { files } = created
-    const runs = await Promise.all(
-      NOTES_CASES.map(async argv => {
-        const terminal = createMemoryTerminal({ input: '', output: [], closed: [], writes: { kind: 'immediate' } })
-        const process = createMemoryOwnProcess({ exitCodes: [] })
-        await createClibindRuntime({ ports: { terminal, process, files } }).main(
-          {
-            argv,
-            env: {},
-            versionFrom: { packageName: 'notes', fromPath: 'notes/dist/cli.js' },
-            opencli: {
-              opencli: '0.1',
-              info: { title: 'notes' },
-              command: {
-                name: 'notes',
-                description: 'Keeps notes.',
-                hidden: false,
-                options: [],
-                arguments: [],
-                commands: [
-                  {
-                    name: 'notes',
-                    description: 'Reads and writes notes.',
-                    hidden: false,
-                    options: [],
-                    arguments: [],
-                    commands: [
-                      {
-                        name: 'add',
-                        description: 'Adds a note.',
-                        hidden: false,
-                        options: [
-                          {
-                            name: '--text',
-                            description: 'The note.',
-                            hidden: false,
-                            required: true,
-                            arguments: [{ name: 'text', required: true, acceptedValues: [] }],
-                            metadata: [],
-                          },
-                        ],
-                        arguments: [],
-                        commands: [],
-                        exitCodes: [],
-                      },
-                    ],
-                    exitCodes: [],
-                  },
-                ],
-                exitCodes: [],
-                metadata: [],
-              },
-            },
-            globals: {},
-          },
-          config => ({ ok: true, value: config }),
-          command =>
-            command(
-              {
-                words: ['notes', 'add'],
-                input: { text: { kind: 'option', flag: '--text', type: 'string', presence: { kind: 'required' } } },
-                output: 'json',
-                exits: [],
-              },
-              async (_, input) => ({ ok: true, value: await Promise.resolve(input.text) }),
-            ),
-        )
-        return { exitCodes: process.state().exitCodes, output: terminal.state().output }
-      }),
-    )
-    bare = runs.slice(0, 2)
-    unmatched = runs.slice(2, 3)
-    values = runs.slice(3)
+    it('writes the help of the cli to stderr', () => {
+      expect(terminal.state().output).toStrictEqual([{ stream: 'stderr', text: ROOT_HELP }])
+    })
+
+    it('exits 64', () => {
+      expect(process.state().exitCodes).toStrictEqual([64])
+    })
   })
 
-  it('an argv with no words and one with only a group write that help to stderr and exit 64', () => {
-    expect(bare).toStrictEqual([
-      { exitCodes: [64], output: [{ stream: 'stderr', text: ROOT_HELP }] },
-      { exitCodes: [64], output: [{ stream: 'stderr', text: GROUP_HELP }] },
-    ])
+  describe('an argv with only a group', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...NOTES, argv: ['notes'] },
+        config => ({ ok: true, value: config }),
+        ...NOTES_COMMANDS,
+      )
+    })
+
+    it('writes the help of the group to stderr', () => {
+      expect(terminal.state().output).toStrictEqual([{ stream: 'stderr', text: GROUP_HELP }])
+    })
+
+    it('exits 64', () => {
+      expect(process.state().exitCodes).toStrictEqual([64])
+    })
   })
 
-  it('a word that matches nothing in a group is a usage error that names it', () => {
-    expect(unmatched).toStrictEqual([{ exitCodes: [64], output: [{ stream: 'stderr', text: "no command matches 'notes remove'\n" }] }])
+  describe('a word that matches nothing in a group', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...NOTES, argv: ['notes', 'remove'] },
+        config => ({ ok: true, value: config }),
+        ...NOTES_COMMANDS,
+      )
+    })
+
+    it('writes a usage error to stderr that names it', () => {
+      expect(terminal.state().output).toStrictEqual([{ stream: 'stderr', text: "no command matches 'notes remove'\n" }])
+    })
+
+    it('exits 64', () => {
+      expect(process.state().exitCodes).toStrictEqual([64])
+    })
   })
 
-  it('--help right after an option that takes a value is read as that value', () => {
-    expect(values).toStrictEqual([
-      { exitCodes: [0], output: [{ stream: 'stdout', text: '"--help"\n' }] },
-      { exitCodes: [0], output: [{ stream: 'stdout', text: '"-h"\n' }] },
-    ])
+  describe.each(['--help', '-h'])('%s right after an option that takes a value', word => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...NOTES, argv: ['notes', 'add', '--text', word] },
+        config => ({ ok: true, value: config }),
+        ...NOTES_COMMANDS,
+      )
+    })
+
+    it('is read as that value', () => {
+      expect(terminal.state().output).toStrictEqual([{ stream: 'stdout', text: `"${word}"\n` }])
+    })
+
+    it('exits 0', () => {
+      expect(process.state().exitCodes).toStrictEqual([0])
+    })
   })
 })
 
 describe('main with no version to print', () => {
-  let output: unknown
+  describe('--opencli with no version to print', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...CALLS, argv: ['--opencli'], versionFrom: { packageName: 'calls', fromPath: 'elsewhere/dist/cli.js' } },
+        () => ({ ok: false, error: { kind: 'created', message: 'the sdk was created' } }),
+      )
+    })
 
-  beforeAll(async () => {
-    const terminal = createMemoryTerminal({ input: '', output: [], closed: [], writes: { kind: 'immediate' } })
-    const process = createMemoryOwnProcess({ exitCodes: [] })
-    const created = createMemoryFiles({ entries: [] })
-    assert(created.kind === 'files', 'the empty tree is refused')
-    await createClibindRuntime({ ports: { terminal, process, files: created.files } }).main(
-      {
-        argv: ['--opencli'],
-        env: {},
-        versionFrom: { packageName: 'calls', fromPath: 'calls/dist/cli.js' },
-        opencli: {
-          opencli: '0.1',
-          info: { title: 'calls' },
-          command: {
-            name: 'calls',
-            description: 'Reads calls.',
-            hidden: false,
-            options: [],
-            arguments: [],
-            commands: [],
-            exitCodes: [],
-            metadata: [],
-          },
-        },
-        globals: {},
-      },
-      () => ({ ok: false, error: { kind: 'created', message: 'the sdk was created' } }),
-    )
-    output = { exitCodes: process.state().exitCodes, output: terminal.state().output }
-  })
+    it('writes a message to stderr and creates no sdk', () => {
+      expect(terminal.state().output).toStrictEqual([{ stream: 'stderr', text: "the cli's own package.json has no version\n" }])
+    })
 
-  it('--opencli with no version to print writes to stderr, exits 1 and creates no sdk', () => {
-    expect(output).toStrictEqual({ exitCodes: [1], output: [{ stream: 'stderr', text: "the cli's own package.json has no version\n" }] })
+    it('exits 1', () => {
+      expect(process.state().exitCodes).toStrictEqual([1])
+    })
   })
 })

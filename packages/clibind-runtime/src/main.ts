@@ -3,7 +3,7 @@ import { fromPromise, type Result } from '@ai-swfactory-oss/fp'
 import { EXIT_FAILURE, type ExitCode, type OwnProcess } from '@ai-swfactory-oss/process'
 import type { Terminal, TerminalStream } from '@ai-swfactory-oss/terminal'
 
-import { type Command, command, commandFor, type DefineCommand } from './command'
+import { type Command, commandFor, createCommand, type DefineCommand } from './command'
 import { type CommandFailure, type Ending, EXIT_BROKEN_PIPE, failed, printed, usageEnding, usageHelp } from './ending'
 import type { Found } from './found'
 import { type ConfigOf, type Env, type GlobalInputs, readGlobals } from './globals'
@@ -88,7 +88,7 @@ const run = async <G extends GlobalInputs, Sdk, F extends CommandFailure>(
   const { config, rest } = readGlobals(input.globals, input.argv, input.env)
   const stream = createStreamCommand<Sdk>(terminal)
   const matched = commandFor(
-    commands.map(define => define(command, stream)),
+    commands.map(define => define(createCommand, stream)),
     rest,
   )
   if (matched.kind === 'not-found') return unmatchedEnding(input.opencli, rest)
