@@ -32,7 +32,7 @@ Every name that belongs to the SDK is a key, because TypeScript keeps the keys o
 
 ## Commands
 
-The keys above a command are the path of its operation in the SDK, here `calls.list`. The command's own key is its words. An operation returns `Promise<Result<T, F>>`, where every failure in `F` has a `kind` and a `message`. `exits` gives a failure kind its exit code, from 1 to 125.
+The keys above a command are the path of its operation in the SDK, here `calls.list`. The command's own key is its words. An operation returns a `Result<T, F>` or a promise of one, where every failure in `F` has a `kind` and a `message`. `exits` gives a failure kind its exit code, from 1 to 125.
 
 `output` says how the result is printed: `json`, which is the default, `lines` (a list of strings, one per line) or `exit-code`, which prints nothing. With `json-stream` or `line-stream`, the operation returns `AsyncIterable<Result<T, F>>` instead, and each item is one line, written as it arrives. The first failure ends the stream and gives the exit code. When stdout is closed, no more items are read.
 
@@ -63,9 +63,39 @@ A command or an input with `"hidden": true` still works, but `--help` leaves it 
 
 `globals` fills the config of the SDK. Each one has an `env`, its environment variable. One with a `flag` too is read from the flag, then from the variable, and only then from its default. One without a flag, such as a token, is read only from its variable, and no message prints its value. The variable of a switch holds `1`, `true`, `0` or `false`.
 
+## Running a CLI
+
+`runCli` reads the file, gives `create` the config that the globals fill, and runs the command:
+
+```ts
+import { createCliRunner } from '@ai-swfactory-oss/clibind-runtime'
+import { createNodeFiles } from '@ai-swfactory-oss/files/node'
+import { createNodeOwnProcess } from '@ai-swfactory-oss/process/node'
+import { createNodeTerminal } from '@ai-swfactory-oss/terminal/node'
+
+import data from './cli.json' with { type: 'json' }
+import { createCalls } from './sdk'
+
+const ports = { files: createNodeFiles({ root: '/' }), process: createNodeOwnProcess(), terminal: createNodeTerminal() }
+
+await createCliRunner({ ports }).runCli(
+  {
+    argv: process.argv.slice(2),
+    env: process.env,
+    versionFrom: { packageName: 'calls', fromPath: import.meta.filename.slice(1) },
+  },
+  data,
+  config => createCalls(config),
+)
+```
+
+`create` returns a `Result`, so an SDK can refuse its config. Its second argument reports progress, which is written to stderr.
+
+`tsc` checks the file against the SDK that `create` returns. It refuses an operation, a field, an input type, a choice word or a failure that the SDK does not have, and a required field with no value. The error names the operation, such as `the operation calls.list has no field filter.from`. What a type cannot see, such as a flag declared twice, is checked when the CLI starts: an invalid file is refused on stderr with exit code 1, before any command runs.
+
 ## Package
 
-The repository holds one package, `@ai-swfactory-oss/clibind-runtime`: the runtime a CLI runs on. `readCli` checks the file and refuses an invalid one with the place of each problem, and `openCliOf` gives its OpenCLI document.
+The repository holds one package, `@ai-swfactory-oss/clibind-runtime`: the runtime a CLI runs on. `createCliRunner` runs a CLI, `readCli` checks the file and refuses an invalid one with the place of each problem, and `openCliOf` gives its OpenCLI document.
 
 ## Licence
 

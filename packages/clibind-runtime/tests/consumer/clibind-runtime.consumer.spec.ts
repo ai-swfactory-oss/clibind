@@ -25,8 +25,12 @@ describe('the published clibind-runtime entry', () => {
     expect(Object.keys(published)).toContain('readOutput')
   })
 
+  it('the published clibind-runtime entry exports createCliRunner', () => {
+    expect(Object.keys(published)).toContain('createCliRunner')
+  })
+
   it('the published clibind-runtime entry exports nothing else', () => {
-    expect(Object.keys(published)).toHaveLength(5)
+    expect(Object.keys(published)).toHaveLength(6)
   })
 })
 

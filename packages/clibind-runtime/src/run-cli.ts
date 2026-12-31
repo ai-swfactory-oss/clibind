@@ -1,0 +1,131 @@
+import { err, type Result } from '@ai-swfactory-oss/fp'
+import { EXIT_FAILURE } from '@ai-swfactory-oss/process'
+
+import type { Checked, ConfigFrom } from './checked-data'
+import type { CliData, CommandData } from './cli-data'
+import type { CommandInputs, InputValues } from './command'
+import type { CommandFailure, FailureExit } from './ending'
+import { failureCodeOf } from './failure-code'
+import { fieldsOf, type Fill } from './filled'
+import type { ConfigOf, Env, GlobalInputs } from './globals'
+import type { DataObject } from './json-tree'
+import { type ClibindRuntimeOptions, type ClibindRuntimePorts, type CommandArgument, createClibindRuntime } from './main'
+import { nameIn } from './name-in'
+import { openCliOf } from './opencli-of'
+import { type Fields, type FieldValue, operationAt, type SdkGroup } from './operation-at'
+import type { OwnVersionRequest } from './own-version'
+import type { Report } from './progress'
+import { readCli } from './read-cli'
+
+export interface CliInput {
+  readonly argv: readonly string[]
+  readonly env: Env
+  readonly versionFrom: OwnVersionRequest
+}
+
+export interface CliRunner {
+  readonly runCli: <const D extends DataObject, Sdk, F extends CommandFailure>(
+    input: CliInput,
+    data: D & Checked<D, Sdk>,
+    create: (config: ConfigFrom<D>, report: Report) => Result<Sdk, F>,
+  ) => Promise<void>
+}
+
+interface MissingOperation {
+  readonly kind: 'missing-operation'
+  readonly message: string
+}
+
+interface UnfilledConfig {
+  readonly kind: 'unfilled-config'
+  readonly message: string
+}
+
+interface Named {
+  readonly field: readonly string[]
+}
+
+const named = <T extends Named>(items: readonly T[]): Readonly<Record<string, T>> =>
+  Object.fromEntries(items.map(item => [nameIn(items, item.field), item]))
+
+const fillsOf = (items: readonly Named[], values: InputValues<CommandInputs> | ConfigOf<GlobalInputs>): readonly Fill[] =>
+  items.flatMap(({ field }) =>
+    Object.entries(values)
+      .filter(([name]) => name === nameIn(items, field))
+      .map(([, value]): Fill => ({ field, value })),
+  )
+
+const argumentsOf = (command: CommandData, values: InputValues<CommandInputs>): readonly FieldValue[] => {
+  const fills = [...fillsOf(command.input, values), ...command.constants]
+  if (command.arguments.length === 0) return fills.length === 0 ? [] : [fieldsOf(fills)]
+  const fields = fieldsOf(fills)
+  return command.arguments.flatMap(name => Object.entries(fields).flatMap(([key, value]) => (key === name ? [value] : [])))
+}
+
+const exitsOf = ({ exits }: CommandData): readonly FailureExit<string>[] =>
+  Object.entries(exits).map(([kind, code]) => ({ kind, code: failureCodeOf(code) }))
+
+const missing = ({ operation }: CommandData): Result<never, MissingOperation> =>
+  err({ kind: 'missing-operation', message: `the sdk has no operation ${operation.join('.')}` })
+
+const missingStream = async function* (command: CommandData): AsyncIterable<Result<never, MissingOperation>> {
+  yield await Promise.resolve(missing(command))
+}
+
+const isGroup = <Sdk, R>(sdk: Sdk): sdk is Sdk & SdkGroup<R> => typeof sdk === 'object' && sdk !== null
+
+const NOT_FOUND = { kind: 'not-found' } as const
+
+const commandArgument =
+  <Sdk, F extends CommandFailure>(data: CommandData): CommandArgument<Sdk> =>
+  (command, stream) => {
+    const { words, output } = data
+    const input: CommandInputs = named(data.input)
+    const exits = exitsOf(data)
+    if (output === 'line-stream' || output === 'json-stream')
+      return stream<CommandInputs, unknown, CommandFailure>(
+        { words, input, output, exits },
+        (sdk, values): AsyncIterable<Result<unknown, F | MissingOperation>> => {
+          const operation = isGroup<Sdk, AsyncIterable<Result<unknown, F>>>(sdk) ? operationAt(sdk, data.operation) : NOT_FOUND
+          return operation.kind === 'found' ? operation.value(...argumentsOf(data, values)) : missingStream(data)
+        },
+      )
+    return command<CommandInputs, unknown, CommandFailure>(
+      { words, input, output, exits },
+      async (sdk, values): Promise<Result<unknown, F | MissingOperation>> => {
+        const operation = isGroup<Sdk, Result<unknown, F> | Promise<Result<unknown, F>>>(sdk) ? operationAt(sdk, data.operation) : NOT_FOUND
+        return operation.kind === 'found' ? operation.value(...argumentsOf(data, values)) : missing(data)
+      },
+    )
+  }
+
+const isConfig = <D extends DataObject>(cli: CliData, config: Fields): config is Fields & ConfigFrom<D> =>
+  cli.globals.every(({ field }) => field.slice(0, 1).every(name => Object.hasOwn(config, name)))
+
+const refuse = async ({ terminal, process }: ClibindRuntimePorts, message: string): Promise<void> => {
+  await terminal.write('stderr', `${message}\n`)
+  process.setExitCode(EXIT_FAILURE)
+}
+
+export const createCliRunner = ({ ports }: ClibindRuntimeOptions): CliRunner => ({
+  runCli: async <const D extends DataObject, Sdk, F extends CommandFailure>(
+    { argv, env, versionFrom }: CliInput,
+    data: D & Checked<D, Sdk>,
+    create: (config: ConfigFrom<D>, report: Report) => Result<Sdk, F>,
+  ): Promise<void> => {
+    const read = readCli(data)
+    if (!read.ok) return refuse(ports, read.error.message)
+    const cli = read.value
+    const globals: GlobalInputs = named(cli.globals)
+    await createClibindRuntime({ ports }).main(
+      { argv, env, versionFrom, opencli: openCliOf(cli), globals },
+      (values, report): Result<Sdk, F | UnfilledConfig> => {
+        const config = fieldsOf(fillsOf(cli.globals, values))
+        return isConfig<D>(cli, config)
+          ? create(config, report)
+          : err({ kind: 'unfilled-config', message: 'the globals do not fill the config' })
+      },
+      ...cli.commands.map(command => commandArgument<Sdk, F>(command)),
+    )
+  },
+})

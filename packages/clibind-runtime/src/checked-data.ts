@@ -1,0 +1,113 @@
+import type { Result } from '@ai-swfactory-oss/fp'
+
+import type { CommandFailure } from './ending'
+import type { GivenOrAbsent } from './presence'
+
+interface Described {
+  readonly description: string
+}
+
+type Keys<T> = T extends unknown ? Extract<keyof T, string> : never
+
+type Under<T, K> = T extends unknown ? (K extends keyof T ? NonNullable<T[K]> : never) : never
+
+type Kind<T> = T extends { readonly 'optional-string': Described }
+  ? GivenOrAbsent<string>
+  : T extends { readonly 'optional-number': Described }
+    ? GivenOrAbsent<number>
+    : T extends { readonly 'optional-choice': { readonly values: infer W } }
+      ? GivenOrAbsent<Keys<W>>
+      : T extends { readonly constant: { readonly value: infer C } }
+        ? C
+        : T extends { readonly 'constant-word': infer W }
+          ? Keys<W>
+          : T extends { readonly string: Described }
+            ? string
+            : T extends { readonly number: Described }
+              ? number
+              : T extends { readonly choice: Described & { readonly values: infer W } }
+                ? Keys<W>
+                : T extends { readonly switch: Described }
+                  ? boolean
+                  : NoKind
+
+interface NoKind {
+  readonly kind: 'no-kind'
+}
+
+type ValueOf<T> = [Kind<T>] extends [NoKind] ? { readonly [K in keyof T]: ValueOf<T[K]> } : Kind<T>
+
+export type ConfigFrom<D> = D extends { readonly globals: infer G } ? ValueOf<G> : object
+
+type InputOf<C> = C extends { readonly input: infer I } ? I : object
+
+type ArgumentsOf<I> = [keyof I] extends [never]
+  ? []
+  : I extends { readonly '0': infer A }
+    ? I extends { readonly '1': infer B }
+      ? I extends { readonly '2': infer E }
+        ? [ValueOf<A>, ValueOf<B>, ValueOf<E>]
+        : [ValueOf<A>, ValueOf<B>]
+      : [ValueOf<A>]
+    : [ValueOf<I>]
+
+type UnknownField<T, R, P extends string = ''> = [Kind<T>] extends [NoKind]
+  ? { [K in Keys<T>]: K extends Keys<R> ? UnknownField<T[K & keyof T], Under<R, K>, `${P}${K}.`> : `${P}${K}` }[Keys<T>]
+  : never
+
+type UnknownIn<I, A> = I extends { readonly '0': unknown }
+  ? UnknownField<I, A>
+  : A extends readonly [(infer R)?, ...unknown[]]
+    ? UnknownField<I, NonNullable<R>>
+    : never
+
+type FormOf<C> = C extends { readonly output: infer O } ? Keys<O> : 'json'
+
+type ExitsOf<C> = C extends { readonly exits: infer E } ? Keys<E> : never
+
+type CheckedExits<C, F extends CommandFailure, L extends string> = [Exclude<ExitsOf<C>, F['kind']>] extends [never]
+  ? C
+  : `${L} cannot fail with ${Exclude<ExitsOf<C>, F['kind']>}`
+
+type Refusal<Form, T, L extends string> = Form extends 'line-stream'
+  ? [T] extends [string]
+    ? never
+    : `an item of ${L} is not a string`
+  : Form extends 'lines'
+    ? [T] extends [readonly string[]]
+      ? never
+      : `${L} does not return a list of strings`
+    : never
+
+type CheckedResult<C, T, F extends CommandFailure, L extends string> = [Refusal<FormOf<C>, T, L>] extends [never]
+  ? CheckedExits<C, F, L>
+  : Refusal<FormOf<C>, T, L>
+
+type CheckedReturn<C, R, L extends string> =
+  FormOf<C> extends 'json-stream' | 'line-stream'
+    ? R extends AsyncIterable<Result<infer T, infer F extends CommandFailure>>
+      ? CheckedResult<C, T, F, L>
+      : `${L} does not return a stream of results`
+    : Awaited<R> extends Result<infer T, infer F extends CommandFailure>
+      ? CheckedResult<C, T, F, L>
+      : `${L} does not return a result`
+
+type CheckedCommand<C, A, R, L extends string> = [UnknownIn<InputOf<C>, A>] extends [never]
+  ? ArgumentsOf<InputOf<C>> extends A
+    ? CheckedReturn<C, R, L>
+    : `the input does not fill what ${L} takes`
+  : `${L} has no field ${UnknownIn<InputOf<C>, A>}`
+
+type CheckedTree<T, Sdk, P extends string = ''> = {
+  readonly [K in keyof T]: K extends keyof Sdk & string
+    ? Sdk[K] extends (...args: infer A) => infer R
+      ? { readonly [W in keyof T[K]]: CheckedCommand<T[K][W], A, R, `the operation ${P}${K}`> }
+      : CheckedTree<T[K], Sdk[K], `${P}${K}.`>
+    : `the sdk has no operation ${P}${K & string}`
+}
+
+export type Checked<D, Sdk> = unknown extends Sdk
+  ? D
+  : D extends { readonly commands: infer T }
+    ? { readonly commands: CheckedTree<T, Sdk> }
+    : D

@@ -1,3 +1,4 @@
+export type { Checked, ConfigFrom } from './checked-data'
 export type { ChoiceType } from './choice'
 export type { CliData, CommandData, ConstantData, GlobalData, InputData } from './cli-data'
 export type {
@@ -59,6 +60,7 @@ export type { OwnVersionRequest } from './own-version'
 export type { Absent, Given, GivenOrAbsent, Presence } from './presence'
 export type { Report } from './progress'
 export { type InvalidCli, readCli } from './read-cli'
+export { type CliInput, type CliRunner, createCliRunner } from './run-cli'
 export type { ScalarOf, ScalarType } from './scalar'
 export type { DefineStreamCommand, StreamDefinition, StreamFormOf } from './stream-command'
 export type { Negation, Switch } from './switch-flags'

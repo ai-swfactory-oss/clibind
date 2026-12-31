@@ -1,9 +1,12 @@
 Absent: interface Absent { readonly kind: 'absent'; }
+Checked: type Checked<D, Sdk> = unknown extends Sdk ? D : D extends { readonly commands: infer T; } ? { readonly commands: CheckedTree<T, Sdk>; } : D;
 CheckedFailureCode: type CheckedFailureCode = { readonly failureCode: FailureCode; readonly kind: 'failure-code'; } | { readonly kind: 'invalid-failure-code'; readonly value: number; };
 ChoiceInput: interface ChoiceInput { readonly type: ChoiceType; readonly presence: Presence<string>; }
 ChoiceType: interface ChoiceType { readonly kind: 'choice'; readonly values: readonly string[]; }
 CliData: interface CliData { readonly name: string; readonly description: string; readonly globals: readonly GlobalData[]; readonly groups: Readonly<Record<string, string>>; readonly commands: readonly CommandData[]; }
+CliInput: interface CliInput { readonly argv: readonly string[]; readonly env: Env; readonly versionFrom: OwnVersionRequest; }
 CliOutput: interface CliOutput { readonly stdout: string; readonly exitCode: number; }
+CliRunner: interface CliRunner { readonly runCli: <const D extends DataObject, Sdk, F extends CommandFailure>(input: CliInput, data: D & Checked<D, Sdk>, create: (config: ConfigFrom<D>, report: Report) => Result<Sdk, F>) => Promise<void>; }
 ClibindRuntime: interface ClibindRuntime { readonly main: <const G extends GlobalInputs, Sdk, F extends CommandFailure>(input: MainInput<G>, createSdk: CreateSdk<G, Sdk, F>, ...commands: readonly CommandArgument<Sdk>[]) => Promise<void>; }
 ClibindRuntimeOptions: interface ClibindRuntimeOptions { readonly ports: ClibindRuntimePorts; }
 ClibindRuntimePorts: interface ClibindRuntimePorts { readonly terminal: Terminal; readonly process: OwnProcess; readonly files: Files; }
@@ -16,6 +19,7 @@ CommandFailure: interface CommandFailure { readonly kind: string; readonly messa
 CommandInput: type CommandInput = PositionalInput | OptionInput | SwitchInput;
 CommandInputs: type CommandInputs = Readonly<Record<string, CommandInput>>;
 CommandUsageError: type CommandUsageError = { readonly flag: string; readonly kind: 'missing-option'; } | { readonly flag: string; readonly kind: 'option-without-value'; } | { readonly flag: string; readonly kind: 'unknown-option'; } | { readonly flag: string; readonly kind: 'mistyped-option'; readonly text: string; readonly type: ScalarType; } | { readonly flag: string; readonly kind: 'unlisted-option'; readonly text: string; readonly values: readonly string[]; } | { readonly kind: 'missing-argument'; readonly name: string; } | { readonly kind: 'mistyped-argument'; readonly name: string; readonly text: string; readonly type: ScalarType; } | { readonly kind: 'unlisted-argument'; readonly name: string; readonly text: string; readonly values: readonly string[]; } | { readonly kind: 'unexpected-arguments'; readonly words: readonly string[]; } | { readonly kind: 'unreadable-input'; };
+ConfigFrom: type ConfigFrom<D> = D extends { readonly globals: infer G; } ? ValueOf<G> : object;
 ConfigOf: type ConfigOf<G extends GlobalInputs> = { readonly [K in keyof G]: GlobalValueOf<G[K]>; };
 ConstantData: interface ConstantData { readonly field: readonly string[]; readonly value: DataValue; }
 CreateSdk: type CreateSdk<G extends GlobalInputs, Sdk, F extends CommandFailure> = (config: ConfigOf<G>, report: Report) => Result<Sdk, F>;
@@ -83,6 +87,7 @@ SwitchInput: interface SwitchInput extends Switch { readonly kind: 'switch'; }
 TypedInput: type TypedInput = StringInput | NumberInput | ChoiceInput;
 TypedValueOf: type TypedValueOf<I extends TypedInput> = I extends TypedInput ? PresentValue<I['presence']['kind'], ValueOfType<I['type']>> : never;
 ValueOfType: type ValueOfType<T extends InputType> = T extends ChoiceType ? T['values'][number] : T extends ScalarType ? ScalarOf<T> : never;
+createCliRunner: const createCliRunner: ({ ports }: ClibindRuntimeOptions) => CliRunner
 createClibindRuntime: const createClibindRuntime: ({ ports }: ClibindRuntimeOptions) => ClibindRuntime
 failureCodeOf: const failureCodeOf: (value: number) => CheckedFailureCode
 openCliOf: const openCliOf: (cli: CliData) => OpenCliTemplate
