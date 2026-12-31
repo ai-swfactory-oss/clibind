@@ -1,0 +1,102 @@
+import { describe, expect, it } from 'vitest'
+
+import { readGlobals, readInput } from './read-input'
+
+describe('the input of a command', () => {
+  it('the keys above an input are its field, and its type key says what the SDK receives', () => {
+    expect(
+      readInput(['input'], {
+        filter: {
+          since: { 'optional-string': { flag: '--since', description: 'First day.' } },
+          state: { choice: { flag: '--state', values: { open: {}, closed: {} }, default: 'open', description: 'Which calls.' } },
+        },
+        limit: { number: { flag: '--limit', default: 20, hidden: true, description: 'How many calls.' } },
+        missed: { switch: { flag: '--missed', description: 'Only missed calls.' } },
+        details: { constant: { value: false } },
+        order: { 'constant-word': { newest: {} } },
+      }),
+    ).toMatchObject({
+      items: [
+        {
+          arguments: [],
+          input: [
+            {
+              kind: 'option',
+              flag: '--since',
+              field: ['filter', 'since'],
+              description: 'First day.',
+              hidden: false,
+            },
+            {
+              kind: 'option',
+              flag: '--state',
+              presence: { value: 'open' },
+              field: ['filter', 'state'],
+              description: 'Which calls.',
+              hidden: false,
+            },
+            {
+              kind: 'option',
+              flag: '--limit',
+              presence: { value: 20 },
+              field: ['limit'],
+              description: 'How many calls.',
+              hidden: true,
+            },
+            {
+              kind: 'switch',
+              flag: '--missed',
+              default: false,
+              field: ['missed'],
+              description: 'Only missed calls.',
+              hidden: false,
+            },
+          ],
+          constants: [
+            { field: ['details'], value: false },
+            { field: ['order'], value: 'newest' },
+          ],
+        },
+      ],
+      issues: [],
+    })
+  })
+})
+
+describe('the globals of a CLI', () => {
+  it('one with a flag is an option or a switch, and one with only a variable is a setting', () => {
+    expect(
+      readGlobals({
+        account: { string: { flag: '--account', env: 'CALLS_ACCOUNT', description: 'The account to read.' } },
+        auth: { token: { string: { env: 'CALLS_TOKEN', description: 'The token.' } } },
+        color: { switch: { flag: '--color', env: 'CALLS_COLOR', default: true, negation: '--no-color', description: 'Use colours.' } },
+      }),
+    ).toMatchObject({
+      items: [
+        {
+          kind: 'option',
+          flag: '--account',
+          env: 'CALLS_ACCOUNT',
+          field: ['account'],
+          description: 'The account to read.',
+        },
+        {
+          kind: 'environment',
+          env: 'CALLS_TOKEN',
+          field: ['auth', 'token'],
+          description: 'The token.',
+        },
+        {
+          kind: 'switch',
+          flag: '--color',
+          env: 'CALLS_COLOR',
+          field: ['color'],
+          default: true,
+          negation: { flag: '--no-color' },
+          description: 'Use colours.',
+        },
+      ],
+      issues: [],
+    })
+  })
+})

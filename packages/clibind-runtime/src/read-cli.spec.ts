@@ -1,0 +1,346 @@
+import { describe, expect, it } from 'vitest'
+
+import type { DataObject } from './json-tree'
+import { readCli } from './read-cli'
+
+const FILE: DataObject = {
+  name: 'calls',
+  description: 'Reads phone calls.',
+  commands: { ping: { ping: { description: 'Says if the service answers.' } } },
+}
+
+describe('a CLI file that is valid', () => {
+  it('a command with only a description takes nothing and prints JSON', () => {
+    expect(readCli(FILE)).toStrictEqual({
+      ok: true,
+      value: {
+        name: 'calls',
+        description: 'Reads phone calls.',
+        globals: [],
+        groups: {},
+        commands: [
+          {
+            words: ['ping'],
+            operation: ['ping'],
+            arguments: [],
+            description: 'Says if the service answers.',
+            hidden: false,
+            input: [],
+            constants: [],
+            output: 'json',
+            exits: {},
+          },
+        ],
+      },
+    })
+  })
+
+  it('the keys above a command are its operation', () => {
+    expect(
+      readCli({
+        ...FILE,
+        groups: { calls: 'Reads calls.' },
+        commands: {
+          calls: {
+            list: { 'calls list': { description: 'Lists calls.', hidden: true, output: { lines: {} }, exits: { 'not-found': 3 } } },
+          },
+        },
+      }),
+    ).toMatchObject({
+      ok: true,
+      value: {
+        groups: { calls: 'Reads calls.' },
+        commands: [
+          {
+            words: ['calls', 'list'],
+            operation: ['calls', 'list'],
+            description: 'Lists calls.',
+            hidden: true,
+            output: 'lines',
+            exits: { 'not-found': 3 },
+          },
+        ],
+      },
+    })
+  })
+
+  it('a global fills the config', () => {
+    expect(readCli({ ...FILE, globals: { auth: { token: { string: { env: 'CALLS_TOKEN', description: 'The token.' } } } } })).toMatchObject(
+      { ok: true, value: { globals: [{ env: 'CALLS_TOKEN', field: ['auth', 'token'] }] } },
+    )
+  })
+
+  it('positionals are in the order of their positions, whatever their order in the file', () => {
+    expect(
+      readCli({
+        ...FILE,
+        commands: {
+          move: {
+            move: {
+              description: 'Moves a call.',
+              input: {
+                to: { string: { position: 2, description: 'The new account.' } },
+                id: { string: { position: 1, description: 'The call.' } },
+              },
+            },
+          },
+        },
+      }),
+    ).toMatchObject({ ok: true, value: { commands: [{ input: [{ field: ['id'] }, { field: ['to'] }] }] } })
+  })
+
+  it('an input whose keys are 0 and 1 fills two arguments, and a whole argument has its own name', () => {
+    expect(
+      readCli({
+        ...FILE,
+        commands: {
+          get: {
+            get: {
+              description: 'Prints one call.',
+              input: {
+                '0': { string: { position: 1, name: 'id', description: 'The call.' } },
+                '1': { details: { constant: { value: true } } },
+              },
+            },
+          },
+        },
+      }),
+    ).toMatchObject({
+      ok: true,
+      value: {
+        commands: [{ arguments: ['id', '1'], input: [{ field: ['id'] }], constants: [{ field: ['1', 'details'], value: true }] }],
+      },
+    })
+  })
+
+  it('a field may be named like an input type', () => {
+    expect(
+      readCli({
+        ...FILE,
+        commands: {
+          call: {
+            call: {
+              description: 'Calls a number.',
+              input: { number: { string: { position: 1, description: 'The number to call.' } } },
+            },
+          },
+        },
+      }),
+    ).toMatchObject({ ok: true, value: { commands: [{ input: [{ field: ['number'], type: 'string' }] }] } })
+  })
+})
+
+describe('a CLI file that is not valid is refused naming the place', () => {
+  it('a key that the file does not have', () => {
+    expect(readCli({ ...FILE, sdk: {} })).toStrictEqual({
+      ok: false,
+      error: {
+        kind: 'invalid-cli',
+        issues: ['the file: Unrecognized key: "sdk"'],
+        message: 'the CLI file is not valid:\nthe file: Unrecognized key: "sdk"',
+      },
+    })
+  })
+
+  it('a value that is not an object', () => {
+    expect(readCli([])).toMatchObject({ ok: false, error: { issues: ['the file: Invalid input: expected object, received array'] } })
+  })
+
+  it('a file with no command', () => {
+    expect(readCli({ ...FILE, commands: {} })).toMatchObject({
+      ok: false,
+      error: { issues: ['commands: A CLI needs at least one command'] },
+    })
+  })
+
+  it('an exit code above 125 and one below 1', () => {
+    expect(
+      readCli({ ...FILE, commands: { ping: { ping: { description: 'Says if it answers.', exits: { offline: 126, lost: 0 } } } } }),
+    ).toMatchObject({
+      ok: false,
+      error: {
+        issues: [
+          'commands.ping.ping.exits.offline: Too big: expected number to be <=125',
+          'commands.ping.ping.exits.lost: Too small: expected number to be >=1',
+        ],
+      },
+    })
+  })
+
+  it('a command with two output forms', () => {
+    expect(
+      readCli({ ...FILE, commands: { ping: { ping: { description: 'Says if it answers.', output: { json: {}, lines: {} } } } } }),
+    ).toMatchObject({ ok: false, error: { issues: ['commands.ping.ping.output: A command has one output form'] } })
+  })
+
+  it('a command under no operation, and words with two spaces between them', () => {
+    expect(
+      readCli({ ...FILE, commands: { ping: { description: 'Says if it answers.' }, list: { 'calls  list': { description: 'Lists.' } } } }),
+    ).toMatchObject({
+      ok: false,
+      error: {
+        issues: [
+          'commands.ping: A command is under the operation it calls',
+          'commands.list.calls  list: The words of a command are separated by one space',
+        ],
+      },
+    })
+  })
+
+  it('defaults of the wrong type, and a default that is not a word of its choice', () => {
+    expect(
+      readCli({
+        ...FILE,
+        globals: { account: { string: { flag: '--account', env: 'CALLS_ACCOUNT', default: 7, description: 'The account.' } } },
+        commands: {
+          list: {
+            list: {
+              description: 'Lists calls.',
+              input: {
+                limit: { number: { flag: '--limit', default: '20', description: 'How many calls.' } },
+                state: { choice: { flag: '--state', values: { open: {}, closed: {} }, default: 'Open', description: 'Which calls.' } },
+              },
+            },
+          },
+        },
+      }),
+    ).toMatchObject({
+      ok: false,
+      error: {
+        issues: [
+          'globals.account.string.default: Invalid input: expected string, received number',
+          'commands.list.list.input.limit.number.default: Invalid input: expected number, received string',
+          'commands.list.list.input.state.choice: The default is not one of the values',
+        ],
+      },
+    })
+  })
+
+  it('a hidden input that is required, and a switch on by default that nothing turns off', () => {
+    expect(
+      readCli({
+        ...FILE,
+        commands: {
+          list: {
+            list: {
+              description: 'Lists calls.',
+              input: {
+                since: { string: { flag: '--since', hidden: true, description: 'First day.' } },
+                color: { switch: { flag: '--color', default: true, description: 'Use colours.' } },
+              },
+            },
+          },
+        },
+      }),
+    ).toMatchObject({
+      ok: false,
+      error: {
+        issues: [
+          'commands.list.list.input.since.string: An input that is required cannot be hidden',
+          'commands.list.list.input.color.switch: A switch that is on by default needs a negation to turn it off',
+        ],
+      },
+    })
+  })
+
+  it('an input with no place, one with two, one read from the environment and a switch with a position', () => {
+    expect(
+      readCli({
+        ...FILE,
+        commands: {
+          list: {
+            list: {
+              description: 'Lists calls.',
+              input: {
+                since: { string: { description: 'First day.' } },
+                until: { string: { flag: '--until', position: 1, description: 'Last day.' } },
+                token: { string: { flag: '--token', env: 'CALLS_TOKEN', description: 'The token.' } },
+                missed: { switch: { position: 2, description: 'Only missed calls.' } },
+              },
+            },
+          },
+        },
+      }),
+    ).toMatchObject({
+      ok: false,
+      error: {
+        issues: [
+          'commands.list.list.input.since: An input has either a flag or a position',
+          'commands.list.list.input.until: An input has either a flag or a position',
+          'commands.list.list.input.token: An input of a command is not read from the environment',
+          'commands.list.list.input.missed: A switch has a flag',
+        ],
+      },
+    })
+  })
+
+  it('positions with a gap', () => {
+    expect(
+      readCli({
+        ...FILE,
+        commands: { get: { get: { description: 'Prints a call.', input: { id: { string: { position: 2, description: 'The call.' } } } } } },
+      }),
+    ).toMatchObject({ ok: false, error: { issues: ['commands.get.get.input: The positions run from 1, each used once'] } })
+  })
+
+  it('a whole argument with no name, a field with one, and arguments that do not run from 0', () => {
+    expect(
+      readCli({
+        ...FILE,
+        commands: {
+          get: { get: { description: 'Prints a call.', input: { '1': { string: { flag: '--id', description: 'The call.' } } } } },
+          list: {
+            list: {
+              description: 'Lists calls.',
+              input: { since: { string: { flag: '--since', name: 'day', description: 'First day.' } } },
+            },
+          },
+        },
+      }),
+    ).toMatchObject({
+      ok: false,
+      error: {
+        issues: [
+          'commands.get.get.input.1: An input that is a whole argument needs a name',
+          'commands.get.get.input: The arguments run from 0, each used once',
+          'commands.list.list.input.since: Only an input that is a whole argument has a name',
+        ],
+      },
+    })
+  })
+
+  it('a global with no variable, a position, a name, a hidden one and a constant', () => {
+    expect(
+      readCli({
+        ...FILE,
+        globals: {
+          account: { string: { flag: '--account', description: 'The account.' } },
+          region: { string: { position: 1, env: 'CALLS_REGION', description: 'The region.' } },
+          token: { string: { env: 'CALLS_TOKEN', name: 'secret', description: 'The token.' } },
+          page: { 'optional-number': { flag: '--page', env: 'CALLS_PAGE', hidden: true, description: 'The page.' } },
+          color: { switch: { env: 'CALLS_COLOR', description: 'Use colours.' } },
+          mode: { constant: { value: 'fast' } },
+        },
+      }),
+    ).toMatchObject({
+      ok: false,
+      error: {
+        issues: [
+          'globals.account: A global has an environment variable',
+          'globals.region: A global has no position',
+          'globals.token: A global has no name of its own',
+          'globals.page: A global cannot be hidden',
+          'globals.color: A switch has a flag',
+          'globals.mode: A global is not a constant',
+        ],
+      },
+    })
+  })
+
+  it('parts that do not fit together', () => {
+    expect(readCli({ ...FILE, groups: { calls: 'Reads calls.' } })).toMatchObject({
+      ok: false,
+      error: { issues: ["the group 'calls' holds no command"] },
+    })
+  })
+})

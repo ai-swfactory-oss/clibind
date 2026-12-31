@@ -44,9 +44,6 @@
   "references": [
     {
       "path": "./packages/clibind-runtime"
-    },
-    {
-      "path": "./packages/clibind-sdk"
     }
   ],
   "include": [

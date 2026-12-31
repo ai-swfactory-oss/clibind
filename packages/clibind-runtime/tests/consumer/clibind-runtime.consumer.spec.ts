@@ -5,14 +5,28 @@ import { createMemoryTerminal } from '@ai-swfactory-oss/terminal/memory'
 import { assert, beforeAll, describe, expect, it } from 'vitest'
 
 describe('the published clibind-runtime entry', () => {
-  let names: readonly string[]
-
-  beforeAll(() => {
-    names = Object.keys(published).sort()
+  it('the published clibind-runtime entry exports createClibindRuntime', () => {
+    expect(Object.keys(published)).toContain('createClibindRuntime')
   })
 
-  it('the published clibind-runtime entry exports createClibindRuntime and failureCodeOf and nothing else', () => {
-    expect(names).toEqual(['createClibindRuntime', 'failureCodeOf'])
+  it('the published clibind-runtime entry exports failureCodeOf', () => {
+    expect(Object.keys(published)).toContain('failureCodeOf')
+  })
+
+  it('the published clibind-runtime entry exports openCliOf', () => {
+    expect(Object.keys(published)).toContain('openCliOf')
+  })
+
+  it('the published clibind-runtime entry exports readCli', () => {
+    expect(Object.keys(published)).toContain('readCli')
+  })
+
+  it('the published clibind-runtime entry exports readOutput', () => {
+    expect(Object.keys(published)).toContain('readOutput')
+  })
+
+  it('the published clibind-runtime entry exports nothing else', () => {
+    expect(Object.keys(published)).toHaveLength(5)
   })
 })
 

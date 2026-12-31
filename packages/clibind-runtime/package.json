@@ -1,6 +1,6 @@
 {
   "name": "@ai-swfactory-oss/clibind-runtime",
-  "description": "The runtime of a generated CLI: createClibindRuntime takes the terminal, process and files ports, and its main reads argv into typed commands and options, runs the operation the command calls, prints its result or its failure, and sets the exit code.",
+  "description": "The runtime of a CLI described by a JSON file: it reads the file and refuses an invalid one, reads argv into typed commands and options, runs the operation a command calls, prints its result or its failure, and sets the exit code.",
   "type": "module",
   "license": "MIT",
   "repository": {
@@ -33,6 +33,7 @@
     "@ai-swfactory-oss/files": "8.0.0",
     "@ai-swfactory-oss/fp": "2.0.0",
     "@ai-swfactory-oss/process": "10.0.0",
-    "@ai-swfactory-oss/terminal": "3.0.0"
+    "@ai-swfactory-oss/terminal": "3.0.0",
+    "zod": "4.6.7"
   }
 }

@@ -1,4 +1,5 @@
 export type { ChoiceType } from './choice'
+export type { CliData, CommandData, ConstantData, GlobalData, InputData } from './cli-data'
 export type {
   Command,
   CommandCall,
@@ -15,6 +16,7 @@ export type {
 export type { CommandFailure, Ending, FailureExit, OutputForm, OutputFormOf, StreamForm } from './ending'
 export { type CheckedFailureCode, type FailureCode, failureCodeOf } from './failure-code'
 export type { ConfigOf, Env, EnvironmentInput, GlobalInput, GlobalInputs, GlobalOptionInput, GlobalSwitchInput } from './globals'
+export type { DataObject, DataValue } from './json-tree'
 export {
   type ClibindRuntime,
   type ClibindRuntimeOptions,
@@ -35,11 +37,30 @@ export type {
   OpenCliSetting,
   OpenCliTemplate,
 } from './opencli'
+export { openCliOf } from './opencli-of'
+export type {
+  CliOutput,
+  ExitCodeResult,
+  JsonResult,
+  LinesResult,
+  OperationResult,
+  OutputFailed,
+  OutputRead,
+  Parser,
+  PorcelainChanged,
+  PorcelainEntry,
+  PorcelainHeader,
+  PorcelainPath,
+  PorcelainRenamed,
+  PorcelainResult,
+} from './output'
+export { readOutput } from './output'
 export type { OwnVersionRequest } from './own-version'
 export type { Absent, Given, GivenOrAbsent, Presence } from './presence'
 export type { Report } from './progress'
+export { type InvalidCli, readCli } from './read-cli'
 export type { ScalarOf, ScalarType } from './scalar'
 export type { DefineStreamCommand, StreamDefinition, StreamFormOf } from './stream-command'
-export type { Negation, Switch } from './switch'
+export type { Negation, Switch } from './switch-flags'
 export type { ChoiceInput, InputType, NumberInput, StringInput, TypedInput, TypedValueOf, ValueOfType } from './typed-value'
 export type { CommandUsageError } from './usage'

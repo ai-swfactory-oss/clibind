@@ -1,6 +1,6 @@
-import type { CliMapping, CommandMapping } from '../src/mapping'
+import type { CliData, CommandData } from '../src/cli-data'
 
-export const LIST: CommandMapping = {
+export const LIST: CommandData = {
   words: ['calls', 'list'],
   operation: ['calls', 'list'],
   arguments: [],
@@ -22,7 +22,7 @@ export const LIST: CommandMapping = {
   exits: { 'not-found': 3 },
 }
 
-export const RECENT: CommandMapping = {
+export const RECENT: CommandData = {
   words: ['calls', 'recent'],
   operation: ['calls', 'recent'],
   arguments: [],
@@ -54,7 +54,7 @@ export const RECENT: CommandMapping = {
   exits: {},
 }
 
-export const BY_STATE: CommandMapping = {
+export const BY_STATE: CommandData = {
   words: ['calls', 'by-state'],
   operation: ['calls', 'byState'],
   arguments: [],
@@ -76,10 +76,9 @@ export const BY_STATE: CommandMapping = {
   exits: {},
 }
 
-export const CALLS_MAPPING: CliMapping = {
+export const CALLS: CliData = {
   name: 'calls',
   description: 'Reads phone calls.',
-  sdk: { package: '@example/calls-sdk', create: 'createCalls', report: { kind: 'none' } },
   globals: [
     {
       kind: 'option',

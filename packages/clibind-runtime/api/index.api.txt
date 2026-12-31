@@ -2,35 +2,47 @@ Absent: interface Absent { readonly kind: 'absent'; }
 CheckedFailureCode: type CheckedFailureCode = { readonly failureCode: FailureCode; readonly kind: 'failure-code'; } | { readonly kind: 'invalid-failure-code'; readonly value: number; };
 ChoiceInput: interface ChoiceInput { readonly type: ChoiceType; readonly presence: Presence<string>; }
 ChoiceType: interface ChoiceType { readonly kind: 'choice'; readonly values: readonly string[]; }
+CliData: interface CliData { readonly name: string; readonly description: string; readonly globals: readonly GlobalData[]; readonly groups: Readonly<Record<string, string>>; readonly commands: readonly CommandData[]; }
+CliOutput: interface CliOutput { readonly stdout: string; readonly exitCode: number; }
 ClibindRuntime: interface ClibindRuntime { readonly main: <const G extends GlobalInputs, Sdk, F extends CommandFailure>(input: MainInput<G>, createSdk: CreateSdk<G, Sdk, F>, ...commands: readonly CommandArgument<Sdk>[]) => Promise<void>; }
 ClibindRuntimeOptions: interface ClibindRuntimeOptions { readonly ports: ClibindRuntimePorts; }
 ClibindRuntimePorts: interface ClibindRuntimePorts { readonly terminal: Terminal; readonly process: OwnProcess; readonly files: Files; }
 Command: interface Command<Sdk> { readonly words: readonly string[]; readonly prepare: (words: readonly string[]) => Result<CommandCall<Sdk>, CommandUsageError>; }
 CommandArgument: type CommandArgument<Sdk> = (command: DefineCommand<Sdk>, stream: DefineStreamCommand<Sdk>) => Command<Sdk>;
 CommandCall: type CommandCall<Sdk> = (sdk: Sdk) => Promise<Ending>;
+CommandData: interface CommandData { readonly words: readonly string[]; readonly operation: readonly string[]; readonly arguments: readonly string[]; readonly description: string; readonly hidden: boolean; readonly input: readonly InputData[]; readonly constants: readonly ConstantData[]; readonly output: OutputForm | StreamForm; readonly exits: Readonly<Record<string, number>>; }
 CommandDefinition: interface CommandDefinition<I extends CommandInputs, T, F extends CommandFailure> { readonly words: readonly string[]; readonly input: I; readonly output: OutputFormOf<T>; readonly exits: readonly FailureExit<F['kind']>[]; }
 CommandFailure: interface CommandFailure { readonly kind: string; readonly message: string; }
 CommandInput: type CommandInput = PositionalInput | OptionInput | SwitchInput;
 CommandInputs: type CommandInputs = Readonly<Record<string, CommandInput>>;
 CommandUsageError: type CommandUsageError = { readonly flag: string; readonly kind: 'missing-option'; } | { readonly flag: string; readonly kind: 'option-without-value'; } | { readonly flag: string; readonly kind: 'unknown-option'; } | { readonly flag: string; readonly kind: 'mistyped-option'; readonly text: string; readonly type: ScalarType; } | { readonly flag: string; readonly kind: 'unlisted-option'; readonly text: string; readonly values: readonly string[]; } | { readonly kind: 'missing-argument'; readonly name: string; } | { readonly kind: 'mistyped-argument'; readonly name: string; readonly text: string; readonly type: ScalarType; } | { readonly kind: 'unlisted-argument'; readonly name: string; readonly text: string; readonly values: readonly string[]; } | { readonly kind: 'unexpected-arguments'; readonly words: readonly string[]; } | { readonly kind: 'unreadable-input'; };
 ConfigOf: type ConfigOf<G extends GlobalInputs> = { readonly [K in keyof G]: GlobalValueOf<G[K]>; };
+ConstantData: interface ConstantData { readonly field: readonly string[]; readonly value: DataValue; }
 CreateSdk: type CreateSdk<G extends GlobalInputs, Sdk, F extends CommandFailure> = (config: ConfigOf<G>, report: Report) => Result<Sdk, F>;
+DataObject: interface DataObject { readonly [name: string]: DataValue; }
+DataValue: type DataValue = string | number | boolean | null | readonly DataValue[] | DataObject;
 DefineCommand: type DefineCommand<Sdk> = <const I extends CommandInputs, T, F extends CommandFailure>(definition: CommandDefinition<I, T, F>, run: (sdk: Sdk, input: InputValues<I>) => Promise<Result<T, F>>) => Command<Sdk>;
 DefineStreamCommand: type DefineStreamCommand<Sdk> = <const I extends CommandInputs, T, F extends CommandFailure>(definition: StreamDefinition<I, T, F>, run: (sdk: Sdk, input: InputValues<I>) => AsyncIterable<Result<T, F>>) => Command<Sdk>;
 Ending: interface Ending { readonly kind: 'result' | 'stopped'; readonly text: string; readonly exitCode: ExitCode; }
 Env: type Env = Readonly<Record<string, string | undefined>>;
 EnvironmentInput: type EnvironmentInput = TypedInput & { readonly env: string; readonly kind: 'environment'; };
+ExitCodeResult: interface ExitCodeResult { readonly parser: 'exit-code'; readonly value: boolean; }
 FailureCode: type FailureCode = number & { readonly __brand: 'FailureCode'; };
 FailureExit: interface FailureExit<K extends string> { readonly kind: K; readonly code: CheckedFailureCode; }
 Given: interface Given<T> { readonly kind: 'given'; readonly value: T; }
 GivenOrAbsent: type GivenOrAbsent<T> = Given<T> | Absent;
+GlobalData: type GlobalData = (GlobalOptionInput | GlobalSwitchInput | EnvironmentInput) & Described;
 GlobalInput: type GlobalInput = GlobalOptionInput | GlobalSwitchInput | EnvironmentInput;
 GlobalInputs: type GlobalInputs = Readonly<Record<string, GlobalInput>>;
 GlobalOptionInput: type GlobalOptionInput = TypedInput & { readonly env: string; readonly flag: string; readonly kind: 'option'; };
 GlobalSwitchInput: interface GlobalSwitchInput extends Switch { readonly kind: 'switch'; readonly env: string; }
+InputData: type InputData = (PositionalInput | OptionInput | SwitchInput) & Described & Hideable;
 InputType: type InputType = ScalarType | ChoiceType;
 InputValueOf: type InputValueOf<A extends CommandInput> = A extends TypedInput ? TypedValueOf<A> : boolean;
 InputValues: type InputValues<I extends CommandInputs> = { readonly [K in keyof I]: InputValueOf<I[K]>; };
+InvalidCli: interface InvalidCli { readonly kind: 'invalid-cli'; readonly issues: readonly string[]; readonly message: string; }
+JsonResult: interface JsonResult { readonly parser: 'json'; readonly value: unknown; }
+LinesResult: interface LinesResult { readonly parser: 'lines'; readonly value: readonly string[]; }
 MainInput: interface MainInput<G extends GlobalInputs> { readonly argv: readonly string[]; readonly env: Env; readonly versionFrom: OwnVersionRequest; readonly opencli: OpenCliTemplate; readonly globals: G; }
 Negation: type Negation = { readonly kind: 'none'; } | { readonly flag: string; readonly kind: 'flag'; };
 NumberInput: interface NumberInput { readonly type: 'number'; readonly presence: Presence<number>; }
@@ -43,10 +55,20 @@ OpenCliOptionValue: interface OpenCliOptionValue { readonly name: string; readon
 OpenCliRootCommand: interface OpenCliRootCommand extends OpenCliCommand { readonly metadata: readonly OpenCliSetting[]; }
 OpenCliSetting: interface OpenCliSetting { readonly name: string; readonly value: OpenCliArgument; }
 OpenCliTemplate: interface OpenCliTemplate { readonly opencli: string; readonly info: { readonly title: string; }; readonly command: OpenCliRootCommand; }
+OperationResult: type OperationResult = LinesResult | JsonResult | PorcelainResult | ExitCodeResult;
 OptionInput: type OptionInput = TypedInput & { readonly flag: string; readonly kind: 'option'; };
+OutputFailed: interface OutputFailed { readonly success: false; readonly category: 'failed' | 'unreadable-output'; readonly message: string; }
 OutputForm: type OutputForm = 'json' | 'lines' | 'exit-code';
 OutputFormOf: type OutputFormOf<T> = unknown extends T ? OutputForm : [ T ] extends [ readonly string[] ] ? OutputForm : Exclude<OutputForm, 'lines'>;
+OutputRead: interface OutputRead { readonly success: true; readonly result: OperationResult; }
 OwnVersionRequest: interface OwnVersionRequest { readonly packageName: string; readonly fromPath: string; }
+Parser: type Parser = 'lines' | 'json' | 'porcelain-v2' | 'exit-code';
+PorcelainChanged: interface PorcelainChanged { readonly kind: 'changed' | 'unmerged'; readonly xy: string; readonly path: string; }
+PorcelainEntry: type PorcelainEntry = PorcelainHeader | PorcelainChanged | PorcelainRenamed | PorcelainPath;
+PorcelainHeader: interface PorcelainHeader { readonly kind: 'header'; readonly key: string; readonly value: string; }
+PorcelainPath: interface PorcelainPath { readonly kind: 'untracked' | 'ignored'; readonly path: string; }
+PorcelainRenamed: interface PorcelainRenamed { readonly kind: 'renamed'; readonly xy: string; readonly path: string; readonly origPath: string; }
+PorcelainResult: interface PorcelainResult { readonly parser: 'porcelain-v2'; readonly value: readonly PorcelainEntry[]; }
 PositionalInput: type PositionalInput = TypedInput & { readonly kind: 'positional'; };
 Presence: type Presence<T> = { readonly kind: 'required'; } | { readonly kind: 'defaulted'; readonly value: T; } | { readonly kind: 'optional'; };
 Report: type Report = (message: string) => void;
@@ -63,3 +85,6 @@ TypedValueOf: type TypedValueOf<I extends TypedInput> = I extends TypedInput ? P
 ValueOfType: type ValueOfType<T extends InputType> = T extends ChoiceType ? T['values'][number] : T extends ScalarType ? ScalarOf<T> : never;
 createClibindRuntime: const createClibindRuntime: ({ ports }: ClibindRuntimeOptions) => ClibindRuntime
 failureCodeOf: const failureCodeOf: (value: number) => CheckedFailureCode
+openCliOf: const openCliOf: (cli: CliData) => OpenCliTemplate
+readCli: const readCli: (data: DataValue) => Result<CliData, InvalidCli>
+readOutput: const readOutput: (parser: Parser, output: CliOutput) => OutputRead | OutputFailed

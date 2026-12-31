@@ -1,4 +1,4 @@
-import { tailOf } from './path-segments'
+const tailOf = (segments: readonly string[]): string => segments.slice(-1).join('')
 
 const capitalised = (name: string): string => `${name.slice(0, 1).toUpperCase()}${name.slice(1)}`
 

@@ -1,16 +1,20 @@
-import type { DataValue } from './json'
-import type {
-  CliMapping,
-  CommandMapping,
-  GlobalMapping,
-  GlobalSwitchMapping,
-  InputMapping,
-  PresenceMapping,
-  SwitchMapping,
-  TypeMapping,
-} from './mapping'
+import type { CliData, CommandData, GlobalData, InputData } from './cli-data'
+import type { SwitchInput } from './command'
+import type { GlobalSwitchInput } from './globals'
 import { nameIn } from './name-in'
-import { startsWith } from './path-segments'
+import type {
+  OpenCliArgument,
+  OpenCliCommand,
+  OpenCliExitCode,
+  OpenCliMetadata,
+  OpenCliOption,
+  OpenCliSetting,
+  OpenCliTemplate,
+} from './opencli'
+import type { InputType, TypedInput } from './typed-value'
+
+const startsWith = (segments: readonly string[], prefix: readonly string[]): boolean =>
+  prefix.every((segment, index) => segments[index] === segment)
 
 const OPENCLI_VERSION = '0.1'
 
@@ -26,17 +30,17 @@ const RUNTIME_EXITS: readonly ExitMeaning[] = [
   { code: 141, meaning: 'broken-pipe' },
 ]
 
-const metadataOf = (presence: PresenceMapping): readonly DataValue[] =>
+const metadataOf = (presence: TypedInput['presence']): readonly OpenCliMetadata[] =>
   presence.kind === 'defaulted' ? [{ name: 'default', value: presence.value }] : []
 
-const switchMetadataOf = (input: SwitchMapping | GlobalSwitchMapping): readonly DataValue[] => [
+const switchMetadataOf = (input: SwitchInput | GlobalSwitchInput): readonly OpenCliMetadata[] => [
   ...(input.negation.kind === 'flag' ? [{ name: 'negation', value: input.negation.flag }] : []),
   ...(input.default ? [{ name: 'default', value: true }] : []),
 ]
 
-const acceptedValuesOf = (type: TypeMapping): readonly string[] => (typeof type === 'string' ? [] : type.values)
+const acceptedValuesOf = (type: InputType): readonly string[] => (typeof type === 'string' ? [] : type.values)
 
-const optionsOf = (command: CommandMapping, input: InputMapping): readonly DataValue[] => {
+const optionsOf = (command: CommandData, input: InputData): readonly OpenCliOption[] => {
   switch (input.kind) {
     case 'positional':
       return []
@@ -65,7 +69,7 @@ const optionsOf = (command: CommandMapping, input: InputMapping): readonly DataV
   }
 }
 
-const argumentsOf = (command: CommandMapping, input: InputMapping): readonly DataValue[] =>
+const argumentsOf = (command: CommandData, input: InputData): readonly OpenCliArgument[] =>
   input.kind === 'positional'
     ? [
         {
@@ -79,13 +83,13 @@ const argumentsOf = (command: CommandMapping, input: InputMapping): readonly Dat
       ]
     : []
 
-const groupDescription = (mapping: CliMapping, words: readonly string[]): string =>
-  Object.entries(mapping.groups)
+const groupDescription = (cli: CliData, words: readonly string[]): string =>
+  Object.entries(cli.groups)
     .filter(([group]) => group === words.join(' '))
     .map(([, description]) => description)
     .join('')
 
-const exitCodesOf = (commands: readonly CommandMapping[]): readonly DataValue[] => {
+const exitCodesOf = (commands: readonly CommandData[]): readonly OpenCliExitCode[] => {
   const declared = commands.flatMap(command => Object.entries(command.exits).map(([kind, code]): ExitMeaning => ({ code, meaning: kind })))
   const exits = [...RUNTIME_EXITS, ...declared]
   return [...new Set(exits.map(exit => exit.code))]
@@ -96,8 +100,8 @@ const exitCodesOf = (commands: readonly CommandMapping[]): readonly DataValue[] 
     }))
 }
 
-const commandsUnder = (mapping: CliMapping, path: readonly string[]): readonly DataValue[] => {
-  const below = mapping.commands.filter(command => command.words.length > path.length && startsWith(command.words, path))
+const commandsUnder = (cli: CliData, path: readonly string[]): readonly OpenCliCommand[] => {
+  const below = cli.commands.filter(command => command.words.length > path.length && startsWith(command.words, path))
   const names = [...new Set(below.flatMap(command => command.words.slice(path.length, path.length + 1)))]
   return names.map(name => {
     const words = [...path, name]
@@ -106,17 +110,17 @@ const commandsUnder = (mapping: CliMapping, path: readonly string[]): readonly D
     const isGroup = own.length === 0
     return {
       name,
-      description: isGroup ? groupDescription(mapping, words) : own.map(command => command.description).join(''),
+      description: isGroup ? groupDescription(cli, words) : own.map(command => command.description).join(''),
       hidden: (isGroup ? within : own).every(command => command.hidden),
       options: own.flatMap(command => command.input.flatMap(input => optionsOf(command, input))),
       arguments: own.flatMap(command => command.input.flatMap(input => argumentsOf(command, input))),
-      commands: commandsUnder(mapping, words),
+      commands: commandsUnder(cli, words),
       exitCodes: isGroup ? [] : exitCodesOf(own),
     }
   })
 }
 
-const globalOptionOf = (globals: readonly GlobalMapping[], global: GlobalMapping): readonly DataValue[] => {
+const globalOptionOf = (globals: readonly GlobalData[], global: GlobalData): readonly OpenCliOption[] => {
   switch (global.kind) {
     case 'option':
       return [
@@ -145,9 +149,9 @@ const globalOptionOf = (globals: readonly GlobalMapping[], global: GlobalMapping
   }
 }
 
-const globalOptionsOf = ({ globals }: CliMapping): readonly DataValue[] => globals.flatMap(global => globalOptionOf(globals, global))
+const globalOptionsOf = ({ globals }: CliData): readonly OpenCliOption[] => globals.flatMap(global => globalOptionOf(globals, global))
 
-const settingsOf = ({ globals }: CliMapping): readonly DataValue[] =>
+const settingsOf = ({ globals }: CliData): readonly OpenCliSetting[] =>
   globals.flatMap(global =>
     global.kind === 'environment'
       ? [
@@ -166,17 +170,17 @@ const settingsOf = ({ globals }: CliMapping): readonly DataValue[] =>
       : [],
   )
 
-export const openCliOf = (mapping: CliMapping): DataValue => ({
+export const openCliOf = (cli: CliData): OpenCliTemplate => ({
   opencli: OPENCLI_VERSION,
-  info: { title: mapping.name },
+  info: { title: cli.name },
   command: {
-    name: mapping.name,
-    description: mapping.description,
+    name: cli.name,
+    description: cli.description,
     hidden: false,
-    options: globalOptionsOf(mapping),
+    options: globalOptionsOf(cli),
     arguments: [],
-    commands: commandsUnder(mapping, []),
-    exitCodes: exitCodesOf(mapping.commands),
-    metadata: settingsOf(mapping),
+    commands: commandsUnder(cli, []),
+    exitCodes: exitCodesOf(cli.commands),
+    metadata: settingsOf(cli),
   },
 })

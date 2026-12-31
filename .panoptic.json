@@ -5,9 +5,6 @@
   "packages": {
     "@ai-swfactory-oss/clibind-runtime": {
       "kind": "sdk"
-    },
-    "@ai-swfactory-oss/clibind-sdk": {
-      "kind": "sdk"
     }
   }
 }

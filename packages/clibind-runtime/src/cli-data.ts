@@ -1,0 +1,42 @@
+import type { OptionInput, PositionalInput, SwitchInput } from './command'
+import type { OutputForm, StreamForm } from './ending'
+import type { EnvironmentInput, GlobalOptionInput, GlobalSwitchInput } from './globals'
+import type { DataValue } from './json-tree'
+
+interface Described {
+  readonly field: readonly string[]
+  readonly description: string
+}
+
+interface Hideable {
+  readonly hidden: boolean
+}
+
+export type InputData = (PositionalInput | OptionInput | SwitchInput) & Described & Hideable
+
+export type GlobalData = (GlobalOptionInput | GlobalSwitchInput | EnvironmentInput) & Described
+
+export interface ConstantData {
+  readonly field: readonly string[]
+  readonly value: DataValue
+}
+
+export interface CommandData {
+  readonly words: readonly string[]
+  readonly operation: readonly string[]
+  readonly arguments: readonly string[]
+  readonly description: string
+  readonly hidden: boolean
+  readonly input: readonly InputData[]
+  readonly constants: readonly ConstantData[]
+  readonly output: OutputForm | StreamForm
+  readonly exits: Readonly<Record<string, number>>
+}
+
+export interface CliData {
+  readonly name: string
+  readonly description: string
+  readonly globals: readonly GlobalData[]
+  readonly groups: Readonly<Record<string, string>>
+  readonly commands: readonly CommandData[]
+}

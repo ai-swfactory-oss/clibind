@@ -2,7 +2,8 @@ import { err, mapErr, ok, type Result } from '@ai-swfactory-oss/fp'
 
 import { type Found, lastOf } from './found'
 import { END_OF_OPTIONS } from './scalar'
-import { type Switch, SWITCH_WORDS, switchedBy, switchFlagsOf, switchOf } from './switch'
+import { SWITCH_WORDS, switchedBy, switchOf } from './switch'
+import { type Switch, switchFlagsOf } from './switch-flags'
 import { type InputError, isTypedValue, type TypedInput, type TypedValue, type TypedValueOf, typedValueOf } from './typed-value'
 import type { GlobalUsageError } from './usage'
 

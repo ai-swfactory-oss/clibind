@@ -1,8 +1,5 @@
 import { fromThrowing } from '@ai-swfactory-oss/fp'
 
-import type { FailureCategory } from './exits'
-import { headOf } from './path-segments'
-
 export type Parser = 'lines' | 'json' | 'porcelain-v2' | 'exit-code'
 
 export interface CliOutput {
@@ -65,13 +62,15 @@ export interface OutputRead {
 
 export interface OutputFailed {
   readonly success: false
-  readonly category: FailureCategory
+  readonly category: 'failed' | 'unreadable-output'
   readonly message: string
 }
 
 interface NotJson {
   readonly kind: 'not-json'
 }
+
+const headOf = (words: readonly string[]): string => words.slice(0, 1).join('')
 
 const linesOf = (text: string): readonly string[] => {
   const lines = text.split('\n')
