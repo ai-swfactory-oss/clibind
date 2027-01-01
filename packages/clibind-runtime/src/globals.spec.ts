@@ -107,9 +107,16 @@ describe('the global options', () => {
     })
   })
 
-  it('a number global option whose variable holds a word is refused as mistyped', () => {
+  it('a global option whose variable holds a wrong value is refused naming the variable and not the value', () => {
     expect(readGlobals(GLOBALS, ['calls'], { CALLS_ACCOUNT: 'acme', CALLS_TIMEOUT: 'soon' })).toStrictEqual({
       config: { ok: false, error: { kind: 'mistyped-variable', env: 'CALLS_TIMEOUT', type: 'number' } },
+      rest: ['calls'],
+    })
+  })
+
+  it('a number global option whose flag is given a word is refused as mistyped', () => {
+    expect(readGlobals(GLOBALS, ['--timeout', 'soon', 'calls'], { CALLS_ACCOUNT: 'acme', CALLS_TIMEOUT: '30' })).toStrictEqual({
+      config: { ok: false, error: { kind: 'mistyped-global-option', flag: '--timeout', type: 'number', text: 'soon' } },
       rest: ['calls'],
     })
   })

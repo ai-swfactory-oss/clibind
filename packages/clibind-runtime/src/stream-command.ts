@@ -61,7 +61,7 @@ const printItems = async <T, F extends CommandFailure>(
   for await (const item of items) {
     if (!item.ok) return failureEnding(form, printing, exits, item.error)
     const text = itemText(printing === 'json' ? 'json-stream' : form, item.value)
-    if (!text.ok) return failed(unprintedMessage(text.error))
+    if (!text.ok) return failed(printing, { kind: text.error.kind, message: unprintedMessage(text.error) })
     const outcome = await terminal.write('stdout', text.value)
     if (outcome.kind === 'closed') return { kind: 'stopped', text: '', exitCode: EXIT_BROKEN_PIPE }
     if (outcome.kind === 'failed') return { kind: 'stopped', text: '', exitCode: EXIT_FAILURE }

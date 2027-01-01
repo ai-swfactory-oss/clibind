@@ -103,6 +103,8 @@ A CLI can serve both a person and a script. `jsonSwitch`, beside `globals`, decl
 
 With the switch, a result is one line of JSON on stdout, and so is each item of a stream. An `exit-code` command still prints nothing. A failure is `{"error": …}` on stderr. The exit code does not change. The word is not the switch after `--` or as the value of an option.
 
+A usage error and an unexpected error have the same shape, with a `kind` and a `message`, as in `{"error":{"kind":"unknown-option","message":"the option --all is unknown"}}`. A config that `create` refuses has the kind of the SDK's failure. A CLI called with no command gives `missing-command` instead of the help. `--help`, `--version` and `--opencli` print as they do without the switch.
+
 The switch is read before the command words and after them. A command may have a flag of its own with the same spelling. After the words of that command the flag is the command's, and before them it is the switch. So `tool --json item view 7` prints JSON, and `tool item view 7 --json id,title` gives `id,title` to the command.
 
 ## Running a CLI

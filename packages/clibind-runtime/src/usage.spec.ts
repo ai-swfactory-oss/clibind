@@ -23,6 +23,14 @@ describe('the message of a word outside a choice', () => {
 })
 
 describe('the message of a usage error', () => {
+  it('the message for no command says that none is given', () => {
+    expect(usageMessage({ kind: 'missing-command', words: [] })).toBe('no command is given')
+  })
+
+  it('the message for the words of a group alone names them', () => {
+    expect(usageMessage({ kind: 'missing-command', words: ['calls'] })).toBe("no command is given after 'calls'")
+  })
+
   it('the message for a missing environment global names its variable and no flag', () => {
     expect(usageMessage({ kind: 'missing-variable', env: ['CALLS_TOKEN'] })).toBe('the environment variable CALLS_TOKEN is not set')
   })
