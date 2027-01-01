@@ -89,7 +89,13 @@ await createCliRunner({ ports }).runCli(
 )
 ```
 
-`create` returns a `Result`, so an SDK can refuse its config. Its second argument reports progress, which is written to stderr.
+`create` also passes the adapters of the ports that the SDK takes, such as `http` and `random`:
+
+```ts
+config => createCalls({ config, ports: { http: createNodeHttp(), random: createStandardRandom() } })
+```
+
+`tsc` refuses a `create` that leaves out a port. `create` returns a `Result`, so an SDK can refuse its config. Its second argument reports progress, which is written to stderr.
 
 `tsc` checks the file against the SDK that `create` returns. It refuses an operation, a field, an input type, a choice word or a failure that the SDK does not have, and a required field with no value. The error names the operation, such as `the operation calls.list has no field filter.from`. What a type cannot see, such as a flag declared twice, is checked when the CLI starts: an invalid file is refused on stderr with exit code 1, before any command runs.
 
