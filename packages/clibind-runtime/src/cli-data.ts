@@ -55,5 +55,6 @@ export interface CliData {
   readonly globals: readonly GlobalData[]
   readonly jsonSwitch: GivenOrAbsent<JsonSwitch>
   readonly groups: Readonly<Record<string, string>>
+  readonly close: GivenOrAbsent<readonly string[]>
   readonly commands: readonly CommandData[]
 }

@@ -1,8 +1,10 @@
+import type { Clock } from '@ai-swfactory-oss/clock'
 import type { Files } from '@ai-swfactory-oss/files'
 import { fromPromise, mapErr, type Result } from '@ai-swfactory-oss/fp'
-import { EXIT_FAILURE, type ExitCode, type OwnProcess } from '@ai-swfactory-oss/process'
+import { EXIT_FAILURE, EXIT_SUCCESS, type ExitCode, type OwnProcess } from '@ai-swfactory-oss/process'
 import type { Terminal, TerminalStream } from '@ai-swfactory-oss/terminal'
 
+import { type Closed, type CloseSdk, type Closing, createClosing } from './closing'
 import { type Command, commandFor, createCommand, type DefineCommand } from './command'
 import {
   type CommandFailure,
@@ -33,6 +35,7 @@ export interface ClibindRuntimePorts {
   readonly terminal: Terminal
   readonly process: OwnProcess
   readonly files: Files
+  readonly clock: Clock
 }
 
 export interface ClibindRuntimeOptions {
@@ -141,6 +144,7 @@ const run = async <G extends GlobalInputs, Sdk, F extends CommandFailure>(
   createSdk: CreateSdk<G, Sdk, F>,
   commands: readonly CommandArgument<Sdk>[],
   report: Report,
+  closing: Closing<Sdk>,
 ): Promise<Ending> => {
   const answered = await runtimeEnding(files, words, input.versionFrom, input.opencli)
   if (answered.kind === 'found') return answered.value
@@ -162,7 +166,9 @@ const run = async <G extends GlobalInputs, Sdk, F extends CommandFailure>(
     if (!call.ok) return refused(printing, call.error.kind === 'unknown-command' ? EXIT_USAGE : command.usageExit, call.error)
     if (!config.ok) return refused(printing, command.usageExit, config.error)
     const sdk = createSdk(config.value, report)
-    return sdk.ok ? call.value(sdk.value, printing, () => terminal.readAll()) : failed(printing, command.usageExit, sdk.error)
+    if (!sdk.ok) return failed(printing, command.usageExit, sdk.error)
+    closing.opened(sdk.value, command.defectExit)
+    return call.value(sdk.value, printing, () => terminal.readAll())
   }
   const ended = await fromPromise(called(), (): Defect => DEFECT)
   return ended.ok ? ended.value : failed(printing, command.defectExit, ended.error)
@@ -183,13 +189,37 @@ const written = async (terminal: Terminal, ending: Ending): Promise<ExitCode> =>
   }
 }
 
-export const createClibindRuntime = ({ ports }: ClibindRuntimeOptions): ClibindRuntime => ({
-  main: async (input, createSdk, ...commands) => {
+const isSuccess = (ending: Ending, exitCode: ExitCode): boolean => ending.kind === 'result' && exitCode === EXIT_SUCCESS
+
+export const endProcess = async (process: OwnProcess, exitCode: ExitCode): Promise<void> => {
+  process.setExitCode(exitCode)
+  await process.end(exitCode)
+}
+
+export const createClosingMain =
+  ({ ports }: ClibindRuntimeOptions) =>
+  async <const G extends GlobalInputs, Sdk, F extends CommandFailure>(
+    input: MainInput<G>,
+    createSdk: CreateSdk<G, Sdk, F>,
+    closeSdk: CloseSdk<Sdk>,
+    commands: readonly CommandArgument<Sdk>[],
+  ): Promise<void> => {
     const progress = createProgress(ports.terminal)
+    const closing = createClosing(ports.clock, closeSdk)
     const read = readPrinting(input)
-    const ended = await fromPromise(run(ports, input, read, createSdk, commands, progress.report), (): Defect => DEFECT)
+    const ended = await fromPromise(run(ports, input, read, createSdk, commands, progress.report, closing), (): Defect => DEFECT)
     const ending = ended.ok ? ended.value : failed(read.printing, EXIT_FAILURE, ended.error)
     await progress.settled()
-    ports.process.setExitCode(await written(ports.terminal, ending))
-  },
+    const exitCode = await written(ports.terminal, ending)
+    const closed = await closing.close()
+    await progress.settled()
+    if (closed.kind === 'closed') return endProcess(ports.process, exitCode)
+    await written(ports.terminal, failed(read.printing, closed.exitCode, closed.failure))
+    await endProcess(ports.process, isSuccess(ending, exitCode) ? closed.exitCode : exitCode)
+  }
+
+const closesNothing = (): Promise<Closed> => Promise.resolve({ kind: 'closed' })
+
+export const createClibindRuntime = (options: ClibindRuntimeOptions): ClibindRuntime => ({
+  main: (input, createSdk, ...commands) => createClosingMain(options)(input, createSdk, closesNothing, commands),
 })

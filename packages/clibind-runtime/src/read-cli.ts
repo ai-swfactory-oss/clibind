@@ -84,6 +84,13 @@ const commandSchema = z.strictObject({
   terminal: z.strictObject({ required: mark }).optional(),
 })
 
+const NO_CLOSE = 'A close names one operation'
+
+const closePath = tree
+  .transform(names => leavesOf(names, () => false))
+  .refine(leaves => leaves.length === 1 && leaves.every(({ path, value }) => path.length > 0 && isEmptyObject(value)), NO_CLOSE)
+  .transform((leaves): GivenOrAbsent<readonly string[]> => ({ kind: 'given', value: leaves.flatMap(({ path }) => path) }))
+
 const resultExitSchema = z.strictObject({ code: exitCode, description: text })
 
 const cliSchema = z.strictObject({
@@ -95,6 +102,7 @@ const cliSchema = z.strictObject({
     .transform((value): GivenOrAbsent<JsonSwitch> => ({ kind: 'given', value }))
     .default({ kind: 'absent' }),
   groups: z.record(text, text).default({}),
+  close: closePath.default({ kind: 'absent' }),
   commands: tree.refine(commands => Object.keys(commands).length > 0, 'A CLI needs at least one command'),
 })
 
@@ -158,10 +166,10 @@ const invalid = (issues: readonly string[]): Result<never, InvalidCli> =>
 export const readCli = (data: FileValue): Result<CliData, InvalidCli> => {
   const read = cliSchema.safeParse(data)
   if (!read.success) return invalid(zodIssues([], read.error))
-  const { name, description, groups, jsonSwitch } = read.data
+  const { name, description, groups, close, jsonSwitch } = read.data
   const globals = readGlobals(read.data.globals)
   const commands = joined(leavesOf(read.data.commands, isCommand).map(readCommand))
-  const cli = { name, description, globals: globals.items, jsonSwitch, groups, commands: commands.items }
+  const cli = { name, description, globals: globals.items, jsonSwitch, groups, close, commands: commands.items }
   const own = [...globals.issues, ...commands.issues]
   const issues = own.length > 0 ? own : cliIssues(cli)
   return issues.length === 0 ? ok(cli) : invalid(issues)

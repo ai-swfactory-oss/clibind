@@ -19,6 +19,7 @@ describe('a CLI file that is valid', () => {
         globals: [],
         jsonSwitch: { kind: 'absent' },
         groups: {},
+        close: { kind: 'absent' },
         commands: [
           {
             words: ['ping'],
@@ -251,9 +252,30 @@ describe('a CLI file that is valid', () => {
       }),
     ).toMatchObject({ ok: true, value: { commands: [{ input: [{ field: ['number'], type: 'string' }] }] } })
   })
+
+  it('a close is read as the path of its operation', () => {
+    expect(readCli({ ...FILE, close: { session: { end: {} } } })).toMatchObject({
+      ok: true,
+      value: { close: { kind: 'given', value: ['session', 'end'] } },
+    })
+  })
+
+  it('a file with no close has nothing to close', () => {
+    expect(readCli(FILE)).toMatchObject({ ok: true, value: { close: { kind: 'absent' } } })
+  })
 })
 
 describe('a CLI file that is not valid is refused naming the place', () => {
+  it('a close that names no operation is refused naming its path', () => {
+    expect(readCli({ ...FILE, close: {} })).toMatchObject({ error: { issues: ['close: A close names one operation'] } })
+  })
+
+  it('a close that names two operations is refused naming its path', () => {
+    expect(readCli({ ...FILE, close: { end: {}, session: { end: {} } } })).toMatchObject({
+      error: { issues: ['close: A close names one operation'] },
+    })
+  })
+
   it('a key that the file does not have', () => {
     expect(readCli({ ...FILE, sdk: {} })).toStrictEqual({
       ok: false,

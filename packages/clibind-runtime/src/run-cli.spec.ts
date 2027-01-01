@@ -1,9 +1,13 @@
+import type { Duration } from '@ai-swfactory-oss/clock'
+import { createMemoryClock } from '@ai-swfactory-oss/clock/memory'
 import { createMemoryFiles } from '@ai-swfactory-oss/files/memory'
+import type { OwnProcessState } from '@ai-swfactory-oss/process'
 import { createMemoryOwnProcess, type MemoryOwnProcess } from '@ai-swfactory-oss/process/memory'
 import type { TerminalState } from '@ai-swfactory-oss/terminal'
 import { createMemoryTerminal, type MemoryTerminal } from '@ai-swfactory-oss/terminal/memory'
 import { assert, beforeAll, describe, expect, it } from 'vitest'
 
+import type { CommandFailure } from './ending'
 import type { DataValue } from './json-tree'
 import type { GivenOrAbsent } from './presence'
 import { createCliRunner } from './run-cli'
@@ -11,6 +15,16 @@ import { createCliRunner } from './run-cli'
 const INSTALLED = createMemoryFiles({ entries: [] })
 assert(INSTALLED.kind === 'files', 'the initial tree is refused')
 const { files } = INSTALLED
+
+const RUNNING: OwnProcessState = {
+  exitCodes: [],
+  endCodes: [],
+  endSignals: [],
+  endFailed: { kind: 'end-failed', message: 'the process still runs' },
+  interrupts: [],
+}
+
+const clock = createMemoryClock({ now: 0, monotonic: 0 })
 
 const OPEN: TerminalState = { input: '', output: [], closed: [], writes: { kind: 'immediate' } }
 
@@ -144,8 +158,8 @@ let process: MemoryOwnProcess
 describe('a command of a CLI file', () => {
   beforeAll(async () => {
     terminal = createMemoryTerminal(OPEN)
-    process = createMemoryOwnProcess({ exitCodes: [] })
-    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
       { ...INPUT, argv: ['calls', 'list', '--since', 'monday'] },
       DATA,
       () => ({ ok: true, value: ECHO }),
@@ -164,8 +178,8 @@ describe('a command of a CLI file', () => {
 describe('a command of a CLI file with a text form and a json switch', () => {
   beforeAll(async () => {
     terminal = createMemoryTerminal(OPEN)
-    process = createMemoryOwnProcess({ exitCodes: [] })
-    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
       { ...INPUT, argv: ['call', 'monday', '--json'] },
       {
         name: 'calls',
@@ -202,8 +216,8 @@ const PRINTER: Printer = { print: structuredClone }
 describe('a command of a CLI file whose result holds its lines', () => {
   beforeAll(async () => {
     terminal = createMemoryTerminal(OPEN)
-    process = createMemoryOwnProcess({ exitCodes: [] })
-    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
       { ...INPUT, argv: ['print', '--line', '2 items', '--line', 'a', '--line', 'b'] },
       {
         name: 'printer',
@@ -293,8 +307,8 @@ Exit codes:
 describe('a command of a CLI file whose result has a listed value', () => {
   beforeAll(async () => {
     terminal = createMemoryTerminal(OPEN)
-    process = createMemoryOwnProcess({ exitCodes: [] })
-    await createCliRunner({ ports: { terminal, process, files } }).runCli({ ...INPUT, argv: ['verify', 'a.txt'] }, CHECKS, () => ({
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli({ ...INPUT, argv: ['verify', 'a.txt'] }, CHECKS, () => ({
       ok: true,
       value: VERIFIER,
     }))
@@ -312,11 +326,15 @@ describe('a command of a CLI file whose result has a listed value', () => {
 describe('a command of a CLI file whose result has another value', () => {
   beforeAll(async () => {
     terminal = createMemoryTerminal(OPEN)
-    process = createMemoryOwnProcess({ exitCodes: [] })
-    await createCliRunner({ ports: { terminal, process, files } }).runCli({ ...INPUT, argv: ['verify', 'a.txt', '--ok'] }, CHECKS, () => ({
-      ok: true,
-      value: VERIFIER,
-    }))
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
+      { ...INPUT, argv: ['verify', 'a.txt', '--ok'] },
+      CHECKS,
+      () => ({
+        ok: true,
+        value: VERIFIER,
+      }),
+    )
   })
 
   it('a result whose field holds another value exits 0', () => {
@@ -327,8 +345,8 @@ describe('a command of a CLI file whose result has another value', () => {
 describe('the help of a command of a CLI file with result codes', () => {
   beforeAll(async () => {
     terminal = createMemoryTerminal(OPEN)
-    process = createMemoryOwnProcess({ exitCodes: [] })
-    await createCliRunner({ ports: { terminal, process, files } }).runCli({ ...INPUT, argv: ['verify', '--help'] }, CHECKS, () => ({
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli({ ...INPUT, argv: ['verify', '--help'] }, CHECKS, () => ({
       ok: true,
       value: VERIFIER,
     }))
@@ -342,11 +360,15 @@ describe('the help of a command of a CLI file with result codes', () => {
 describe('an unknown option of a command with its own usage code', () => {
   beforeAll(async () => {
     terminal = createMemoryTerminal(OPEN)
-    process = createMemoryOwnProcess({ exitCodes: [] })
-    await createCliRunner({ ports: { terminal, process, files } }).runCli({ ...INPUT, argv: ['parse', '{}', '--all'] }, CHECKS, () => ({
-      ok: true,
-      value: VERIFIER,
-    }))
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
+      { ...INPUT, argv: ['parse', '{}', '--all'] },
+      CHECKS,
+      () => ({
+        ok: true,
+        value: VERIFIER,
+      }),
+    )
   })
 
   it('an unknown option of a command with its own usage code exits that code', () => {
@@ -357,8 +379,8 @@ describe('an unknown option of a command with its own usage code', () => {
 describe('a config that is refused for a command with its own usage code', () => {
   beforeAll(async () => {
     terminal = createMemoryTerminal(OPEN)
-    process = createMemoryOwnProcess({ exitCodes: [] })
-    await createCliRunner({ ports: { terminal, process, files } }).runCli({ ...INPUT, argv: ['parse', '{}'] }, CHECKS, () => ({
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli({ ...INPUT, argv: ['parse', '{}'] }, CHECKS, () => ({
       ok: false,
       error: { kind: 'closed', message: 'the tool is closed' },
     }))
@@ -372,8 +394,8 @@ describe('a config that is refused for a command with its own usage code', () =>
 describe('an operation that throws for a command with its own defect code', () => {
   beforeAll(async () => {
     terminal = createMemoryTerminal(OPEN)
-    process = createMemoryOwnProcess({ exitCodes: [] })
-    await createCliRunner({ ports: { terminal, process, files } }).runCli({ ...INPUT, argv: ['parse', '{'] }, CHECKS, () => ({
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli({ ...INPUT, argv: ['parse', '{'] }, CHECKS, () => ({
       ok: true,
       value: VERIFIER,
     }))
@@ -387,8 +409,8 @@ describe('an operation that throws for a command with its own defect code', () =
 describe('an argv that matches no command', () => {
   beforeAll(async () => {
     terminal = createMemoryTerminal(OPEN)
-    process = createMemoryOwnProcess({ exitCodes: [] })
-    await createCliRunner({ ports: { terminal, process, files } }).runCli({ ...INPUT, argv: ['delete'] }, CHECKS, () => ({
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli({ ...INPUT, argv: ['delete'] }, CHECKS, () => ({
       ok: true,
       value: VERIFIER,
     }))
@@ -416,11 +438,15 @@ const WORDLESS = {
 describe('a word after the options of a command with no words', () => {
   beforeAll(async () => {
     terminal = createMemoryTerminal(OPEN)
-    process = createMemoryOwnProcess({ exitCodes: [] })
-    await createCliRunner({ ports: { terminal, process, files } }).runCli({ ...INPUT, argv: ['--text', '{}', 'delete'] }, WORDLESS, () => ({
-      ok: true,
-      value: VERIFIER,
-    }))
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
+      { ...INPUT, argv: ['--text', '{}', 'delete'] },
+      WORDLESS,
+      () => ({
+        ok: true,
+        value: VERIFIER,
+      }),
+    )
   })
 
   it('a word that matches no command after the options of a command with no words exits 64', () => {
@@ -431,8 +457,8 @@ describe('a word after the options of a command with no words', () => {
 describe('an unknown option of a command with no words', () => {
   beforeAll(async () => {
     terminal = createMemoryTerminal(OPEN)
-    process = createMemoryOwnProcess({ exitCodes: [] })
-    await createCliRunner({ ports: { terminal, process, files } }).runCli({ ...INPUT, argv: ['--all'] }, WORDLESS, () => ({
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli({ ...INPUT, argv: ['--all'] }, WORDLESS, () => ({
       ok: true,
       value: VERIFIER,
     }))
@@ -446,8 +472,8 @@ describe('an unknown option of a command with no words', () => {
 describe('an option of a command with no words before another command', () => {
   beforeAll(async () => {
     terminal = createMemoryTerminal(OPEN)
-    process = createMemoryOwnProcess({ exitCodes: [] })
-    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
       { ...INPUT, argv: ['--text', '{}', 'verify', 'a.ts', '--ok'] },
       { ...WORDLESS, commands: { ...WORDLESS.commands, verify: CHECKS.commands.verify } },
       () => ({ ok: true, value: VERIFIER }),
@@ -462,8 +488,8 @@ describe('an option of a command with no words before another command', () => {
 describe('a json switch with a value before a command with its own usage code', () => {
   beforeAll(async () => {
     terminal = createMemoryTerminal(OPEN)
-    process = createMemoryOwnProcess({ exitCodes: [] })
-    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
       { ...INPUT, argv: ['--json=1', 'parse', '{}'] },
       { ...CHECKS, jsonSwitch: { flag: '--json', description: 'Print JSON.' } },
       () => ({ ok: true, value: VERIFIER }),
@@ -478,11 +504,15 @@ describe('a json switch with a value before a command with its own usage code', 
 describe('an operation that takes two arguments and fails', () => {
   beforeAll(async () => {
     terminal = createMemoryTerminal(OPEN)
-    process = createMemoryOwnProcess({ exitCodes: [] })
-    await createCliRunner({ ports: { terminal, process, files } }).runCli({ ...INPUT, argv: ['calls', 'get', 'call-9'] }, DATA, () => ({
-      ok: true,
-      value: ECHO,
-    }))
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
+      { ...INPUT, argv: ['calls', 'get', 'call-9'] },
+      DATA,
+      () => ({
+        ok: true,
+        value: ECHO,
+      }),
+    )
   })
 
   it('prints the message of the failure', () => {
@@ -497,8 +527,8 @@ describe('an operation that takes two arguments and fails', () => {
 describe('an unknown command with the json switch of the file', () => {
   beforeAll(async () => {
     terminal = createMemoryTerminal(OPEN)
-    process = createMemoryOwnProcess({ exitCodes: [] })
-    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
       { ...INPUT, argv: ['calls', 'drop', '--json'] },
       { ...DATA, jsonSwitch: { flag: '--json', description: 'Print JSON.' } },
       () => ({ ok: true, value: ECHO }),
@@ -515,8 +545,8 @@ describe('an unknown command with the json switch of the file', () => {
 describe('an operation that fails with the json switch of the file', () => {
   beforeAll(async () => {
     terminal = createMemoryTerminal(OPEN)
-    process = createMemoryOwnProcess({ exitCodes: [] })
-    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
       { ...INPUT, argv: ['--json', 'calls', 'get', 'call-9'] },
       { ...DATA, jsonSwitch: { flag: '--json', description: 'Print JSON.' } },
       () => ({ ok: true, value: ECHO }),
@@ -535,8 +565,8 @@ describe('an operation that fails with the json switch of the file', () => {
 describe('a command with its own flag spelled like the json switch', () => {
   beforeAll(async () => {
     terminal = createMemoryTerminal(OPEN)
-    process = createMemoryOwnProcess({ exitCodes: [] })
-    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
       { ...INPUT, argv: ['item', 'view', '7', '--json', 'id,title'] },
       ITEMS,
       () => ({
@@ -554,8 +584,8 @@ describe('a command with its own flag spelled like the json switch', () => {
 describe('the json switch before a command with its own flag of that spelling', () => {
   beforeAll(async () => {
     terminal = createMemoryTerminal(OPEN)
-    process = createMemoryOwnProcess({ exitCodes: [] })
-    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
       { ...INPUT, argv: ['--json', 'item', 'view', '7', '--json', 'id,title'] },
       ITEMS,
       () => ({
@@ -573,8 +603,8 @@ describe('the json switch before a command with its own flag of that spelling', 
 describe('the json switch after a command with no flag of that spelling', () => {
   beforeAll(async () => {
     terminal = createMemoryTerminal(OPEN)
-    process = createMemoryOwnProcess({ exitCodes: [] })
-    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
       { ...INPUT, argv: ['items', 'list', '--day', 'monday', '--json'] },
       ITEMS,
       () => ({
@@ -592,11 +622,15 @@ describe('the json switch after a command with no flag of that spelling', () => 
 describe('an SDK that refuses its config', () => {
   beforeAll(async () => {
     terminal = createMemoryTerminal(OPEN)
-    process = createMemoryOwnProcess({ exitCodes: [] })
-    await createCliRunner({ ports: { terminal, process, files } }).runCli({ ...INPUT, argv: ['calls', 'list'] }, DATA, ({ auth }) => ({
-      ok: false,
-      error: { kind: 'closed', message: auth.account },
-    }))
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
+      { ...INPUT, argv: ['calls', 'list'] },
+      DATA,
+      ({ auth }) => ({
+        ok: false,
+        error: { kind: 'closed', message: auth.account },
+      }),
+    )
   })
 
   it('was given the config the globals fill', () => {
@@ -607,8 +641,8 @@ describe('an SDK that refuses its config', () => {
 describe('a file that is not valid', () => {
   beforeAll(async () => {
     terminal = createMemoryTerminal(OPEN)
-    process = createMemoryOwnProcess({ exitCodes: [] })
-    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
       { ...INPUT, argv: ['ping'] },
       {
         name: 'calls',
@@ -630,6 +664,10 @@ describe('a file that is not valid', () => {
       },
       () => ({ ok: true, value: PING }),
     )
+  })
+
+  it('an invalid file ends the process with 1', () => {
+    expect(process.state().endCodes).toStrictEqual([1])
   })
 
   it('a flag declared twice is refused before any command runs', () => {
@@ -704,11 +742,15 @@ const FEED_DATA = {
 describe('a stream that ends with a failure', () => {
   beforeAll(async () => {
     terminal = createMemoryTerminal(OPEN)
-    process = createMemoryOwnProcess({ exitCodes: [] })
-    await createCliRunner({ ports: { terminal, process, files } }).runCli({ ...INPUT, argv: ['calls', 'follow'] }, FEED_DATA, () => ({
-      ok: true,
-      value: FEED,
-    }))
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
+      { ...INPUT, argv: ['calls', 'follow'] },
+      FEED_DATA,
+      () => ({
+        ok: true,
+        value: FEED,
+      }),
+    )
   })
 
   it('a line stream writes each item, then the message of the failure that ends it', () => {
@@ -723,11 +765,15 @@ describe('a stream that ends with a failure', () => {
 describe('a stream that ends well', () => {
   beforeAll(async () => {
     terminal = createMemoryTerminal(OPEN)
-    process = createMemoryOwnProcess({ exitCodes: [] })
-    await createCliRunner({ ports: { terminal, process, files } }).runCli({ ...INPUT, argv: ['calls', 'export'] }, FEED_DATA, () => ({
-      ok: true,
-      value: FEED,
-    }))
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
+      { ...INPUT, argv: ['calls', 'export'] },
+      FEED_DATA,
+      () => ({
+        ok: true,
+        value: FEED,
+      }),
+    )
   })
 
   it('a json stream writes each item as one line of JSON', () => {
@@ -742,8 +788,8 @@ describe('a stream that ends well', () => {
 describe('an option that is left out and has two variables', () => {
   beforeAll(async () => {
     terminal = createMemoryTerminal(OPEN)
-    process = createMemoryOwnProcess({ exitCodes: [] })
-    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
       { ...INPUT, env: { CALLS_DAY: '', DAY: 'monday' }, argv: ['ping'] },
       {
         name: 'calls',
@@ -794,11 +840,15 @@ const SESSION_DATA = {
 describe('a CLI file with a command that has no words', () => {
   beforeAll(async () => {
     terminal = createMemoryTerminal(OPEN)
-    process = createMemoryOwnProcess({ exitCodes: [] })
-    await createCliRunner({ ports: { terminal, process, files } }).runCli({ ...INPUT, argv: ['--since', 'monday'] }, SESSION_DATA, () => ({
-      ok: true,
-      value: PING,
-    }))
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
+      { ...INPUT, argv: ['--since', 'monday'] },
+      SESSION_DATA,
+      () => ({
+        ok: true,
+        value: PING,
+      }),
+    )
   })
 
   it('a command whose key is empty runs when no word is given', () => {
@@ -813,8 +863,8 @@ describe('a CLI file with a command that has no words', () => {
 describe('a command that has no words and the json switch', () => {
   beforeAll(async () => {
     terminal = createMemoryTerminal(OPEN)
-    process = createMemoryOwnProcess({ exitCodes: [] })
-    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
       { ...INPUT, argv: ['--json', '--since', 'monday', '--json'] },
       { ...SESSION_DATA, jsonSwitch: { flag: '--json', description: 'Print JSON.' } },
       () => ({ ok: true, value: PING }),
@@ -866,8 +916,8 @@ Exit codes:
 describe('a command that requires a terminal, with stdin that is not one', () => {
   beforeAll(async () => {
     terminal = createMemoryTerminal(OPEN)
-    process = createMemoryOwnProcess({ exitCodes: [] })
-    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
       { ...INPUT, argv: ['edit', 'monday'], stdinIsTerminal: false },
       EDITOR,
       () => ({ ok: false, error: { kind: 'closed', message: 'the sdk was created' } }),
@@ -886,8 +936,8 @@ describe('a command that requires a terminal, with stdin that is not one', () =>
 describe('a command that requires a terminal, with stdout that is not one', () => {
   beforeAll(async () => {
     terminal = createMemoryTerminal(OPEN)
-    process = createMemoryOwnProcess({ exitCodes: [] })
-    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
       { ...INPUT, argv: ['edit', 'monday'], stdoutIsTerminal: false },
       EDITOR,
       () => ({ ok: false, error: { kind: 'closed', message: 'the sdk was created' } }),
@@ -906,8 +956,8 @@ describe('a command that requires a terminal, with stdout that is not one', () =
 describe('a command that requires a terminal, with stdin that is not known', () => {
   beforeAll(async () => {
     terminal = createMemoryTerminal(OPEN)
-    process = createMemoryOwnProcess({ exitCodes: [] })
-    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
       { ...INPUT, argv: ['edit', 'monday'], stdinIsTerminal: undefined },
       EDITOR,
       () => ({ ok: false, error: { kind: 'closed', message: 'the sdk was created' } }),
@@ -926,8 +976,8 @@ describe('a command that requires a terminal, with stdin that is not known', () 
 describe('a command that requires a terminal, with both terminals', () => {
   beforeAll(async () => {
     terminal = createMemoryTerminal(OPEN)
-    process = createMemoryOwnProcess({ exitCodes: [] })
-    await createCliRunner({ ports: { terminal, process, files } }).runCli({ ...INPUT, argv: ['edit', 'monday'] }, EDITOR, () => ({
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli({ ...INPUT, argv: ['edit', 'monday'] }, EDITOR, () => ({
       ok: true,
       value: CALL,
     }))
@@ -945,8 +995,8 @@ describe('a command that requires a terminal, with both terminals', () => {
 describe('a command that requires a terminal and lacks an argument, with no terminal', () => {
   beforeAll(async () => {
     terminal = createMemoryTerminal(OPEN)
-    process = createMemoryOwnProcess({ exitCodes: [] })
-    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
       { ...INPUT, argv: ['edit'], stdinIsTerminal: false },
       EDITOR,
       () => ({ ok: false, error: { kind: 'closed', message: 'the sdk was created' } }),
@@ -965,8 +1015,8 @@ describe('a command that requires a terminal and lacks an argument, with no term
 describe('a command that requires a terminal, with the json switch and no terminal', () => {
   beforeAll(async () => {
     terminal = createMemoryTerminal(OPEN)
-    process = createMemoryOwnProcess({ exitCodes: [] })
-    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
       { ...INPUT, argv: ['edit', 'monday', '--json'], stdinIsTerminal: false },
       { ...EDITOR, jsonSwitch: { flag: '--json', description: 'Print JSON.' } },
       () => ({ ok: false, error: { kind: 'closed', message: 'the sdk was created' } }),
@@ -989,8 +1039,8 @@ describe('a command that requires a terminal, with the json switch and no termin
 describe('the help of a command that requires a terminal', () => {
   beforeAll(async () => {
     terminal = createMemoryTerminal(OPEN)
-    process = createMemoryOwnProcess({ exitCodes: [] })
-    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
       { ...INPUT, argv: ['edit', '--help'], stdinIsTerminal: false, stdoutIsTerminal: false },
       EDITOR,
       () => ({ ok: false, error: { kind: 'closed', message: 'the sdk was created' } }),
@@ -1009,8 +1059,8 @@ describe('the help of a command that requires a terminal', () => {
 describe('a command with no words that requires a terminal, with no terminal', () => {
   beforeAll(async () => {
     terminal = createMemoryTerminal(OPEN)
-    process = createMemoryOwnProcess({ exitCodes: [] })
-    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
       { ...INPUT, argv: ['--since', 'monday'], stdoutIsTerminal: false },
       {
         ...SESSION_DATA,
@@ -1032,8 +1082,8 @@ describe('a command with no words that requires a terminal, with no terminal', (
 describe('a command that does not require a terminal, with no terminal', () => {
   beforeAll(async () => {
     terminal = createMemoryTerminal(OPEN)
-    process = createMemoryOwnProcess({ exitCodes: [] })
-    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
       { ...INPUT, argv: ['--since', 'monday'], stdinIsTerminal: false, stdoutIsTerminal: false },
       SESSION_DATA,
       () => ({ ok: true, value: PING }),
@@ -1131,8 +1181,8 @@ Exit codes:
 describe('an option that is given a dash', () => {
   beforeAll(async () => {
     terminal = createMemoryTerminal({ ...OPEN, input: 'a\nb\n' })
-    process = createMemoryOwnProcess({ exitCodes: [] })
-    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
       { ...INPUT, argv: ['merge', '-b', '-'], stdinIsTerminal: false },
       MERGE_DATA,
       () => ({ ok: true, value: MERGER }),
@@ -1149,8 +1199,8 @@ describe('an option that is given a dash', () => {
 describe('an option that is given a dash after an equals sign', () => {
   beforeAll(async () => {
     terminal = createMemoryTerminal({ ...OPEN, input: 'a' })
-    process = createMemoryOwnProcess({ exitCodes: [] })
-    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
       { ...INPUT, argv: ['merge', '--base=-'], stdinIsTerminal: false },
       MERGE_DATA,
       () => ({ ok: true, value: MERGER }),
@@ -1167,8 +1217,8 @@ describe('an option that is given a dash after an equals sign', () => {
 describe('an option that can read stdin and is given a path', () => {
   beforeAll(async () => {
     terminal = createMemoryTerminal({ ...OPEN, input: 'left' })
-    process = createMemoryOwnProcess({ exitCodes: [] })
-    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
       { ...INPUT, argv: ['merge', '--base', 'a.json'], stdinIsTerminal: false },
       MERGE_DATA,
       () => ({ ok: true, value: MERGER }),
@@ -1189,8 +1239,8 @@ describe('an option that can read stdin and is given a path', () => {
 describe('a positional that is given a dash', () => {
   beforeAll(async () => {
     terminal = createMemoryTerminal({ ...OPEN, input: 'a' })
-    process = createMemoryOwnProcess({ exitCodes: [] })
-    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
       { ...INPUT, argv: ['read', '-', '--json'], stdinIsTerminal: false },
       MERGE_DATA,
       () => ({ ok: true, value: MERGER }),
@@ -1205,8 +1255,8 @@ describe('a positional that is given a dash', () => {
 describe('a positional that is given a dash after a double dash', () => {
   beforeAll(async () => {
     terminal = createMemoryTerminal({ ...OPEN, input: 'a' })
-    process = createMemoryOwnProcess({ exitCodes: [] })
-    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
       { ...INPUT, argv: ['read', '--', '-'], stdinIsTerminal: false },
       MERGE_DATA,
       () => ({ ok: true, value: MERGER }),
@@ -1221,8 +1271,8 @@ describe('a positional that is given a dash after a double dash', () => {
 describe('a repeated option that is given a dash between two paths', () => {
   beforeAll(async () => {
     terminal = createMemoryTerminal({ ...OPEN, input: 'x' })
-    process = createMemoryOwnProcess({ exitCodes: [] })
-    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
       { ...INPUT, argv: ['merge', '--input', 'a.json', '--input', '-', '--input', 'b.json'], stdinIsTerminal: false },
       MERGE_DATA,
       () => ({ ok: true, value: MERGER }),
@@ -1241,8 +1291,8 @@ describe('a repeated option that is given a dash between two paths', () => {
 describe('a dash with an empty stdin', () => {
   beforeAll(async () => {
     terminal = createMemoryTerminal({ ...OPEN, input: '' })
-    process = createMemoryOwnProcess({ exitCodes: [] })
-    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
       { ...INPUT, argv: ['read', '-'], stdinIsTerminal: false },
       MERGE_DATA,
       () => ({ ok: true, value: MERGER }),
@@ -1257,8 +1307,8 @@ describe('a dash with an empty stdin', () => {
 describe('a repeated option that is given two dashes', () => {
   beforeAll(async () => {
     terminal = createMemoryTerminal({ ...OPEN, input: 'left' })
-    process = createMemoryOwnProcess({ exitCodes: [] })
-    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
       { ...INPUT, argv: ['merge', '--input', '-', '--input', '-'], stdinIsTerminal: false },
       MERGE_DATA,
       () => ({ ok: true, value: MERGER }),
@@ -1281,8 +1331,8 @@ describe('a repeated option that is given two dashes', () => {
 describe('two options that are given a dash', () => {
   beforeAll(async () => {
     terminal = createMemoryTerminal({ ...OPEN, input: 'left' })
-    process = createMemoryOwnProcess({ exitCodes: [] })
-    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
       { ...INPUT, argv: ['merge', '--input', '-', '-b', '-'], stdinIsTerminal: false },
       MERGE_DATA,
       () => ({ ok: true, value: MERGER }),
@@ -1297,8 +1347,8 @@ describe('two options that are given a dash', () => {
 describe('an unknown option beside a dash', () => {
   beforeAll(async () => {
     terminal = createMemoryTerminal({ ...OPEN, input: 'left' })
-    process = createMemoryOwnProcess({ exitCodes: [] })
-    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
       { ...INPUT, argv: ['read', '-', '--all'], stdinIsTerminal: false },
       MERGE_DATA,
       () => ({ ok: true, value: MERGER }),
@@ -1313,8 +1363,8 @@ describe('an unknown option beside a dash', () => {
 describe('a dash in front of an SDK that refuses its config', () => {
   beforeAll(async () => {
     terminal = createMemoryTerminal({ ...OPEN, input: 'left' })
-    process = createMemoryOwnProcess({ exitCodes: [] })
-    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
       { ...INPUT, argv: ['read', '-'], stdinIsTerminal: false },
       MERGE_DATA,
       () => ({ ok: false, error: { kind: 'closed', message: 'the sdk is closed' } }),
@@ -1329,8 +1379,8 @@ describe('a dash in front of an SDK that refuses its config', () => {
 describe('a command that is given the whole of stdin', () => {
   beforeAll(async () => {
     terminal = createMemoryTerminal({ ...OPEN, input: 'a\n' })
-    process = createMemoryOwnProcess({ exitCodes: [] })
-    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
       { ...INPUT, argv: ['note'], stdinIsTerminal: false },
       MERGE_DATA,
       () => ({ ok: true, value: MERGER }),
@@ -1345,8 +1395,8 @@ describe('a command that is given the whole of stdin', () => {
 describe('a command that is given the JSON of stdin', () => {
   beforeAll(async () => {
     terminal = createMemoryTerminal({ ...OPEN, input: '{"theme":["dark",1,null]}\n' })
-    process = createMemoryOwnProcess({ exitCodes: [] })
-    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
       { ...INPUT, argv: ['store'], stdinIsTerminal: false },
       MERGE_DATA,
       () => ({ ok: true, value: MERGER }),
@@ -1361,8 +1411,8 @@ describe('a command that is given the JSON of stdin', () => {
 describe('a command that is given the JSON of a stdin that is not JSON', () => {
   beforeAll(async () => {
     terminal = createMemoryTerminal({ ...OPEN, input: 'secret' })
-    process = createMemoryOwnProcess({ exitCodes: [] })
-    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
       { ...INPUT, argv: ['store'], stdinIsTerminal: false },
       MERGE_DATA,
       () => ({ ok: true, value: MERGER }),
@@ -1381,8 +1431,8 @@ describe('a command that is given the JSON of a stdin that is not JSON', () => {
 describe('a command that is given the JSON of an empty stdin', () => {
   beforeAll(async () => {
     terminal = createMemoryTerminal({ ...OPEN, input: '' })
-    process = createMemoryOwnProcess({ exitCodes: [] })
-    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
       { ...INPUT, argv: ['store'], stdinIsTerminal: false },
       MERGE_DATA,
       () => ({ ok: true, value: MERGER }),
@@ -1397,8 +1447,8 @@ describe('a command that is given the JSON of an empty stdin', () => {
 describe('a command that is given the JSON of a stdin that is not JSON, with the json switch', () => {
   beforeAll(async () => {
     terminal = createMemoryTerminal({ ...OPEN, input: 'secret' })
-    process = createMemoryOwnProcess({ exitCodes: [] })
-    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
       { ...INPUT, argv: ['store', '--json'], stdinIsTerminal: false },
       MERGE_DATA,
       () => ({ ok: true, value: MERGER }),
@@ -1413,8 +1463,8 @@ describe('a command that is given the JSON of a stdin that is not JSON, with the
 describe('the help of a command with an input that can read stdin', () => {
   beforeAll(async () => {
     terminal = createMemoryTerminal({ ...OPEN, input: 'left' })
-    process = createMemoryOwnProcess({ exitCodes: [] })
-    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
       { ...INPUT, argv: ['read', '--help'], stdinIsTerminal: false },
       MERGE_DATA,
       () => ({ ok: true, value: MERGER }),
@@ -1465,8 +1515,8 @@ const READER_DATA = {
 describe('a command that is given a __proto__ key in the JSON of stdin', () => {
   beforeAll(async () => {
     terminal = createMemoryTerminal({ ...OPEN, input: '{"__proto__":{"x":1},"a":[{"__proto__":2}]}' })
-    process = createMemoryOwnProcess({ exitCodes: [] })
-    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
       { ...INPUT, argv: ['store'], stdinIsTerminal: false },
       MERGE_DATA,
       () => ({ ok: true, value: MERGER }),
@@ -1481,8 +1531,8 @@ describe('a command that is given a __proto__ key in the JSON of stdin', () => {
 describe('a command that is given a list as a __proto__ key in the JSON of stdin', () => {
   beforeAll(async () => {
     terminal = createMemoryTerminal({ ...OPEN, input: '{"__proto__":["a"],"b":2}' })
-    process = createMemoryOwnProcess({ exitCodes: [] })
-    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
       { ...INPUT, argv: ['store'], stdinIsTerminal: false },
       MERGE_DATA,
       () => ({ ok: true, value: MERGER }),
@@ -1497,8 +1547,8 @@ describe('a command that is given a list as a __proto__ key in the JSON of stdin
 describe('a command that is given deep JSON', () => {
   beforeAll(async () => {
     terminal = createMemoryTerminal({ ...OPEN, input: DEEP })
-    process = createMemoryOwnProcess({ exitCodes: [] })
-    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
       { ...INPUT, argv: ['store'], stdinIsTerminal: false },
       MERGE_DATA,
       () => ({ ok: true, value: { ...MERGER, store: Object } }),
@@ -1513,8 +1563,8 @@ describe('a command that is given deep JSON', () => {
 describe('a command that is given a number that is too large in the JSON of stdin', () => {
   beforeAll(async () => {
     terminal = createMemoryTerminal({ ...OPEN, input: '[1e999]' })
-    process = createMemoryOwnProcess({ exitCodes: [] })
-    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
       { ...INPUT, argv: ['store'], stdinIsTerminal: false },
       MERGE_DATA,
       () => ({ ok: true, value: MERGER }),
@@ -1529,8 +1579,8 @@ describe('a command that is given a number that is too large in the JSON of stdi
 describe('a command that is given JSON after a byte order mark', () => {
   beforeAll(async () => {
     terminal = createMemoryTerminal({ ...OPEN, input: '\uFEFF{"a":1}' })
-    process = createMemoryOwnProcess({ exitCodes: [] })
-    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
       { ...INPUT, argv: ['store'], stdinIsTerminal: false },
       MERGE_DATA,
       () => ({ ok: true, value: MERGER }),
@@ -1545,8 +1595,8 @@ describe('a command that is given JSON after a byte order mark', () => {
 describe('a command that is given the JSON of a byte order mark alone', () => {
   beforeAll(async () => {
     terminal = createMemoryTerminal({ ...OPEN, input: '\uFEFF' })
-    process = createMemoryOwnProcess({ exitCodes: [] })
-    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
       { ...INPUT, argv: ['store'], stdinIsTerminal: false },
       MERGE_DATA,
       () => ({ ok: true, value: MERGER }),
@@ -1561,8 +1611,8 @@ describe('a command that is given the JSON of a byte order mark alone', () => {
 describe('a command that is given a text after a byte order mark', () => {
   beforeAll(async () => {
     terminal = createMemoryTerminal({ ...OPEN, input: '\uFEFFa' })
-    process = createMemoryOwnProcess({ exitCodes: [] })
-    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
       { ...INPUT, argv: ['note'], stdinIsTerminal: false },
       MERGE_DATA,
       () => ({ ok: true, value: MERGER }),
@@ -1577,8 +1627,8 @@ describe('a command that is given a text after a byte order mark', () => {
 describe('a dash for a stdin that starts with a byte order mark', () => {
   beforeAll(async () => {
     terminal = createMemoryTerminal({ ...OPEN, input: '\uFEFFa' })
-    process = createMemoryOwnProcess({ exitCodes: [] })
-    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
       { ...INPUT, argv: ['read', '-'], stdinIsTerminal: false },
       MERGE_DATA,
       () => ({ ok: true, value: MERGER }),
@@ -1593,8 +1643,8 @@ describe('a dash for a stdin that starts with a byte order mark', () => {
 describe('a deep result whose field holds a listed value', () => {
   beforeAll(async () => {
     terminal = createMemoryTerminal(OPEN)
-    process = createMemoryOwnProcess({ exitCodes: [] })
-    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
       { ...INPUT, argv: ['check', DEEP_ANSWER], stdinIsTerminal: false },
       READER_DATA,
       () => ({ ok: true, value: READER }),
@@ -1609,8 +1659,8 @@ describe('a deep result whose field holds a listed value', () => {
 describe('a deep result that is printed in a text form', () => {
   beforeAll(async () => {
     terminal = createMemoryTerminal(OPEN)
-    process = createMemoryOwnProcess({ exitCodes: [] })
-    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
       { ...INPUT, argv: ['show', DEEP_ANSWER], stdinIsTerminal: false },
       READER_DATA,
       () => ({ ok: true, value: READER }),
@@ -1619,5 +1669,324 @@ describe('a deep result that is printed in a text form', () => {
 
   it('a text form prints a field of a result with 1500 lists inside each other', () => {
     expect(terminal.state().output).toMatchObject([{ text: 'left\n' }])
+  })
+})
+
+type Page = { readonly ok: true; readonly value: string } | { readonly ok: false; readonly error: CommandFailure }
+
+interface Desk {
+  readonly show: (page: Page) => Page
+  readonly check: (answer: Answer<{ readonly done: boolean }>) => Answer<{ readonly done: boolean }>
+  readonly parse: (text: string) => Page
+  readonly follow: (pages: readonly Page[]) => AsyncIterable<Page>
+  readonly session: { readonly end: () => Page | Promise<Page> }
+}
+
+const BUSY = '{"ok":false,"error":{"kind":"busy","message":"the session is busy"}}'
+
+const DESK: Desk = {
+  show: structuredClone,
+  check: structuredClone,
+  parse: JSON.parse,
+  follow: ReadableStream.from.bind(ReadableStream),
+  session: { end: JSON.parse.bind(JSON, BUSY) },
+}
+
+const BROKEN_DESK: Desk = {
+  ...DESK,
+  session: { end: Reflect.apply.bind(Reflect, Promise.reject.bind(Promise, 'a secret detail'), undefined, []) },
+}
+
+const durationOf: (text: string) => Duration = JSON.parse
+
+const time = createMemoryClock({ now: 0, monotonic: 0 })
+
+const SLOW_DESK: Desk = { ...DESK, session: { end: Reflect.apply.bind(Reflect, time.wait, undefined, [durationOf('5000')]) } }
+
+const CALM_DESK: Desk = { ...DESK, session: { end: JSON.parse.bind(JSON, '{"ok":true,"value":"closed"}') } }
+
+const DESK_DATA = {
+  name: 'desk',
+  description: 'Shows pages.',
+  jsonSwitch: { flag: '--json', description: 'Print JSON.' },
+  close: { session: { end: {} } },
+  commands: {
+    show: {
+      show: { description: 'Shows a page.', input: { '0': { constant: { value: { ok: true, value: 'kept' } } } }, defectExit: 5 },
+      lose: {
+        description: 'Shows a page that is lost.',
+        input: { '0': { constant: { value: { ok: false, error: { kind: 'lost', message: 'the page is lost' } } } } },
+        exits: { lost: 0 },
+      },
+    },
+    check: {
+      check: {
+        description: 'Checks the pages.',
+        input: { '0': { constant: { value: { ok: true, value: { done: false } } } } },
+        resultExits: { done: { false: { code: 3, description: 'There is work left.' } } },
+      },
+    },
+    parse: { crash: { description: 'Stops on an unexpected error.', input: { '0': { constant: { value: '{' } } } } },
+    follow: {
+      follow: {
+        description: 'Prints each page.',
+        input: {
+          '0': {
+            constant: {
+              value: [
+                { ok: true, value: 'one' },
+                { ok: true, value: 'two' },
+              ],
+            },
+          },
+        },
+        output: { 'line-stream': {} },
+      },
+    },
+  },
+} as const
+
+describe('a close that fails after a command that succeeds', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli({ ...INPUT, argv: ['show'] }, DESK_DATA, () => ({
+      ok: true,
+      value: DESK,
+    }))
+  })
+
+  it('the sdk is closed once after a command that succeeds', () => {
+    expect(terminal.state().output).toMatchObject([{ text: '"kept"\n' }, { text: 'the session is busy\n' }])
+  })
+
+  it('a close that fails after a result exits the defect code of the command', () => {
+    expect(process.state().exitCodes).toStrictEqual([5])
+  })
+})
+
+describe('a close that fails while stderr is closed', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal({ ...OPEN, closed: ['stderr'] })
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli({ ...INPUT, argv: ['show'] }, DESK_DATA, () => ({
+      ok: true,
+      value: DESK,
+    }))
+  })
+
+  it('a close that fails leaves the result on stdout and writes its message to stderr', () => {
+    expect(terminal.state().output).toMatchObject([{ text: '"kept"\n' }])
+  })
+})
+
+describe('a close that fails after a command that fails', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli({ ...INPUT, argv: ['lose'] }, DESK_DATA, () => ({
+      ok: true,
+      value: DESK,
+    }))
+  })
+
+  it('the sdk is closed once after a command that fails', () => {
+    expect(terminal.state().output).toMatchObject([
+      { text: '{"error":{"kind":"lost","message":"the page is lost"}}\n' },
+      { text: 'the session is busy\n' },
+    ])
+  })
+
+  it('a close that fails after a failed command keeps the exit code of the command', () => {
+    expect(process.state().exitCodes).toStrictEqual([0])
+  })
+})
+
+describe('a close that fails after an operation that rejects', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli({ ...INPUT, argv: ['crash'] }, DESK_DATA, () => ({
+      ok: true,
+      value: DESK,
+    }))
+  })
+
+  it('the sdk is closed once after an operation that rejects', () => {
+    expect(terminal.state().output).toMatchObject([
+      { text: 'the command stopped on an unexpected error\n' },
+      { text: 'the session is busy\n' },
+    ])
+  })
+})
+
+describe('a close that fails after a result with its own code', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli({ ...INPUT, argv: ['check'] }, DESK_DATA, () => ({
+      ok: true,
+      value: DESK,
+    }))
+  })
+
+  it('a close that fails after a result with its own code keeps that code', () => {
+    expect(process.state().exitCodes).toStrictEqual([3])
+  })
+})
+
+describe('a close that fails after a stream', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli({ ...INPUT, argv: ['follow'] }, DESK_DATA, () => ({
+      ok: true,
+      value: DESK,
+    }))
+  })
+
+  it('the sdk is closed once after the last item of a stream is written', () => {
+    expect(terminal.state().output).toMatchObject([{ text: 'one\n' }, { text: 'two\n' }, { text: 'the session is busy\n' }])
+  })
+})
+
+describe('a close that fails after a stream that lost its reader', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal({ ...OPEN, closed: ['stdout'] })
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli({ ...INPUT, argv: ['follow'] }, DESK_DATA, () => ({
+      ok: true,
+      value: DESK,
+    }))
+  })
+
+  it('the sdk is closed when stdout is closed during a stream', () => {
+    expect(terminal.state().output).toMatchObject([{ text: 'the session is busy\n' }])
+  })
+
+  it('a stream that lost its reader keeps its code when the close fails', () => {
+    expect(process.state().exitCodes).toStrictEqual([141])
+  })
+})
+
+describe('a usage error of a CLI that closes its sdk', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli({ ...INPUT, argv: ['show', '--all'] }, DESK_DATA, () => ({
+      ok: true,
+      value: DESK,
+    }))
+  })
+
+  it('a usage error closes no sdk', () => {
+    expect(terminal.state().output).toHaveLength(1)
+  })
+})
+
+describe('a close that fails with the json switch', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli({ ...INPUT, argv: ['show', '--json'] }, DESK_DATA, () => ({
+      ok: true,
+      value: DESK,
+    }))
+  })
+
+  it('with the json switch a close that fails is JSON on stderr', () => {
+    expect(terminal.state().output).toMatchObject([
+      { text: '"kept"\n' },
+      { text: '{"error":{"kind":"busy","message":"the session is busy"}}\n' },
+    ])
+  })
+})
+
+describe('a close that rejects', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli({ ...INPUT, argv: ['show'] }, DESK_DATA, () => ({
+      ok: true,
+      value: BROKEN_DESK,
+    }))
+  })
+
+  it('a close that rejects counts as failed', () => {
+    expect(terminal.state().output).toMatchObject([
+      { text: '"kept"\n' },
+      { text: 'the sdk stopped on an unexpected error while it closed\n' },
+    ])
+  })
+})
+
+describe('a close that never ends', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock: time } }).runCli({ ...INPUT, argv: ['show'] }, DESK_DATA, () => ({
+      ok: true,
+      value: SLOW_DESK,
+    }))
+  })
+
+  it('a close that never ends is given up after 5 seconds and counts as failed', () => {
+    expect(terminal.state().output).toMatchObject([{ text: '"kept"\n' }, { text: 'the sdk did not close within 5 seconds\n' }])
+  })
+})
+
+describe('a close that ends well', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli({ ...INPUT, argv: ['show'] }, DESK_DATA, () => ({
+      ok: true,
+      value: CALM_DESK,
+    }))
+  })
+
+  it('a command ends the process with its exit code', () => {
+    expect(process.state().endCodes).toStrictEqual([0])
+  })
+
+  it('a close that ends well writes nothing', () => {
+    expect(terminal.state().output).toMatchObject([{ text: '"kept"\n' }])
+  })
+})
+
+describe('the help of a CLI that closes its sdk', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli({ ...INPUT, argv: ['--help'] }, DESK_DATA, () => ({
+      ok: true,
+      value: DESK,
+    }))
+  })
+
+  it('the help ends the process with 0', () => {
+    expect(process.state().endCodes).toStrictEqual([0])
+  })
+})
+
+const DESK_FILES = createMemoryFiles({
+  entries: [{ path: 'desk/package.json', kind: 'file', content: btoa('{"name":"desk","version":"1.2.3"}'), executable: false, links: 1 }],
+})
+assert(DESK_FILES.kind === 'files', 'the tree of the desk is refused')
+const { files: deskFiles } = DESK_FILES
+
+describe('the opencli document of a CLI that closes its sdk', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files: deskFiles, clock } }).runCli(
+      { ...INPUT, argv: ['--opencli'], versionFrom: { packageName: 'desk', fromPath: 'desk/dist/cli.js' } },
+      DESK_DATA,
+      () => ({ ok: true, value: DESK }),
+    )
+  })
+
+  it('the opencli document ends the process with 0', () => {
+    expect(process.state().endCodes).toStrictEqual([0])
   })
 })

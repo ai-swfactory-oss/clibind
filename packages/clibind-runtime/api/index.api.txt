@@ -1,15 +1,15 @@
 Absent: interface Absent { readonly kind: 'absent'; }
-Checked: type Checked<D, Sdk> = unknown extends Sdk ? D : D extends { readonly commands: infer T; } ? { readonly commands: CheckedTree<T, Sdk>; } : D;
+Checked: type Checked<D, Sdk> = unknown extends Sdk ? D : D extends { readonly commands: infer T; } ? { readonly commands: CheckedTree<T, Sdk>; } & ClosePart<D, Sdk> : D;
 CheckedFailureCode: type CheckedFailureCode = { readonly failureCode: FailureCode; readonly kind: 'failure-code'; } | { readonly kind: 'invalid-failure-code'; readonly value: number; };
 ChoiceInput: interface ChoiceInput { readonly type: ChoiceType; readonly presence: Presence<string>; }
 ChoiceType: interface ChoiceType { readonly kind: 'choice'; readonly values: readonly string[]; }
-CliData: interface CliData { readonly name: string; readonly description: string; readonly globals: readonly GlobalData[]; readonly jsonSwitch: GivenOrAbsent<JsonSwitch>; readonly groups: Readonly<Record<string, string>>; readonly commands: readonly CommandData[]; }
+CliData: interface CliData { readonly name: string; readonly description: string; readonly globals: readonly GlobalData[]; readonly jsonSwitch: GivenOrAbsent<JsonSwitch>; readonly groups: Readonly<Record<string, string>>; readonly close: GivenOrAbsent<readonly string[]>; readonly commands: readonly CommandData[]; }
 CliInput: interface CliInput { readonly argv: readonly string[]; readonly env: Env; readonly stdinIsTerminal: boolean | undefined; readonly stdoutIsTerminal: boolean | undefined; readonly versionFrom: OwnVersionRequest; }
 CliOutput: interface CliOutput { readonly stdout: string; readonly exitCode: number; }
 CliRunner: interface CliRunner { readonly runCli: <const D extends FileObject, Sdk, F extends CommandFailure>(input: CliInput, data: D & Checked<D, Sdk>, create: (config: ConfigFrom<D>, report: Report) => Result<Sdk, F>) => Promise<void>; }
 ClibindRuntime: interface ClibindRuntime { readonly main: <const G extends GlobalInputs, Sdk, F extends CommandFailure>(input: MainInput<G>, createSdk: CreateSdk<G, Sdk, F>, ...commands: readonly CommandArgument<Sdk>[]) => Promise<void>; }
 ClibindRuntimeOptions: interface ClibindRuntimeOptions { readonly ports: ClibindRuntimePorts; }
-ClibindRuntimePorts: interface ClibindRuntimePorts { readonly terminal: Terminal; readonly process: OwnProcess; readonly files: Files; }
+ClibindRuntimePorts: interface ClibindRuntimePorts { readonly terminal: Terminal; readonly process: OwnProcess; readonly files: Files; readonly clock: Clock; }
 Command: interface Command<Sdk> { readonly words: readonly string[]; readonly usageExit: ExitCode; readonly defectExit: ExitCode; readonly prepare: (words: readonly string[], env: Env) => Result<CommandCall<Sdk>, CommandUsageError>; }
 CommandArgument: type CommandArgument<Sdk> = (command: DefineCommand<Sdk>, stream: DefineStreamCommand<Sdk>) => Command<Sdk>;
 CommandCall: type CommandCall<Sdk> = (sdk: Sdk, printing: Printing, readStdin: ReadStdin) => Promise<Ending>;
@@ -126,7 +126,7 @@ UnnamedExit: interface UnnamedExit { readonly kind: 'failed'; readonly message: 
 UnreadableOutput: interface UnreadableOutput { readonly kind: 'unreadable-output'; readonly message: string; }
 ValueOfType: type ValueOfType<T extends InputType> = T extends ChoiceType ? T['values'][number] : T extends ScalarType ? ScalarOf<T> : never;
 createCliRunner: const createCliRunner: ({ ports }: ClibindRuntimeOptions) => CliRunner
-createClibindRuntime: const createClibindRuntime: ({ ports }: ClibindRuntimeOptions) => ClibindRuntime
+createClibindRuntime: const createClibindRuntime: (options: ClibindRuntimeOptions) => ClibindRuntime
 createTool: const createTool: <const D extends DataObject>(data: D, options: ToolOptions) => Result<Tool<D>, InvalidTool>
 failureCodeOf: const failureCodeOf: (value: number) => CheckedFailureCode
 openCliOf: const openCliOf: (cli: CliData) => OpenCliTemplate

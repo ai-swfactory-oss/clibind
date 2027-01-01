@@ -50,6 +50,7 @@ interface Sdk {
   }) => Promise<Result<number, NotFound>>
   readonly note: (text: string) => Promise<Result<number, NotFound>>
   readonly store: (path: string, value: DataValue) => Promise<Result<number, NotFound>>
+  readonly session: { readonly end: () => Promise<Result<null, NotFound>>; readonly stop: () => void }
 }
 
 type PathOrContent = { readonly kind: 'path'; readonly path: string } | { readonly kind: 'content'; readonly text: string }
@@ -87,6 +88,8 @@ interface Code {
   readonly code: number
   readonly description: string
 }
+
+type CloseOf<Close> = Checked<{ readonly close: Close; readonly commands: object }, Sdk>['close']
 
 type RunOf<Operation extends keyof Sdk, Command> = Checked<OneCommand<Operation, Command>, Sdk>['commands'][Operation]['run']
 
@@ -240,9 +243,35 @@ describe('a CLI file that matches the SDK', () => {
       ConfigFrom<{ globals: { auth: { token: { string: { description: string } } }; color: { switch: { description: string } } } }>
     >().toEqualTypeOf<{ readonly auth: { readonly token: string }; readonly color: boolean }>()
   })
+
+  it('a close in a group of the SDK is accepted as it is', () => {
+    expectTypeOf<CloseOf<{ session: { end: object } }>>().toEqualTypeOf<{ readonly session: { readonly end: object } }>()
+  })
 })
 
 describe('a CLI file that does not match the SDK is refused naming the operation', () => {
+  it('a close the SDK does not have', () => {
+    expectTypeOf<CloseOf<{ session: { leave: object } }>>().toEqualTypeOf<{
+      readonly session: { readonly leave: 'the sdk has no operation session.leave' }
+    }>()
+  })
+
+  it('a close that stops at a group', () => {
+    expectTypeOf<CloseOf<{ session: object }>>().toEqualTypeOf<{ readonly session: 'the sdk has a group session, not an operation' }>()
+  })
+
+  it('a close that needs an input', () => {
+    expectTypeOf<CloseOf<{ note: object }>>().toEqualTypeOf<{
+      readonly note: 'the operation note needs an input, so it cannot close the sdk'
+    }>()
+  })
+
+  it('a close that returns no result', () => {
+    expectTypeOf<CloseOf<{ session: { stop: object } }>>().toEqualTypeOf<{
+      readonly session: { readonly stop: 'the operation session.stop does not return a result' }
+    }>()
+  })
+
   it('an operation the SDK does not have', () => {
     expectTypeOf<Checked<OneCommand<'search', object>, Sdk>['commands']['search']>().toEqualTypeOf<'the sdk has no operation search'>()
   })

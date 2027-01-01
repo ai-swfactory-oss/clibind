@@ -112,6 +112,7 @@ export const CALLS: CliData = {
     },
   ],
   jsonSwitch: { kind: 'absent' },
+  close: { kind: 'absent' },
   groups: { calls: 'Reads calls.' },
   commands: [
     {

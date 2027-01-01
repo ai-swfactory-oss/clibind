@@ -3,6 +3,7 @@ import { EXIT_FAILURE } from '@ai-swfactory-oss/process'
 
 import type { Checked, ConfigFrom } from './checked-data'
 import type { CliData, CommandData } from './cli-data'
+import type { CloseSdk } from './closing'
 import type { Command, CommandInputs, InputValues } from './command'
 import type { CommandExit, CommandFailure } from './ending'
 import { failureCodeOf } from './failure-code'
@@ -10,7 +11,7 @@ import { fieldsOf, type Fill } from './filled'
 import type { ConfigOf, GlobalInputs } from './globals'
 import type { Env } from './input-source'
 import type { FileObject } from './json-tree'
-import { type ClibindRuntimeOptions, type ClibindRuntimePorts, type CommandArgument, createClibindRuntime } from './main'
+import { type ClibindRuntimeOptions, type ClibindRuntimePorts, type CommandArgument, createClosingMain, endProcess } from './main'
 import { nameIn } from './name-in'
 import { openCliOf } from './opencli-of'
 import { type Fields, type FieldValue, operationAt, type SdkGroup } from './operation-at'
@@ -72,11 +73,11 @@ const exitsOf = ({ exits, resultExits, usageExit, defectExit }: CommandData): re
   { on: 'defect', code: failureCodeOf(defectExit) },
 ]
 
-const missing = ({ operation }: CommandData): Result<never, MissingOperation> =>
+const missing = (operation: readonly string[]): Result<never, MissingOperation> =>
   err({ kind: 'missing-operation', message: `the sdk has no operation ${operation.join('.')}` })
 
 const missingStream = async function* (command: CommandData): AsyncIterable<Result<never, MissingOperation>> {
-  yield await Promise.resolve(missing(command))
+  yield await Promise.resolve(missing(command.operation))
 }
 
 const isGroup = <Sdk, R>(sdk: Sdk): sdk is Sdk & SdkGroup<R> => typeof sdk === 'object' && sdk !== null
@@ -101,9 +102,18 @@ const commandArgument =
       { words, input, output, exits },
       async (sdk, values): Promise<Result<unknown, F | MissingOperation>> => {
         const operation = isGroup<Sdk, Result<unknown, F> | Promise<Result<unknown, F>>>(sdk) ? operationAt(sdk, data.operation) : NOT_FOUND
-        return operation.kind === 'found' ? operation.value(...argumentsOf(data, values)) : missing(data)
+        return operation.kind === 'found' ? operation.value(...argumentsOf(data, values)) : missing(data.operation)
       },
     )
+  }
+
+const closeOf =
+  <Sdk, F extends CommandFailure>({ close }: CliData): CloseSdk<Sdk> =>
+  async sdk => {
+    if (close.kind === 'absent') return { kind: 'closed' }
+    const operation = isGroup<Sdk, Result<unknown, F> | Promise<Result<unknown, F>>>(sdk) ? operationAt(sdk, close.value) : NOT_FOUND
+    const closed = operation.kind === 'found' ? await operation.value() : missing(close.value)
+    return closed.ok ? { kind: 'closed' } : { kind: 'close-failed', failure: { kind: closed.error.kind, message: closed.error.message } }
   }
 
 const refusedWithoutTerminal = <Sdk>(command: Command<Sdk>): Command<Sdk> => ({
@@ -119,7 +129,7 @@ const isConfig = <D extends FileObject>(cli: CliData, config: Fields): config is
 
 const refuse = async ({ terminal, process }: ClibindRuntimePorts, message: string): Promise<void> => {
   await terminal.write('stderr', `${message}\n`)
-  process.setExitCode(EXIT_FAILURE)
+  await endProcess(process, EXIT_FAILURE)
 }
 
 export const createCliRunner = ({ ports }: ClibindRuntimeOptions): CliRunner => ({
@@ -133,7 +143,7 @@ export const createCliRunner = ({ ports }: ClibindRuntimeOptions): CliRunner => 
     const cli = read.value
     const globals: GlobalInputs = named(cli.globals)
     const hasTerminal = stdinIsTerminal === true && stdoutIsTerminal === true
-    await createClibindRuntime({ ports }).main(
+    await createClosingMain({ ports })(
       { argv, env, versionFrom, opencli: openCliOf(cli), globals, jsonSwitch: cli.jsonSwitch },
       (values, report): Result<Sdk, F | UnfilledConfig> => {
         const config = fieldsOf(fillsOf(cli.globals, values))
@@ -141,7 +151,8 @@ export const createCliRunner = ({ ports }: ClibindRuntimeOptions): CliRunner => 
           ? create(config, report)
           : err({ kind: 'unfilled-config', message: 'the globals do not fill the config' })
       },
-      ...cli.commands.map((entry): CommandArgument<Sdk> => {
+      closeOf<Sdk, F>(cli),
+      cli.commands.map((entry): CommandArgument<Sdk> => {
         const argument = commandArgument<Sdk, F>(entry)
         return entry.needsTerminal && !hasTerminal ? (command, stream) => refusedWithoutTerminal(argument(command, stream)) : argument
       }),

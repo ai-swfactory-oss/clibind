@@ -159,6 +159,7 @@ The switch is read before the command words and after them. A command may have a
 
 ```ts
 import { createCliRunner } from '@ai-swfactory-oss/clibind-runtime'
+import { createStandardClock } from '@ai-swfactory-oss/clock/standard'
 import { createNodeFiles } from '@ai-swfactory-oss/files/node'
 import { createNodeOwnProcess } from '@ai-swfactory-oss/process/node'
 import { createNodeTerminal } from '@ai-swfactory-oss/terminal/node'
@@ -166,7 +167,12 @@ import { createNodeTerminal } from '@ai-swfactory-oss/terminal/node'
 import data from './cli.json' with { type: 'json' }
 import { createCalls } from './sdk'
 
-const ports = { files: createNodeFiles({ root: '/' }), process: createNodeOwnProcess(), terminal: createNodeTerminal() }
+const ports = {
+  clock: createStandardClock(),
+  files: createNodeFiles({ root: '/' }),
+  process: createNodeOwnProcess(),
+  terminal: createNodeTerminal(),
+}
 
 await createCliRunner({ ports }).runCli(
   {
@@ -192,6 +198,20 @@ config => createCalls({ config, ports: { http: createNodeHttp(), random: createS
 `tsc` refuses a `create` that leaves out a port. `create` returns a `Result`, so an SDK can refuse its config. Its second argument reports progress, which is written to stderr.
 
 `tsc` checks the file against the SDK that `create` returns. It refuses an operation, a field, an input type, a choice word, a field of a text form or a failure that the SDK does not have, and a required field with no value. The error names the operation, such as `the operation calls.list has no field filter.from`. What a type cannot see, such as a flag declared twice, is checked when the CLI starts: an invalid file is refused on stderr with exit code 1, before any command runs.
+
+## Closing the SDK
+
+An SDK that holds a browser, a connection or a session can have an operation that closes it. `close`, beside `globals` and `commands`, is the path of that operation, as keys:
+
+```json
+{ "close": { "session": { "end": {} } } }
+```
+
+This calls `sdk.session.end()` once after the command, also when the command failed or stopped on an unexpected error. What the command prints is written first. The SDK is not closed when none was created, as with `--help`, `--version`, `--opencli`, a usage error or a config that `create` refuses. The operation takes no input and returns a `Result`, and `tsc` refuses any other.
+
+Closing fails when the operation returns a failure, rejects, or has not ended after 5 seconds. Its message is then the last line on stderr, as JSON with the JSON switch. The result stays on stdout. A command that would exit 0 with a result exits its `defectExit` instead, and every other exit code stays.
+
+The process then ends, as soon as stdout and stderr are written, also without a `close`. An open timer or socket does not hold it. Work that the SDK left running is cut off and not waited for, such as a request without an answer or a file half written. An SDK that needs such work finished waits for it in its operation, or in the one that `close` names.
 
 ## A tool as an SDK
 
@@ -237,6 +257,12 @@ if (git.ok) await git.value.log({ limit: 5, revision: 'HEAD' })
 - **The other failures** are `invalid-input`, `unreadable-output`, `not-started`, `timed-out`, `signalled` and `run-failed`, when the process port could not complete the run.
 
 The files a run changes are not part of the result.
+
+## Moving from 9.0.0
+
+- **The ports of `createCliRunner` and `createClibindRuntime`:** they need `clock`, from `@ai-swfactory-oss/clock` 5.0.0, and the process port of `@ai-swfactory-oss/process` 12.0.0, which can end the process.
+- **The end of a CLI:** the process ends when the output is written. Before, Node waited for the work that the SDK left running. An SDK that needs it finished now waits for it, as [Closing the SDK](#closing-the-sdk) says.
+- **`CliData`:** it needs `close`.
 
 ## Moving from 8.0.0
 

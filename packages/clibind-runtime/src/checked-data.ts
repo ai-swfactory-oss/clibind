@@ -208,8 +208,28 @@ type CheckedTree<T, Sdk, P extends string = ''> = {
     : `the sdk has no operation ${P}${K & string}`
 }
 
+type CheckedClosing<A, R, T, L extends string> = [] extends A
+  ? Awaited<R> extends Result<unknown, infer _F extends CommandFailure>
+    ? [Keys<T>] extends [never]
+      ? T
+      : `${L} holds no operation ${Keys<T>}`
+    : `${L} does not return a result`
+  : `${L} needs an input, so it cannot close the sdk`
+
+type CheckedClose<T, Sdk, P extends string = ''> = {
+  readonly [K in keyof T]: K extends keyof Sdk & string
+    ? Sdk[K] extends (...args: infer A) => infer R
+      ? CheckedClosing<A, R, T[K], `the operation ${P}${K}`>
+      : [Keys<T[K]>] extends [never]
+        ? `the sdk has a group ${P}${K}, not an operation`
+        : CheckedClose<T[K], Sdk[K], `${P}${K}.`>
+    : `the sdk has no operation ${P}${K & string}`
+}
+
+type ClosePart<D, Sdk> = D extends { readonly close: infer P } ? { readonly close: CheckedClose<P, Sdk> } : object
+
 export type Checked<D, Sdk> = unknown extends Sdk
   ? D
   : D extends { readonly commands: infer T }
-    ? { readonly commands: CheckedTree<T, Sdk> }
+    ? { readonly commands: CheckedTree<T, Sdk> } & ClosePart<D, Sdk>
     : D

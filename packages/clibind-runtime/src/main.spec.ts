@@ -1,4 +1,6 @@
+import { createMemoryClock } from '@ai-swfactory-oss/clock/memory'
 import { createMemoryFiles } from '@ai-swfactory-oss/files/memory'
+import type { OwnProcessState } from '@ai-swfactory-oss/process'
 import { createMemoryOwnProcess, type MemoryOwnProcess } from '@ai-swfactory-oss/process/memory'
 import type { TerminalState } from '@ai-swfactory-oss/terminal'
 import { createMemoryTerminal, type MemoryTerminal } from '@ai-swfactory-oss/terminal/memory'
@@ -14,6 +16,16 @@ const INSTALLED = createMemoryFiles({
 })
 assert(INSTALLED.kind === 'files', 'the initial tree is refused')
 const { files } = INSTALLED
+
+const RUNNING: OwnProcessState = {
+  exitCodes: [],
+  endCodes: [],
+  endSignals: [],
+  endFailed: { kind: 'end-failed', message: 'the process still runs' },
+  interrupts: [],
+}
+
+const clock = createMemoryClock({ now: 0, monotonic: 0 })
 
 const OPEN: TerminalState = { input: '', output: [], closed: [], writes: { kind: 'immediate' } }
 
@@ -135,8 +147,8 @@ describe('main', () => {
   describe('a command declaring a string positional, a number option and a switch', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...CALLS, argv: ['calls', 'list', '42', '--limit', '5', '--missed'] },
         config => ({ ok: true, value: config }),
         ...CALLS_COMMANDS,
@@ -155,8 +167,8 @@ describe('main', () => {
   describe('a switch that is not given', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...CALLS, argv: ['calls', 'list', 'acme', '--limit', '5'] },
         config => ({ ok: true, value: config }),
         ...CALLS_COMMANDS,
@@ -175,8 +187,8 @@ describe('main', () => {
   describe('argv calls with the commands calls and calls list declared', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...CALLS, argv: ['calls'] },
         config => ({ ok: true, value: config }),
         ...CALLS_COMMANDS,
@@ -195,8 +207,8 @@ describe('main', () => {
   describe('calls get -- -call-1', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...CALLS, argv: ['calls', 'get', '--', '-call-1'] },
         config => ({ ok: true, value: config }),
         ...CALLS_COMMANDS,
@@ -215,8 +227,8 @@ describe('main', () => {
   describe('a flag of the runtime after a double dash', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...CALLS, argv: ['calls', 'get', '--', '--help'] },
         config => ({ ok: true, value: config }),
         ...CALLS_COMMANDS,
@@ -235,8 +247,8 @@ describe('main', () => {
   describe('a lines result', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...CALLS, argv: ['numbers', 'list'] },
         config => ({ ok: true, value: config }),
         ...CALLS_COMMANDS,
@@ -255,8 +267,8 @@ describe('main', () => {
   describe('an exit-code result', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...CALLS, argv: ['numbers', 'release'] },
         config => ({ ok: true, value: config }),
         ...CALLS_COMMANDS,
@@ -275,8 +287,8 @@ describe('main', () => {
   describe('a failure in the json form', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...CALLS, argv: ['calls', 'lost'] },
         config => ({ ok: true, value: config }),
         ...CALLS_COMMANDS,
@@ -297,8 +309,8 @@ describe('main', () => {
   describe('a failure whose kind declares no code', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...CALLS, argv: ['numbers', 'lost'] },
         config => ({ ok: true, value: config }),
         ...CALLS_COMMANDS,
@@ -317,8 +329,8 @@ describe('main', () => {
   describe('a number option given a non-number', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...CALLS, argv: ['--account', 'closed', 'calls', 'list', 'acme', '--limit', 'five'] },
         () => ({ ok: false, error: { kind: 'created', message: 'the sdk was created' } }),
         ...CALLS_COMMANDS,
@@ -337,8 +349,8 @@ describe('main', () => {
   describe('an option given a word outside its choice', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...CALLS, argv: ['--account', 'closed', 'calls', 'sort', '--state', 'Open'] },
         () => ({ ok: false, error: { kind: 'created', message: 'the sdk was created' } }),
         ...CALLS_COMMANDS,
@@ -359,8 +371,8 @@ describe('main', () => {
   describe('an argv that matches no command', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...CALLS, argv: ['--account', 'closed', 'numbers', 'delete'] },
         () => ({ ok: false, error: { kind: 'created', message: 'the sdk was created' } }),
         ...CALLS_COMMANDS,
@@ -379,8 +391,8 @@ describe('main', () => {
   describe('a createSdk that refuses its config', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...CALLS, argv: ['--account', 'closed', 'calls'] },
         config => ({ ok: false, error: { kind: 'bad-account', message: `the account ${config.account} cannot be used` } }),
         ...CALLS_COMMANDS,
@@ -399,8 +411,8 @@ describe('main', () => {
   describe('an operation whose promise rejects', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...CALLS, argv: ['calls', 'crash'] },
         config => ({ ok: true, value: config }),
         ...CALLS_COMMANDS,
@@ -419,8 +431,8 @@ describe('main', () => {
   describe('--version', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...CALLS, argv: ['--version', '--account', 'closed'] },
         () => ({ ok: false, error: { kind: 'created', message: 'the sdk was created' } }),
         ...CALLS_COMMANDS,
@@ -506,8 +518,8 @@ describe('main passes the inputs of a command to its operation', () => {
   describe('a listed word for a positional and an option with a choice', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...CALLS, argv: ['calls', 'sort', 'up', '--state', 'open'] },
         config => ({ ok: true, value: config }),
         ...INPUT_COMMANDS,
@@ -522,8 +534,8 @@ describe('main passes the inputs of a command to its operation', () => {
   describe('an optional and a defaulted option that are left out', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...CALLS, argv: ['calls', 'search'] },
         config => ({ ok: true, value: config }),
         ...INPUT_COMMANDS,
@@ -538,8 +550,8 @@ describe('main passes the inputs of a command to its operation', () => {
   describe('an optional option that is given', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...CALLS, argv: ['calls', 'search', '--since', '2026-01-01'] },
         config => ({ ok: true, value: config }),
         ...INPUT_COMMANDS,
@@ -556,8 +568,8 @@ describe('main passes the inputs of a command to its operation', () => {
   describe('an optional option given the empty string', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...CALLS, argv: ['calls', 'search', '--since', ''] },
         config => ({ ok: true, value: config }),
         ...INPUT_COMMANDS,
@@ -572,8 +584,8 @@ describe('main passes the inputs of a command to its operation', () => {
   describe('a defaulted option that is given', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...CALLS, argv: ['calls', 'search', '--limit', '5'] },
         config => ({ ok: true, value: config }),
         ...INPUT_COMMANDS,
@@ -588,8 +600,8 @@ describe('main passes the inputs of a command to its operation', () => {
   describe('a switch that is not given', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...CALLS, argv: ['calls', 'print'] },
         config => ({ ok: true, value: config }),
         ...INPUT_COMMANDS,
@@ -604,8 +616,8 @@ describe('main passes the inputs of a command to its operation', () => {
   describe('a switch that is on by default and whose flag is given', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...CALLS, argv: ['calls', 'print', '--color'] },
         config => ({ ok: true, value: config }),
         ...INPUT_COMMANDS,
@@ -620,8 +632,8 @@ describe('main passes the inputs of a command to its operation', () => {
   describe('a switch whose negation is given', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...CALLS, argv: ['calls', 'print', '--no-color'] },
         config => ({ ok: true, value: config }),
         ...INPUT_COMMANDS,
@@ -636,8 +648,8 @@ describe('main passes the inputs of a command to its operation', () => {
   describe('a negation after the flag of the switch', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...CALLS, argv: ['calls', 'print', '--color', '--no-color'] },
         config => ({ ok: true, value: config }),
         ...INPUT_COMMANDS,
@@ -652,8 +664,8 @@ describe('main passes the inputs of a command to its operation', () => {
   describe('a flag after the negation of the switch', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...CALLS, argv: ['calls', 'print', '--no-color', '--color'] },
         config => ({ ok: true, value: config }),
         ...INPUT_COMMANDS,
@@ -668,8 +680,8 @@ describe('main passes the inputs of a command to its operation', () => {
   describe('a switch that is off by default and whose flag is given', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...CALLS, argv: ['calls', 'print', '--missed'] },
         config => ({ ok: true, value: config }),
         ...INPUT_COMMANDS,
@@ -684,8 +696,8 @@ describe('main passes the inputs of a command to its operation', () => {
   describe('an optional positional that is left out', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...CALLS, argv: ['calls', 'get', 'call-1'] },
         config => ({ ok: true, value: config }),
         ...INPUT_COMMANDS,
@@ -700,8 +712,8 @@ describe('main passes the inputs of a command to its operation', () => {
   describe('an optional positional that is given', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...CALLS, argv: ['calls', 'get', 'call-1', '2'] },
         config => ({ ok: true, value: config }),
         ...INPUT_COMMANDS,
@@ -732,8 +744,8 @@ describe('main with a setting that is read only from the environment', () => {
   describe('a number environment global given a non-number', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...PIN, argv: ['calls'], env: { CALLS_PIN: 'a-secret' } },
         config => ({ ok: true, value: config }),
         ...PIN_COMMANDS,
@@ -754,8 +766,8 @@ describe('main with a setting that is read only from the environment', () => {
   describe('an unknown command with a required global missing', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...PIN, argv: ['numbers'], env: {} },
         config => ({ ok: true, value: config }),
         ...PIN_COMMANDS,
@@ -774,8 +786,8 @@ describe('main with a setting that is read only from the environment', () => {
   describe('a number environment global given a number', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...PIN, argv: ['calls'], env: { CALLS_PIN: '42' } },
         config => ({ ok: true, value: config }),
         ...PIN_COMMANDS,
@@ -878,8 +890,8 @@ describe('main with a text form and the json switch', () => {
   describe('a text form', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...TEXT, argv: ['calls', 'list'] },
         config => ({ ok: true, value: config }),
         ...TEXT_COMMANDS,
@@ -894,8 +906,8 @@ describe('main with a text form and the json switch', () => {
   describe('a text form of a result with other fields', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...TEXT, argv: ['calls', 'odd'] },
         config => ({ ok: true, value: config }),
         ...TEXT_COMMANDS,
@@ -914,8 +926,8 @@ describe('main with a text form and the json switch', () => {
   describe('a text form with the json switch', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...TEXT, argv: ['calls', 'list', '--json'] },
         config => ({ ok: true, value: config }),
         ...TEXT_COMMANDS,
@@ -936,8 +948,8 @@ describe('main with a text form and the json switch', () => {
   describe('a lines result with the json switch', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...TEXT, argv: ['--json', 'numbers', 'list'] },
         config => ({ ok: true, value: config }),
         ...TEXT_COMMANDS,
@@ -952,8 +964,8 @@ describe('main with a text form and the json switch', () => {
   describe('an exit-code result with the json switch', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...TEXT, argv: ['numbers', 'release', '--json'] },
         config => ({ ok: true, value: config }),
         ...TEXT_COMMANDS,
@@ -968,8 +980,8 @@ describe('main with a text form and the json switch', () => {
   describe('a failure of a text command', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...TEXT, argv: ['calls', 'lost'] },
         config => ({ ok: true, value: config }),
         ...TEXT_COMMANDS,
@@ -984,8 +996,8 @@ describe('main with a text form and the json switch', () => {
   describe('a failure of a text command with the json switch', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...TEXT, argv: ['calls', 'lost', '--json'] },
         config => ({ ok: true, value: config }),
         ...TEXT_COMMANDS,
@@ -1002,8 +1014,8 @@ describe('main with a text form and the json switch', () => {
   describe('a line stream with the json switch', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...TEXT, argv: ['numbers', 'follow', '--json'] },
         config => ({ ok: true, value: config }),
         ...TEXT_COMMANDS,
@@ -1023,8 +1035,8 @@ describe('main with a usage error and the json switch', () => {
   describe('an unknown option with the json switch', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...TEXT, argv: ['--json', 'calls', 'list', '--all'] },
         config => ({ ok: true, value: config }),
         ...TEXT_COMMANDS,
@@ -1045,8 +1057,8 @@ describe('main with a usage error and the json switch', () => {
   describe('the json switch after the words of a command with a missing argument', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...TEXT, argv: ['calls', 'get', '--json'] },
         config => ({ ok: true, value: config }),
         ...CALLS_COMMANDS,
@@ -1063,8 +1075,8 @@ describe('main with a usage error and the json switch', () => {
   describe('the json switch with a value before the command words', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...TEXT, argv: ['--json=1', 'calls', 'list'] },
         config => ({ ok: true, value: config }),
         ...TEXT_COMMANDS,
@@ -1083,8 +1095,8 @@ describe('main with a usage error and the json switch', () => {
   describe('the json switch with a value after the command words', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...TEXT, argv: ['calls', 'list', '--json=1'] },
         config => ({ ok: true, value: config }),
         ...TEXT_COMMANDS,
@@ -1103,8 +1115,8 @@ describe('main with a usage error and the json switch', () => {
   describe('the json switch with a value and no command words', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...TEXT, argv: ['--json=1'] },
         config => ({ ok: true, value: config }),
         ...TEXT_COMMANDS,
@@ -1123,8 +1135,8 @@ describe('main with a usage error and the json switch', () => {
   describe('an unknown command with the json switch', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...TEXT, argv: ['numbers', 'delete', '--json'] },
         config => ({ ok: true, value: config }),
         ...TEXT_COMMANDS,
@@ -1141,8 +1153,8 @@ describe('main with a usage error and the json switch', () => {
   describe('no command with the json switch', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...TEXT, argv: ['--json'] },
         config => ({ ok: true, value: config }),
         ...TEXT_COMMANDS,
@@ -1163,8 +1175,8 @@ describe('main with a usage error and the json switch', () => {
   describe('a missing global option with the json switch', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...TEXT, argv: ['calls', 'list', '--json'], env: {} },
         config => ({ ok: true, value: config }),
         ...TEXT_COMMANDS,
@@ -1184,8 +1196,8 @@ describe('main with a usage error and the json switch', () => {
   describe('a config the sdk refuses with the json switch', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...TEXT, argv: ['calls', 'list', '--json'] },
         () => ({ ok: false, error: { kind: 'bad-account', message: 'the account cannot be used', token: 'secret' } }),
         ...TEXT_COMMANDS,
@@ -1202,8 +1214,8 @@ describe('main with a usage error and the json switch', () => {
   describe('an operation that rejects with the json switch', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...TEXT, argv: ['calls', 'crash', '--json'] },
         config => ({ ok: true, value: config }),
         ...CALLS_COMMANDS,
@@ -1224,8 +1236,8 @@ describe('main with a usage error and the json switch', () => {
   describe('a result that is not JSON with the json switch', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...TEXT, argv: ['calls', 'endless', '--json'] },
         config => ({ ok: true, value: config }),
         ...TEXT_COMMANDS,
@@ -1242,8 +1254,8 @@ describe('main with a usage error and the json switch', () => {
   describe('the json switch after a double dash', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...TEXT, argv: ['calls', 'list', '--', '--json'] },
         config => ({ ok: true, value: config }),
         ...TEXT_COMMANDS,
@@ -1268,8 +1280,8 @@ describe('main with an exit-code command', () => {
   describe('an exit-code result that is false', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...CALLS, argv: ['calls', 'open'] },
         config => ({ ok: true, value: config }),
         ...CHECK_COMMANDS,
@@ -1345,8 +1357,8 @@ describe('main with progress and streams', () => {
   describe('a command that reports messages and returns a result', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...CALLS, argv: ['calls', 'count'] },
         (_, report) => ({ ok: true, value: { report } }),
         ...STREAM_COMMANDS,
@@ -1369,8 +1381,8 @@ describe('main with progress and streams', () => {
   describe('a command that reports a message and then fails', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...CALLS, argv: ['calls', 'lost'] },
         (_, report) => ({ ok: true, value: { report } }),
         ...STREAM_COMMANDS,
@@ -1392,8 +1404,8 @@ describe('main with progress and streams', () => {
   describe('a line stream', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...CALLS, argv: ['calls', 'follow'] },
         (_, report) => ({ ok: true, value: { report } }),
         ...STREAM_COMMANDS,
@@ -1416,8 +1428,8 @@ describe('main with progress and streams', () => {
   describe('a line stream that reports before each item', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...CALLS, argv: ['calls', 'watch'] },
         (_, report) => ({ ok: true, value: { report } }),
         ...STREAM_COMMANDS,
@@ -1443,8 +1455,8 @@ describe('main with progress and streams', () => {
   describe('a stream that fails part way', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...CALLS, argv: ['calls', 'break'] },
         (_, report) => ({ ok: true, value: { report } }),
         ...STREAM_COMMANDS,
@@ -1467,8 +1479,8 @@ describe('main with progress and streams', () => {
   describe('a stream with no items', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...CALLS, argv: ['calls', 'none'] },
         (_, report) => ({ ok: true, value: { report } }),
         ...STREAM_COMMANDS,
@@ -1487,8 +1499,8 @@ describe('main with progress and streams', () => {
   describe('a json stream', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...CALLS, argv: ['calls', 'export'] },
         (_, report) => ({ ok: true, value: { report } }),
         ...STREAM_COMMANDS,
@@ -1512,8 +1524,8 @@ describe('main with a closed stdout', () => {
   describe('a result written to a closed stdout', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal({ ...OPEN, closed: ['stdout'] })
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...CALLS, argv: ['calls'] },
         config => ({ ok: true, value: config }),
         ...CALLS_COMMANDS,
@@ -1532,8 +1544,8 @@ describe('main with a closed stdout', () => {
   describe('a stream written to a closed stdout', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal({ ...OPEN, closed: ['stdout'] })
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...CALLS, argv: ['calls', 'follow'] },
         (_, report) => ({ ok: true, value: { report } }),
         ...STREAM_COMMANDS,
@@ -1552,8 +1564,8 @@ describe('main with a closed stdout', () => {
   describe('a stream that reports before each item, with stdout closed', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal({ ...OPEN, closed: ['stdout'] })
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...CALLS, argv: ['calls', 'watch'] },
         (_, report) => ({ ok: true, value: { report } }),
         ...STREAM_COMMANDS,
@@ -1574,8 +1586,8 @@ describe('main with a closed stderr', () => {
   describe('a failure with stderr closed', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal({ ...OPEN, closed: ['stderr'] })
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...CALLS, argv: ['numbers', 'lost'] },
         config => ({ ok: true, value: config }),
         ...CALLS_COMMANDS,
@@ -1594,8 +1606,8 @@ describe('main with a closed stderr', () => {
   describe('messages reported to a closed stderr', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal({ ...OPEN, closed: ['stderr'] })
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...CALLS, argv: ['calls', 'count'] },
         (_, report) => ({ ok: true, value: { report } }),
         ...STREAM_COMMANDS,
@@ -1707,8 +1719,8 @@ describe('main with a group of commands', () => {
   describe('an argv with no words', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...NOTES, argv: [] },
         config => ({ ok: true, value: config }),
         ...NOTES_COMMANDS,
@@ -1727,8 +1739,8 @@ describe('main with a group of commands', () => {
   describe('an argv with only a group', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...NOTES, argv: ['notes'] },
         config => ({ ok: true, value: config }),
         ...NOTES_COMMANDS,
@@ -1747,8 +1759,8 @@ describe('main with a group of commands', () => {
   describe('a word that matches nothing in a group', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...NOTES, argv: ['notes', 'remove'] },
         config => ({ ok: true, value: config }),
         ...NOTES_COMMANDS,
@@ -1767,8 +1779,8 @@ describe('main with a group of commands', () => {
   describe.each(['--help', '-h'])('%s right after an option that takes a value', word => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...NOTES, argv: ['notes', 'add', '--text', word] },
         config => ({ ok: true, value: config }),
         ...NOTES_COMMANDS,
@@ -1789,8 +1801,8 @@ describe('main with no version to print', () => {
   describe('--opencli with no version to print', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...CALLS, argv: ['--opencli'], versionFrom: { packageName: 'calls', fromPath: 'elsewhere/dist/cli.js' } },
         () => ({ ok: false, error: { kind: 'created', message: 'the sdk was created' } }),
       )
@@ -1836,8 +1848,8 @@ describe('main reads global options only before the command', () => {
   describe('a flag that is both global and of the command', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...CALLS, argv: ['--account', 'north', 'calls', 'move', '--account', 'south'] },
         config => ({ ok: true, value: config }),
         ...MOVE_COMMANDS,
@@ -1856,8 +1868,8 @@ describe('main reads global options only before the command', () => {
   describe('a global option after the command words, missing from the environment', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...CALLS, argv: ['calls', 'get', 'call-1', '--account', 'north'], env: {} },
         config => ({ ok: true, value: config }),
         ...CALLS_COMMANDS,
@@ -1878,8 +1890,8 @@ describe('main reads global options only before the command', () => {
   describe('a global option between the words of a command', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...NOTES, argv: ['notes', '--account', 'north', 'add', '--text', 'hello'], globals: CALLS.globals },
         config => ({ ok: true, value: config }),
         ...NOTES_COMMANDS,
@@ -1900,8 +1912,8 @@ describe('main reads global options only before the command', () => {
   describe('--help after the command words', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...NOTES, argv: ['notes', 'add', '--text', 'hello', '--help'] },
         config => ({ ok: true, value: config }),
         ...NOTES_COMMANDS,
@@ -1979,8 +1991,8 @@ describe('main with a command that has no words', () => {
   describe('an option of the root command before another command', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...WITH_TOPIC, argv: ['--topic', 'x', 'notes', 'add', '--yes'] },
         config => ({ ok: true, value: config }),
         ...TOPIC_COMMANDS,
@@ -1999,8 +2011,8 @@ describe('main with a command that has no words', () => {
   describe('an option of the root command before another command with no flag of its own', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...WITH_TOPIC, argv: ['--topic', 'x', 'notes', 'add'] },
         config => ({ ok: true, value: config }),
         ...TOPIC_COMMANDS,
@@ -2019,8 +2031,8 @@ describe('main with a command that has no words', () => {
   describe('an unknown flag before a word', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...WITH_TOPIC, argv: ['--topic', 'notes', '--yes', 'add'] },
         config => ({ ok: true, value: config }),
         ...TOPIC_COMMANDS,
@@ -2039,8 +2051,8 @@ describe('main with a command that has no words', () => {
   describe('a global option after an option of the root command', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...WITH_TOPIC, argv: ['--topic', 'x', '--account', 'acme', 'notes', 'add'] },
         config => ({ ok: true, value: config }),
         ...TOPIC_COMMANDS,
@@ -2061,8 +2073,8 @@ describe('main with a command that has no words', () => {
   describe('an argv with no command words', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...NOTES, globals: CALLS.globals, argv: ['--account', 'acme', '--topic', 'notes'] },
         config => ({ ok: true, value: config }),
         ...ROOT_COMMANDS,
@@ -2083,8 +2095,8 @@ describe('main with a command that has no words', () => {
   describe('an option of the root command that is given by its variable', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...NOTES, globals: CALLS.globals, argv: ['--account', 'acme'], env: { NOTES_TOPIC: 'music' } },
         config => ({ ok: true, value: config }),
         ...ROOT_COMMANDS,
@@ -2105,8 +2117,8 @@ describe('main with a command that has no words', () => {
   describe('a word that matches no command, with a root command', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...NOTES, globals: CALLS.globals, argv: ['--account', 'acme', 'nots', '--topic', 'x'] },
         config => ({ ok: true, value: config }),
         ...ROOT_COMMANDS,
@@ -2125,8 +2137,8 @@ describe('main with a command that has no words', () => {
   describe('a word that matches no command, with a root command and the json switch', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         {
           ...NOTES,
           globals: CALLS.globals,
@@ -2162,8 +2174,8 @@ describe('main with a command that has no words', () => {
   describe('a word after an option of the root command', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...NOTES, globals: CALLS.globals, argv: ['--account', 'acme', '--topic', 'x', 'nots'] },
         config => ({ ok: true, value: config }),
         ...ROOT_COMMANDS,
@@ -2182,8 +2194,8 @@ describe('main with a command that has no words', () => {
   describe('an unknown flag with no command words', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...NOTES, globals: CALLS.globals, argv: ['--account', 'acme', '--bogus'] },
         config => ({ ok: true, value: config }),
         ...ROOT_COMMANDS,
@@ -2202,8 +2214,8 @@ describe('main with a command that has no words', () => {
   describe('the words of a group, with a root command', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...NOTES, globals: CALLS.globals, argv: ['--account', 'acme', 'notes'] },
         config => ({ ok: true, value: config }),
         ...ROOT_COMMANDS,
@@ -2222,8 +2234,8 @@ describe('main with a command that has no words', () => {
   describe('the words of a command, with a root command', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
-      process = createMemoryOwnProcess({ exitCodes: [] })
-      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
         { ...NOTES, globals: CALLS.globals, argv: ['--account', 'acme', 'notes', 'add', '--text', 'hello'] },
         config => ({ ok: true, value: config }),
         ...ROOT_COMMANDS,

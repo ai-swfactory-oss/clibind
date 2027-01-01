@@ -1,8 +1,19 @@
 import * as published from '@ai-swfactory-oss/clibind-runtime'
+import { createMemoryClock } from '@ai-swfactory-oss/clock/memory'
 import { createMemoryFiles } from '@ai-swfactory-oss/files/memory'
 import { createMemoryOwnProcess, type MemoryOwnProcess } from '@ai-swfactory-oss/process/memory'
 import { createMemoryTerminal, type MemoryTerminal } from '@ai-swfactory-oss/terminal/memory'
 import { assert, beforeAll, describe, expect, it } from 'vitest'
+
+const RUNNING = {
+  exitCodes: [],
+  endCodes: [],
+  endSignals: [],
+  endFailed: { kind: 'end-failed', message: 'the process still runs' },
+  interrupts: [],
+} as const
+
+const clock = createMemoryClock({ now: 0, monotonic: 0 })
 
 describe('the published clibind-runtime entry', () => {
   it('the published clibind-runtime entry exports createClibindRuntime', () => {
@@ -44,10 +55,10 @@ describe('a failure with a declared exit code', () => {
 
   beforeAll(async () => {
     terminal = createMemoryTerminal({ input: '', output: [], closed: [], writes: { kind: 'immediate' } })
-    process = createMemoryOwnProcess({ exitCodes: [] })
+    process = createMemoryOwnProcess(RUNNING)
     const created = createMemoryFiles({ entries: [] })
     assert(created.kind === 'files', 'the empty tree is refused')
-    await published.createClibindRuntime({ ports: { terminal, process, files: created.files } }).main(
+    await published.createClibindRuntime({ ports: { terminal, process, files: created.files, clock } }).main(
       {
         argv: ['release'],
         env: {},
@@ -93,10 +104,10 @@ describe('a stream that fails with a declared exit code', () => {
 
   beforeAll(async () => {
     terminal = createMemoryTerminal({ input: '', output: [], closed: [], writes: { kind: 'immediate' } })
-    process = createMemoryOwnProcess({ exitCodes: [] })
+    process = createMemoryOwnProcess(RUNNING)
     const created = createMemoryFiles({ entries: [] })
     assert(created.kind === 'files', 'the empty tree is refused')
-    await published.createClibindRuntime({ ports: { terminal, process, files: created.files } }).main(
+    await published.createClibindRuntime({ ports: { terminal, process, files: created.files, clock } }).main(
       {
         argv: ['follow'],
         env: {},
