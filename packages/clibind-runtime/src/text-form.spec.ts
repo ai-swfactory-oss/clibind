@@ -40,6 +40,12 @@ describe('the text form of a result', () => {
     })
   })
 
+  it('a part that names no field is the item itself', () => {
+    expect(
+      textOf({ kind: 'text', each: ['lines'], line: [{ kind: 'field', field: [] }] }, { items: ['a', 'b'], lines: ['2 items', 'a', 'b'] }),
+    ).toStrictEqual({ ok: true, value: '2 items\na\nb\n' })
+  })
+
   it('an empty list gives no line', () => {
     expect(textOf({ kind: 'text', each: [], line: [{ kind: 'text', text: 'call' }] }, [])).toStrictEqual({ ok: true, value: '' })
   })

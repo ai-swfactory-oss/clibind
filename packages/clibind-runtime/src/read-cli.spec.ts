@@ -65,6 +65,18 @@ describe('a CLI file that is valid', () => {
     })
   })
 
+  it('a text form with no line is a line of the item itself', () => {
+    expect(
+      readCli({
+        ...FILE,
+        commands: { ping: { ping: { description: 'Says if it answers.', output: { text: { each: { lines: {} } } } } } },
+      }),
+    ).toMatchObject({
+      ok: true,
+      value: { commands: [{ output: { kind: 'text', each: ['lines'], line: [{ kind: 'field', field: [] }] } }] },
+    })
+  })
+
   it('a json switch and a text form are read as data', () => {
     expect(
       readCli({
@@ -227,7 +239,7 @@ describe('a CLI file that is not valid is refused naming the place', () => {
     ).toMatchObject({ ok: false, error: { issues: ['commands.ping.ping.output: A command has one output form'] } })
   })
 
-  it('a text form whose path names two fields, and one with no line', () => {
+  it('a text form whose path names two fields, and one whose line is empty', () => {
     expect(
       readCli({
         ...FILE,

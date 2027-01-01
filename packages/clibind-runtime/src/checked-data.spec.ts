@@ -10,6 +10,7 @@ interface NotFound extends CommandFailure {
 }
 
 interface Page {
+  readonly lines: readonly string[]
   readonly total: number
   readonly calls: readonly { readonly id: string; readonly missed: boolean; readonly caller: { readonly name: string } }[]
 }
@@ -112,6 +113,18 @@ describe('a CLI file that matches the SDK', () => {
     >()
   })
 
+  it('a text form with no line prints the items of a list of texts', () => {
+    expectTypeOf<RunOf<'names', { output: { text: object } }>>().toEqualTypeOf<
+      { output: { text: object } } & { readonly description: string }
+    >()
+  })
+
+  it('a text form with no line prints the items of a named list of texts', () => {
+    expectTypeOf<RunOf<'page', { output: { text: { each: { lines: object } } } }>>().toEqualTypeOf<
+      { output: { text: { each: { lines: object } } } } & { readonly description: string }
+    >()
+  })
+
   it('the globals are the config, by their fields', () => {
     expectTypeOf<
       ConfigFrom<{ globals: { auth: { token: { string: { description: string } } }; color: { switch: { description: string } } } }>
@@ -179,6 +192,18 @@ describe('a CLI file that does not match the SDK is refused naming the operation
     expectTypeOf<
       RunOf<'page', TextOf<{ field: { caller: object } }>>
     >().toEqualTypeOf<'an item of the operation page has no text, number or boolean at caller'>()
+  })
+
+  it('a text form with no line for a list of objects', () => {
+    expectTypeOf<
+      RunOf<'page', { output: { text: { each: { calls: object } } } }>
+    >().toEqualTypeOf<'an item of the operation page is not a text, a number or a boolean, so the text form needs a line'>()
+  })
+
+  it('a text form with no line for a result that is an object', () => {
+    expectTypeOf<
+      RunOf<'page', { output: { text: object } }>
+    >().toEqualTypeOf<'an item of the operation page is not a text, a number or a boolean, so the text form needs a line'>()
   })
 
   it('a text form whose each is not a list', () => {

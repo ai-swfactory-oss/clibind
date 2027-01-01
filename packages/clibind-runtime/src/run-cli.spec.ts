@@ -187,6 +187,43 @@ describe('a command of a CLI file with a text form and a json switch', () => {
   })
 })
 
+interface Printer {
+  readonly print: (answer: Answer<{ readonly lines: readonly string[] }>) => Answer<{ readonly lines: readonly string[] }>
+}
+
+const PRINTER: Printer = { print: structuredClone }
+
+describe('a command of a CLI file whose result holds its lines', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess({ exitCodes: [] })
+    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+      { ...INPUT, argv: ['print', '--line', '2 items', '--line', 'a', '--line', 'b'] },
+      {
+        name: 'printer',
+        description: 'Prints lines.',
+        commands: {
+          print: {
+            print: {
+              description: 'Prints its lines.',
+              input: {
+                ok: { constant: { value: true as const } },
+                value: { lines: { strings: { flag: '--line', description: 'A line.' } } },
+              },
+              output: { text: { each: { lines: {} } } },
+            },
+          },
+        },
+      },
+      () => ({ ok: true, value: PRINTER }),
+    )
+  })
+
+  it('a text form with no line prints each text of the list', () => {
+    expect(terminal.state().output).toMatchObject([{ text: '2 items\na\nb\n' }])
+  })
+})
+
 describe('an operation that takes two arguments and fails', () => {
   beforeAll(async () => {
     terminal = createMemoryTerminal(OPEN)

@@ -36,7 +36,7 @@ The keys above a command are the path of its operation in the SDK, here `calls.l
 
 `output` says how the result is printed: `json`, which is the default, `lines` (a list of strings, one per line) or `exit-code`, which prints nothing. With `json-stream` or `line-stream`, the operation returns `AsyncIterable<Result<T, F>>` instead, and each item is one line, written as it arrives. The first failure ends the stream and gives the exit code. When stdout is closed, no more items are read.
 
-`text` describes short text for a person. `each` is the path to a list in the result, and `line` is the parts of the line that each item gives: a field of the item or fixed text, with nothing between them. Without `each`, the result itself is printed, one line per item when it is a list. A field must be a string, a number or a boolean.
+`text` describes short text for a person. `each` is the path to a list in the result, and `line` is the parts of the line that each item gives: a field of the item or fixed text, with nothing between them. Without `each`, the result itself is printed, one line per item when it is a list. A field must be a string, a number or a boolean. Without `line`, each item is printed as it is, so the items must be strings, numbers or booleans. An empty list prints nothing.
 
 ```json
 {
@@ -46,6 +46,8 @@ The keys above a command are the path of its operation in the SDK, here `calls.l
   }
 }
 ```
+
+There are no conditions. Text that depends on the result, such as a heading, comes from the SDK as finished lines. For `{"items":["a","b"],"lines":["2 items","a","b"]}`, the form `{ "text": { "each": { "lines": {} } } }` prints the three lines, and the JSON switch prints the whole result.
 
 `groups` describes each group of commands. A CLI called with no command, or with only the words of a group, writes the help of that level to stderr and exits 64.
 

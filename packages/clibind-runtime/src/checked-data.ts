@@ -105,16 +105,28 @@ type PartRefusal<I, R, L extends string> = R extends { readonly field: infer P e
     : `an item of ${L} has no text, number or boolean at ${PathText<P>}`
   : never
 
+interface NoLine {
+  readonly kind: 'no-line'
+}
+
+type PartOf<X> = X extends { readonly line: readonly (infer N)[] } ? N : NoLine
+
+type LineRefusal<I, N, L extends string> = [N] extends [NoLine]
+  ? [I] extends [string | number | boolean]
+    ? never
+    : `an item of ${L} is not a text, a number or a boolean, so the text form needs a line`
+  : PartRefusal<I, N, L>
+
 type LinesRefusal<T, E, N, L extends string> = [LiveKeys<E>] extends [never]
-  ? PartRefusal<T extends readonly (infer I)[] ? I : T, N, L>
+  ? LineRefusal<T extends readonly (infer I)[] ? I : T, N, L>
   : At<T, E> extends readonly (infer I)[]
-    ? PartRefusal<I, N, L>
+    ? LineRefusal<I, N, L>
     : `${L} does not return a list at ${PathText<E>}`
 
 type TextRefusal<C, T, L extends string> = C extends {
-  readonly output: { readonly text: infer X extends { readonly line: readonly unknown[] } }
+  readonly output: { readonly text: infer X extends object }
 }
-  ? LinesRefusal<T, X extends { readonly each: infer E } ? E : object, X['line'][number], L>
+  ? LinesRefusal<T, X extends { readonly each: infer E } ? E : object, PartOf<X>, L>
   : never
 
 type CheckedResult<C, T, F extends CommandFailure, L extends string> = [Refusal<FormOf<C>, T, L> | TextRefusal<C, T, L>] extends [never]

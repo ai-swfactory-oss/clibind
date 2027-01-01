@@ -46,8 +46,10 @@ const linePart = z.union([
     .transform(({ field }): LinePart => ({ kind: 'field', field })),
 ])
 
+const THE_ITEM: LinePart = { kind: 'field', field: [] }
+
 const textForm = z
-  .strictObject({ each: fieldPath.default([]), line: z.array(linePart).min(1) })
+  .strictObject({ each: fieldPath.default([]), line: z.array(linePart).min(1).default([THE_ITEM]) })
   .transform(({ each, line }): TextForm => ({ kind: 'text', each, line }))
 
 const marked = <T extends string>(form: T) => mark.transform((): T => form).optional()
