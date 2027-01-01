@@ -686,4 +686,48 @@ describe('the OpenCLI document of a CLI', () => {
       },
     })
   })
+
+  it('an option that may be repeated is marked and lists the words of its choice', () => {
+    expect(
+      openCliOf({
+        ...CALLS,
+        commands: [
+          {
+            ...LIST,
+            input: [
+              {
+                kind: 'repeated-option',
+                flag: '--state',
+                aliases: [],
+                field: ['states'],
+                type: { kind: 'choice', values: ['open', 'closed'] },
+                presence: { kind: 'required' },
+                description: 'Which calls.',
+                hidden: false,
+              },
+            ],
+          },
+        ],
+      }),
+    ).toMatchObject({
+      command: {
+        commands: [
+          {
+            commands: [
+              {
+                options: [
+                  {
+                    name: '--state',
+                    required: true,
+                    arguments: [{ name: 'states', acceptedValues: ['open', 'closed'] }],
+                    metadata: [{ name: 'repeatable', value: true }],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    })
+  })
 })

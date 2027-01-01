@@ -121,6 +121,54 @@ describe('an input of a CLI file', () => {
     })
   })
 
+  it('a list of strings may be left out', () => {
+    expect(readField(['input', 'day'], { strings: { flag: '--day', description: 'Days.' } })).toStrictEqual({
+      items: [
+        {
+          kind: 'list',
+          name: '',
+          flag: '--day',
+          aliases: [],
+          position: 0,
+          env: '',
+          hidden: false,
+          description: 'Days.',
+          input: { type: 'string', presence: { kind: 'optional' } },
+        },
+      ],
+      issues: [],
+    })
+  })
+
+  it('a list of numbers that is required needs at least one', () => {
+    expect(readField(['input', 'day'], { numbers: { flag: '--day', description: 'Days.', required: true } })).toMatchObject({
+      items: [{ input: { type: 'number', presence: { kind: 'required' } } }],
+      issues: [],
+    })
+  })
+
+  it('a list of words of a choice takes the keys of its values', () => {
+    expect(
+      readField(['input', 'day'], { choices: { flag: '--day', description: 'Days.', values: { first: {}, last: {} } } }),
+    ).toMatchObject({
+      items: [{ input: { type: { values: ['first', 'last'] }, presence: { kind: 'optional' } } }],
+      issues: [],
+    })
+  })
+
+  it('a list with a default is refused naming its place', () => {
+    expect(readField(['input', 'day'], { strings: { flag: '--day', description: 'Days.', default: [] } })).toStrictEqual({
+      items: [],
+      issues: ['input.day.strings: Unrecognized key: "default"'],
+    })
+  })
+
+  it('a list that is required and hidden is refused naming its place', () => {
+    expect(readField(['input', 'day'], { strings: { flag: '--day', description: 'Days.', required: true, hidden: true } })).toMatchObject({
+      issues: ['input.day.strings: An input that is required cannot be hidden'],
+    })
+  })
+
   it('a switch is off and has no negation', () => {
     expect(readField(['input', 'day'], { switch: { flag: '--day', description: 'A day.' } })).toStrictEqual({
       items: [

@@ -52,6 +52,29 @@ describe('the argv of an operation', () => {
     })
   })
 
+  it('holds the flag again for each value of a list', () => {
+    expect(
+      toolArgsOf(
+        {
+          ...LOG,
+          input: [
+            {
+              kind: 'repeated-option',
+              flag: '--author',
+              aliases: [],
+              type: 'string',
+              presence: { kind: 'optional' },
+              field: ['authors'],
+              description: 'Who.',
+              hidden: false,
+            },
+          ],
+        },
+        { authors: ['ana', '-rui'] },
+      ),
+    ).toStrictEqual({ ok: true, value: ['log', '--format=%H', '--author', 'ana', '--author', '-rui'] })
+  })
+
   it('leaves out an absent option and a switch that is off, and holds the negation of a switch that has one', () => {
     expect(toolArgsOf(LOG, { path: 'src', limit: { kind: 'absent' }, merges: false, all: false })).toStrictEqual({
       ok: true,

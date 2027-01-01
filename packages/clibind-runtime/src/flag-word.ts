@@ -2,7 +2,7 @@ import { firstOf } from './found'
 import { type Flagged, flagsOf, type Switch } from './switch-flags'
 
 interface OptionFlags extends Flagged {
-  readonly kind: 'option'
+  readonly kind: 'option' | 'repeated-option'
 }
 
 interface SwitchFlags extends Switch {
@@ -61,6 +61,7 @@ const switchWord = (input: SwitchFlags, word: string): readonly FlagWord[] => {
 const wordOf = (input: OptionFlags | SwitchFlags | Flagless, word: string): readonly FlagWord[] => {
   switch (input.kind) {
     case 'option':
+    case 'repeated-option':
       return optionWord(input, word)
     case 'switch':
       return switchWord(input, word)

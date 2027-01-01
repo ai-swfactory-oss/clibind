@@ -20,6 +20,7 @@ interface Sdk {
     readonly state: 'open' | 'closed'
   }) => Promise<Result<number, NotFound>>
   readonly get: (id: string, options: { readonly details: boolean }) => Promise<Result<number, NotFound>>
+  readonly find: (request: { readonly labels: readonly string[]; readonly pages: readonly number[] }) => Promise<Result<number, NotFound>>
   readonly names: () => Promise<Result<readonly string[], NotFound>>
   readonly follow: () => AsyncIterable<Result<number, NotFound>>
   readonly page: () => Promise<Result<Page, NotFound>>
@@ -59,6 +60,19 @@ describe('a CLI file that matches the SDK', () => {
       RunOf<'list', { input: { since: { 'optional-string': { flag: string; aliases: string[]; description: string } }; state: State } }>
     >().toEqualTypeOf<
       { input: { since: { 'optional-string': { flag: string; aliases: string[]; description: string } }; state: State } } & {
+        readonly description: string
+      }
+    >()
+  })
+
+  it('a list fills a field that takes a list', () => {
+    expectTypeOf<
+      RunOf<
+        'find',
+        { input: { labels: { choices: { description: string; values: { new: object } } }; pages: { numbers: { description: string } } } }
+      >
+    >().toEqualTypeOf<
+      { input: { labels: { choices: { description: string; values: { new: object } } }; pages: { numbers: { description: string } } } } & {
         readonly description: string
       }
     >()
@@ -120,6 +134,13 @@ describe('a CLI file that does not match the SDK is refused naming the operation
     expectTypeOf<
       RunOf<'list', { input: { since: { number: { description: string } }; state: State } }>
     >().toEqualTypeOf<'the input does not fill what the operation list takes'>()
+  })
+
+  it('a list for a field that takes one value, and one value for a field that takes a list', () => {
+    expectTypeOf<
+      | RunOf<'list', { input: { since: { strings: { description: string } }; state: State } }>
+      | RunOf<'find', { input: { labels: { string: { description: string } }; pages: { numbers: { description: string } } } }>
+    >().toEqualTypeOf<'the input does not fill what the operation list takes' | 'the input does not fill what the operation find takes'>()
   })
 
   it('a choice with a word the field does not take', () => {

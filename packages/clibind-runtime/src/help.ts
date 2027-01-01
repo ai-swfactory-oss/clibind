@@ -30,8 +30,10 @@ const described = (description: string, acceptedValues: readonly string[], metad
 const flagsText = ({ name, aliases, metadata }: OpenCliOption): string =>
   [[name, ...aliases].join(', '), ...metadata.filter(entry => entry.name === 'negation').map(({ value }) => String(value))].join(' | ')
 
+const repeatMark = (metadata: readonly OpenCliMetadata[]): string => (metadata.some(({ name }) => name === 'repeatable') ? '...' : '')
+
 const optionRow = (option: OpenCliOption): Row => ({
-  label: bracketed([flagsText(option), ...option.arguments.map(value => `<${value.name}>`)].join(' '), option.required),
+  label: `${bracketed([flagsText(option), ...option.arguments.map(value => `<${value.name}>`)].join(' '), option.required)}${repeatMark(option.metadata)}`,
   description: described(
     option.description,
     option.arguments.flatMap(value => value.acceptedValues),

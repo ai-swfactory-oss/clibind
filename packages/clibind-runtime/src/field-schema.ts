@@ -4,7 +4,7 @@ import type { DataValue } from './json-tree'
 import type { Presence } from './presence'
 import { checked, type Read, zodIssues } from './read-issues'
 import type { Negation } from './switch-flags'
-import type { TypedInput } from './typed-value'
+import type { InputType, ListInput, TypedInput } from './typed-value'
 
 interface Placed {
   readonly description: string
@@ -21,6 +21,11 @@ export interface TypedField extends Placed {
   readonly input: TypedInput
 }
 
+export interface ListField extends Placed {
+  readonly kind: 'list'
+  readonly input: ListInput
+}
+
 export interface SwitchField extends Placed {
   readonly kind: 'switch'
   readonly default: boolean
@@ -32,7 +37,7 @@ interface ConstantField {
   readonly value: DataValue
 }
 
-export type Field = TypedField | SwitchField | ConstantField
+export type Field = TypedField | ListField | SwitchField | ConstantField
 
 const FLAG = /^--?[A-Za-z0-9][-A-Za-z0-9]*$/
 
@@ -63,7 +68,7 @@ const presenceOf = <T>(value: T | undefined): Presence<T> => (value === undefine
 
 const requiredWhenHidden = 'An input that is required cannot be hidden'
 
-const isShown = (field: TypedField): boolean => !field.hidden || field.input.presence.kind !== 'required'
+const isShown = (field: TypedField | ListField): boolean => !field.hidden || field.input.presence.kind !== 'required'
 
 const isListed = ({ input: { type, presence } }: TypedField): boolean =>
   presence.kind !== 'defaulted' || typeof type === 'string' || type.values.some(value => value === presence.value)
@@ -110,6 +115,33 @@ const optionalChoice = z.strictObject({ ...placed, values: words }).transform(
   }),
 )
 
+const listed = { ...placed, required: z.boolean().default(false) }
+
+interface ReadList extends Placed {
+  readonly required: boolean
+}
+
+const listFieldOf = (type: InputType, { required, ...rest }: ReadList): ListField => ({
+  ...rest,
+  kind: 'list',
+  input: { type, presence: { kind: required ? 'required' : 'optional' } },
+})
+
+const stringsField = z
+  .strictObject(listed)
+  .transform((list): ListField => listFieldOf('string', list))
+  .refine(isShown, requiredWhenHidden)
+
+const numbersField = z
+  .strictObject(listed)
+  .transform((list): ListField => listFieldOf('number', list))
+  .refine(isShown, requiredWhenHidden)
+
+const choicesField = z
+  .strictObject({ ...listed, values: words })
+  .transform(({ values, ...list }): ListField => listFieldOf({ kind: 'choice', values }, list))
+  .refine(isShown, requiredWhenHidden)
+
 const switchField = z
   .strictObject({ ...placed, default: z.boolean().default(false), negation: flag.optional() })
   .refine(field => !field.default || field.negation !== undefined, 'A switch that is on by default needs a negation to turn it off')
@@ -132,6 +164,9 @@ const fieldSchema = z
     string: stringField.optional(),
     number: numberField.optional(),
     choice: choiceField.optional(),
+    strings: stringsField.optional(),
+    numbers: numbersField.optional(),
+    choices: choicesField.optional(),
     switch: switchField.optional(),
     'optional-string': optionalString.optional(),
     'optional-number': optionalNumber.optional(),

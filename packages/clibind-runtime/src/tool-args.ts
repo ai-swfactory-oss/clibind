@@ -1,12 +1,12 @@
 import { err, ok, type Result } from '@ai-swfactory-oss/fp'
 
 import type { InputData } from './cli-data'
-import { isTypedValue } from './is-typed-value'
+import { isTypedList, isTypedValue } from './is-typed-value'
 import type { ToolOperationData } from './tool-data'
 import type { InvalidInput } from './tool-failure'
-import type { TypedValue } from './typed-value'
+import type { TypedList, TypedValue } from './typed-value'
 
-export type ToolInput = Readonly<Record<string, TypedValue | boolean>>
+export type ToolInput = Readonly<Record<string, TypedValue | TypedList | boolean>>
 
 interface Words {
   readonly options: readonly string[]
@@ -17,7 +17,10 @@ const NO_WORDS: Words = { options: [], positionals: [] }
 
 const invalid = (message: string): Result<never, InvalidInput> => err({ kind: 'invalid-input', message })
 
-const textsOf = (value: TypedValue | boolean): readonly string[] => {
+const isList = (value: TypedValue | TypedList | boolean): value is TypedList => Array.isArray(value)
+
+const textsOf = (value: TypedValue | TypedList | boolean): readonly string[] => {
+  if (isList(value)) return value.map(String)
   if (typeof value !== 'object') return [String(value)]
   return value.kind === 'given' ? [String(value.value)] : []
 }
@@ -31,9 +34,10 @@ const wordsOf = (input: InputData, given: ToolInput): Result<Words, InvalidInput
     if (value) return ok({ ...NO_WORDS, options: [input.flag] })
     return ok({ ...NO_WORDS, options: input.negation.kind === 'flag' ? [input.negation.flag] : [] })
   }
-  if (!isTypedValue(input, value)) return invalid(`the input ${name} is not of its type`)
+  if (input.kind === 'repeated-option' ? !isTypedList(input, value) : !isTypedValue(input, value))
+    return invalid(`the input ${name} is not of its type`)
   const texts = textsOf(value)
-  if (input.kind === 'option') return ok({ ...NO_WORDS, options: texts.flatMap(text => [input.flag, text]) })
+  if (input.kind !== 'positional') return ok({ ...NO_WORDS, options: texts.flatMap(text => [input.flag, text]) })
   if (texts.some(text => text.startsWith('-'))) return invalid(`the input ${name} starts with a dash, so it would be read as an option`)
   return ok({ ...NO_WORDS, positionals: texts })
 }

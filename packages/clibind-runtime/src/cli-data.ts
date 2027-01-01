@@ -1,4 +1,4 @@
-import type { OptionInput, PositionalInput, SwitchInput } from './command'
+import type { OptionInput, PositionalInput, RepeatedOptionInput, SwitchInput } from './command'
 import type { OutputForm, StreamForm } from './ending'
 import type { EnvironmentInput, GlobalOptionInput, GlobalSwitchInput } from './globals'
 import type { JsonSwitch } from './json-switch'
@@ -14,7 +14,7 @@ interface Hideable {
   readonly hidden: boolean
 }
 
-export type InputData = (PositionalInput | OptionInput | SwitchInput) & Described & Hideable
+export type InputData = (PositionalInput | OptionInput | RepeatedOptionInput | SwitchInput) & Described & Hideable
 
 export type GlobalData = (GlobalOptionInput | GlobalSwitchInput | EnvironmentInput) & Described
 
