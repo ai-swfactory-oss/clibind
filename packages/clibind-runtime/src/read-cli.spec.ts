@@ -178,6 +178,57 @@ describe('a CLI file that is valid', () => {
     )
   })
 
+  it('a string, a number and a choice are globals with only a flag', () => {
+    expect(
+      readCli({
+        ...FILE,
+        globals: {
+          settings: { string: { flag: '--settings', description: 'The settings.' } },
+          limit: { number: { flag: '--limit', description: 'How many calls.', default: 5 } },
+          level: { choice: { flag: '--level', description: 'How much to say.', values: { low: {}, high: {} } } },
+        },
+      }),
+    ).toMatchObject({
+      ok: true,
+      value: {
+        globals: [
+          { flag: '--settings', env: [], type: 'string', presence: { kind: 'required' } },
+          { flag: '--limit', env: [], type: 'number', presence: { kind: 'defaulted', value: 5 } },
+          { flag: '--level', env: [], type: { values: ['low', 'high'] }, presence: { kind: 'required' } },
+        ],
+      },
+    })
+  })
+
+  it('an optional global can have only a flag', () => {
+    expect(
+      readCli({
+        ...FILE,
+        globals: {
+          settings: { 'optional-string': { flag: '--settings', description: 'The settings.' } },
+          limit: { 'optional-number': { flag: '--limit', description: 'How many calls.' } },
+          level: { 'optional-choice': { flag: '--level', description: 'How much to say.', values: { low: {}, high: {} } } },
+        },
+      }),
+    ).toMatchObject({
+      ok: true,
+      value: {
+        globals: [
+          { flag: '--settings', env: [], type: 'string', presence: { kind: 'optional' } },
+          { flag: '--limit', env: [], type: 'number', presence: { kind: 'optional' } },
+          { flag: '--level', env: [], type: { values: ['low', 'high'] }, presence: { kind: 'optional' } },
+        ],
+      },
+    })
+  })
+
+  it('a switch is a global with only a flag', () => {
+    expect(readCli({ ...FILE, globals: { quiet: { switch: { flag: '--quiet', description: 'Say less.' } } } })).toMatchObject({
+      ok: true,
+      value: { globals: [{ flag: '--quiet', env: [], default: false }] },
+    })
+  })
+
   it('positionals are in the order of their positions, whatever their order in the file', () => {
     expect(
       readCli({
@@ -626,7 +677,7 @@ describe('a CLI file that is not valid is refused naming the place', () => {
       readCli({
         ...FILE,
         globals: {
-          account: { string: { flag: '--account', description: 'The account.' } },
+          account: { string: { description: 'The account.' } },
           region: { string: { position: 1, env: 'CALLS_REGION', description: 'The region.' } },
           token: { string: { env: 'CALLS_TOKEN', name: 'secret', description: 'The token.' } },
           page: { 'optional-number': { flag: '--page', env: 'CALLS_PAGE', hidden: true, description: 'The page.' } },
@@ -638,7 +689,7 @@ describe('a CLI file that is not valid is refused naming the place', () => {
       ok: false,
       error: {
         issues: [
-          'globals.account: A global has an environment variable',
+          'globals.account: A global has a flag or an environment variable',
           'globals.region: A global has no position',
           'globals.token: A global has no name of its own',
           'globals.page: A global cannot be hidden',
@@ -646,6 +697,20 @@ describe('a CLI file that is not valid is refused naming the place', () => {
           'globals.mode: A global is not a constant',
         ],
       },
+    })
+  })
+
+  it('a global with neither a flag nor a variable is refused naming both', () => {
+    expect(readCli({ ...FILE, globals: { settings: { string: { description: 'The settings.' } } } })).toMatchObject({
+      ok: false,
+      error: { issues: ['globals.settings: A global has a flag or an environment variable'] },
+    })
+  })
+
+  it('a switch with neither a flag nor a variable is refused once', () => {
+    expect(readCli({ ...FILE, globals: { quiet: { switch: { description: 'Say less.' } } } })).toMatchObject({
+      ok: false,
+      error: { issues: ['globals.quiet: A switch has a flag'] },
     })
   })
 

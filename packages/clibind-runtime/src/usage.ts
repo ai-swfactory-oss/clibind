@@ -47,13 +47,20 @@ const listed = (values: readonly string[]): string => values.map(value => `'${va
 
 const either = (names: readonly string[]): string => names.join(' or ')
 
+interface Sources {
+  readonly flag: string
+  readonly env: readonly string[]
+}
+
+const sourcesText = ({ flag, env }: Sources): string => (env.length === 0 ? '' : `: pass ${flag} or set ${either(env)}`)
+
 const readerText = (reader: StdinReader): string =>
   reader.kind === 'option' ? `the option ${reader.flag}` : `the argument <${reader.name}>`
 
 export const usageMessage = (error: UsageError): string => {
   switch (error.kind) {
     case 'missing-global-option':
-      return `the global option ${error.flag} is missing: pass ${error.flag} or set ${either(error.env)}`
+      return `the global option ${error.flag} is missing${sourcesText(error)}`
     case 'global-option-without-value':
       return `the global option ${error.flag} needs a value`
     case 'global-option-given-twice':
@@ -77,7 +84,7 @@ export const usageMessage = (error: UsageError): string => {
     case 'missing-option':
       return `the option ${error.flag} is missing`
     case 'unset-option':
-      return `the option ${error.flag} is missing: pass ${error.flag} or set ${either(error.env)}`
+      return `the option ${error.flag} is missing${sourcesText(error)}`
     case 'option-without-value':
       return `the option ${error.flag} needs a value`
     case 'option-given-twice':

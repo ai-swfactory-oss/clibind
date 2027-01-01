@@ -109,7 +109,7 @@ const globalOf = (path: readonly string[], field: Field): Read<GlobalData> => {
   const described = { env, field: path.slice(1), description }
   const issues = checked(path, [
     [hasOnlyAliases(field), 'Only a global with a flag has aliases'],
-    [env.length === 0, 'A global has an environment variable'],
+    [field.kind !== 'switch' && flag === '' && env.length === 0, 'A global has a flag or an environment variable'],
     [field.position !== 0, 'A global has no position'],
     [field.hidden, 'A global cannot be hidden'],
     [field.name !== '', 'A global has no name of its own'],
