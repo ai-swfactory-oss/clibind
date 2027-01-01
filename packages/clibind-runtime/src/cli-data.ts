@@ -43,6 +43,7 @@ export interface CommandData {
   readonly resultExits: readonly ResultExitData[]
   readonly usageExit: number
   readonly defectExit: number
+  readonly needsTerminal: boolean
 }
 
 export interface CliData {

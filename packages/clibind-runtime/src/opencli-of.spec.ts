@@ -405,6 +405,7 @@ describe('the OpenCLI document of a CLI', () => {
             resultExits: [],
             usageExit: 64,
             defectExit: 1,
+            needsTerminal: false,
           },
         ],
       }),
@@ -591,6 +592,7 @@ describe('the OpenCLI document of a CLI', () => {
             resultExits: [{ field: ['ok'], value: 'false', code: 3, description: 'There are findings.' }],
             usageExit: 2,
             defectExit: 4,
+            needsTerminal: false,
           },
         ],
       }),
@@ -802,6 +804,18 @@ describe('the OpenCLI document of a CLI', () => {
     })
   })
 
+  it('the description of a command that requires a terminal says so', () => {
+    expect(openCliOf({ ...CALLS, commands: [{ ...LIST, needsTerminal: true }] })).toMatchObject({
+      command: { commands: [{ commands: [{ description: 'Lists calls. Needs a terminal.' }] }] },
+    })
+  })
+
+  it('the description of the root says that the root command requires a terminal', () => {
+    expect(openCliOf({ ...CALLS, commands: [{ ...BY_STATE, words: [], needsTerminal: true }] })).toMatchObject({
+      command: { description: 'Reads phone calls.\n\nWith no command: Lists the calls in one state. Needs a terminal.' },
+    })
+  })
+
   it('the opencli document marks the exit codes of the root command on the root', () => {
     expect(
       openCliOf({
@@ -815,6 +829,7 @@ describe('the OpenCLI document of a CLI', () => {
             resultExits: [{ field: ['found'], value: 'false', code: 1, description: 'No call was found.' }],
             usageExit: 2,
             defectExit: 3,
+            needsTerminal: false,
           },
         ],
       }),

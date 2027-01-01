@@ -33,6 +33,7 @@ describe('a CLI file that is valid', () => {
             resultExits: [],
             usageExit: 64,
             defectExit: 1,
+            needsTerminal: false,
           },
         ],
       },
@@ -65,6 +66,7 @@ describe('a CLI file that is valid', () => {
             resultExits: [],
             usageExit: 64,
             defectExit: 1,
+            needsTerminal: false,
           },
         ],
       },
@@ -124,6 +126,12 @@ describe('a CLI file that is valid', () => {
       ok: true,
       value: { commands: [{ resultExits: [], usageExit: 64, defectExit: 1 }] },
     })
+  })
+
+  it('a command that requires a terminal is read as data', () => {
+    expect(
+      readCli({ ...FILE, commands: { ping: { ping: { description: 'Says if it answers.', terminal: { required: {} } } } } }),
+    ).toMatchObject({ ok: true, value: { commands: [{ needsTerminal: true }] } })
   })
 
   it('a json switch and a text form are read as data', () => {
@@ -305,6 +313,22 @@ describe('a CLI file that is not valid is refused naming the place', () => {
           'commands.ping.ping.output.text.line: Too small: expected array to have >=1 items',
         ],
       },
+    })
+  })
+
+  it('a terminal with another key than required is refused naming its path', () => {
+    expect(
+      readCli({
+        ...FILE,
+        commands: { ping: { ping: { description: 'Says if it answers.', terminal: { required: {}, wanted: {} } } } },
+      }),
+    ).toMatchObject({ ok: false, error: { issues: ['commands.ping.ping.terminal: Unrecognized key: "wanted"'] } })
+  })
+
+  it('a terminal with no key is refused naming its path', () => {
+    expect(readCli({ ...FILE, commands: { ping: { ping: { description: 'Says if it answers.', terminal: {} } } } })).toMatchObject({
+      ok: false,
+      error: { issues: ['commands.ping.ping.terminal.required: Invalid input: expected object, received undefined'] },
     })
   })
 

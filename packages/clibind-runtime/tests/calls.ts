@@ -25,6 +25,7 @@ export const LIST: CommandData = {
   resultExits: [],
   usageExit: 64,
   defectExit: 1,
+  needsTerminal: false,
 }
 
 export const RECENT: CommandData = {
@@ -64,6 +65,7 @@ export const RECENT: CommandData = {
   resultExits: [],
   usageExit: 64,
   defectExit: 1,
+  needsTerminal: false,
 }
 
 export const BY_STATE: CommandData = {
@@ -91,6 +93,7 @@ export const BY_STATE: CommandData = {
   resultExits: [],
   usageExit: 64,
   defectExit: 1,
+  needsTerminal: false,
 }
 
 export const CALLS: CliData = {
@@ -136,6 +139,7 @@ export const CALLS: CliData = {
       resultExits: [],
       usageExit: 64,
       defectExit: 1,
+      needsTerminal: false,
     },
     {
       words: ['calls', 'get'],
@@ -152,6 +156,7 @@ export const CALLS: CliData = {
       resultExits: [],
       usageExit: 64,
       defectExit: 1,
+      needsTerminal: false,
     },
   ],
 }

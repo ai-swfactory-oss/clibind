@@ -124,6 +124,9 @@ const groupDescription = (cli: CliData, words: readonly string[]): string =>
     .map(([, description]) => description)
     .join('')
 
+const descriptionOf = ({ description, needsTerminal }: CommandData): string =>
+  needsTerminal ? `${description} Needs a terminal.` : description
+
 const exitCodesOf = (declared: readonly ExitMeaning[]): readonly OpenCliExitCode[] => {
   const exits = [...RUNTIME_EXITS, ...declared]
   return [...new Set(exits.map(exit => exit.code))]
@@ -144,7 +147,7 @@ const commandsUnder = (cli: CliData, path: readonly string[]): readonly OpenCliC
     const isGroup = own.length === 0
     return {
       name,
-      description: isGroup ? groupDescription(cli, words) : own.map(command => command.description).join(''),
+      description: isGroup ? groupDescription(cli, words) : own.map(descriptionOf).join(''),
       hidden: (isGroup ? within : own).every(command => command.hidden),
       options: own.flatMap(command => command.input.flatMap(input => optionsOf(command, input))),
       arguments: own.flatMap(command => command.input.flatMap(input => argumentsOf(command, input))),
@@ -231,7 +234,7 @@ const rootOptionsOf = (root: readonly CommandData[]): readonly OpenCliOption[] =
     }))
 
 const rootDescriptionOf = ({ description }: CliData, root: readonly CommandData[]): string =>
-  [description, ...root.filter(command => !command.hidden).map(command => `With no command: ${command.description}`)].join('\n\n')
+  [description, ...root.filter(command => !command.hidden).map(command => `With no command: ${descriptionOf(command)}`)].join('\n\n')
 
 const rootExitsOf = (root: readonly CommandData[]): readonly OpenCliRootExits[] =>
   root.filter(command => !command.hidden).map(command => ({ name: ROOT_COMMAND, value: exitCodesOf(meaningsOf(command)) }))

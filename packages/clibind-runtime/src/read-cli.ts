@@ -81,6 +81,7 @@ const commandSchema = z.strictObject({
   resultExits: tree.default({}),
   usageExit: exitCode.default(USAGE_CODE),
   defectExit: exitCode.default(DEFECT_CODE),
+  terminal: z.strictObject({ required: mark }).optional(),
 })
 
 const resultExitSchema = z.strictObject({ code: exitCode, description: text })
@@ -117,7 +118,7 @@ const readCommand = (leaf: Leaf): Read<CommandData> => {
   const operation = leaf.path.slice(0, -1)
   const read = commandSchema.safeParse(leaf.value)
   if (!read.success) return { items: [], issues: zodIssues(path, read.error) }
-  const { input, output, resultExits, ...rest } = read.data
+  const { input, output, resultExits, terminal, ...rest } = read.data
   const results = joined(leavesOf(resultExits, isResultExit).map(readResultExit([...path, 'resultExits'])))
   const fields = new Set(results.items.map(({ field }) => field.join('.')))
   const { items, issues } = readInput([...path, 'input'], input)
@@ -130,6 +131,7 @@ const readCommand = (leaf: Leaf): Read<CommandData> => {
         words: words === '' ? [] : words.split(' '),
         operation,
         output: form,
+        needsTerminal: terminal !== undefined,
       })),
     ),
     issues: [

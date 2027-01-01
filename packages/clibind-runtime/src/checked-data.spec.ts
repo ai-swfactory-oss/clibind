@@ -164,6 +164,12 @@ describe('a CLI file that matches the SDK', () => {
     >()
   })
 
+  it('a command that requires a terminal is accepted as it is', () => {
+    expectTypeOf<RunOf<'names', { terminal: { required: object } }>>().toEqualTypeOf<
+      { terminal: { required: object } } & { readonly description: string }
+    >()
+  })
+
   it('result codes of a true or false field are accepted as they are', () => {
     expectTypeOf<RunOf<'verify', { resultExits: { ok: { true: Code; false: Code } } }>>().toEqualTypeOf<
       { resultExits: { ok: { true: Code; false: Code } } } & { readonly description: string }
@@ -333,6 +339,22 @@ describe('a CLI file that does not match the SDK is refused naming the operation
     expectTypeOf<
       RunOf<'audit', { output: { text: { each: { pages: { '0': object } } } } }>
     >().toEqualTypeOf<'the operation audit does not return a list at pages.0'>()
+  })
+
+  it('a terminal with another key than required is refused naming the operation', () => {
+    expectTypeOf<
+      RunOf<'names', { terminal: { required: object; wanted: object } }>
+    >().toEqualTypeOf<'the terminal of the operation names takes the one key required'>()
+  })
+
+  it('a terminal with a misspelled key is refused naming the operation', () => {
+    expectTypeOf<
+      RunOf<'follow', { output: { 'json-stream': object }; terminal: { requird: object } }>
+    >().toEqualTypeOf<'the terminal of the operation follow takes the one key required'>()
+  })
+
+  it('a terminal that is a text is refused naming the operation', () => {
+    expectTypeOf<RunOf<'names', { terminal: string }>>().toEqualTypeOf<'the terminal of the operation names takes the one key required'>()
   })
 
   it('a result code of a stream', () => {
