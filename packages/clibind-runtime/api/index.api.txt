@@ -10,7 +10,7 @@ CliRunner: interface CliRunner { readonly runCli: <const D extends DataObject, S
 ClibindRuntime: interface ClibindRuntime { readonly main: <const G extends GlobalInputs, Sdk, F extends CommandFailure>(input: MainInput<G>, createSdk: CreateSdk<G, Sdk, F>, ...commands: readonly CommandArgument<Sdk>[]) => Promise<void>; }
 ClibindRuntimeOptions: interface ClibindRuntimeOptions { readonly ports: ClibindRuntimePorts; }
 ClibindRuntimePorts: interface ClibindRuntimePorts { readonly terminal: Terminal; readonly process: OwnProcess; readonly files: Files; }
-Command: interface Command<Sdk> { readonly words: readonly string[]; readonly prepare: (words: readonly string[]) => Result<CommandCall<Sdk>, CommandUsageError>; }
+Command: interface Command<Sdk> { readonly words: readonly string[]; readonly prepare: (words: readonly string[], env: Env) => Result<CommandCall<Sdk>, CommandUsageError>; }
 CommandArgument: type CommandArgument<Sdk> = (command: DefineCommand<Sdk>, stream: DefineStreamCommand<Sdk>) => Command<Sdk>;
 CommandCall: type CommandCall<Sdk> = (sdk: Sdk) => Promise<Ending>;
 CommandData: interface CommandData { readonly words: readonly string[]; readonly operation: readonly string[]; readonly arguments: readonly string[]; readonly description: string; readonly hidden: boolean; readonly input: readonly InputData[]; readonly constants: readonly ConstantData[]; readonly output: OutputForm | StreamForm; readonly exits: Readonly<Record<string, number>>; }
@@ -18,7 +18,7 @@ CommandDefinition: interface CommandDefinition<I extends CommandInputs, T, F ext
 CommandFailure: interface CommandFailure { readonly kind: string; readonly message: string; }
 CommandInput: type CommandInput = PositionalInput | RepeatedPositionalInput | OptionInput | RepeatedOptionInput | SwitchInput;
 CommandInputs: type CommandInputs = Readonly<Record<string, CommandInput>>;
-CommandUsageError: type CommandUsageError = { readonly flag: string; readonly kind: 'missing-option'; } | { readonly flag: string; readonly kind: 'option-without-value'; } | { readonly flag: string; readonly kind: 'option-given-twice'; } | { readonly flag: string; readonly kind: 'switch-with-value'; } | { readonly flag: string; readonly kind: 'unknown-option'; } | { readonly flag: string; readonly kind: 'mistyped-option'; readonly text: string; readonly type: ScalarType; } | { readonly flag: string; readonly kind: 'unlisted-option'; readonly text: string; readonly values: readonly string[]; } | { readonly kind: 'missing-argument'; readonly name: string; } | { readonly kind: 'mistyped-argument'; readonly name: string; readonly text: string; readonly type: ScalarType; } | { readonly kind: 'unlisted-argument'; readonly name: string; readonly text: string; readonly values: readonly string[]; } | { readonly kind: 'unexpected-arguments'; readonly words: readonly string[]; } | { readonly kind: 'unreadable-input'; };
+CommandUsageError: type CommandUsageError = VariableUsageError | { readonly flag: string; readonly kind: 'missing-option'; } | { readonly env: readonly string[]; readonly flag: string; readonly kind: 'unset-option'; } | { readonly flag: string; readonly kind: 'option-without-value'; } | { readonly flag: string; readonly kind: 'option-given-twice'; } | { readonly flag: string; readonly kind: 'switch-with-value'; } | { readonly flag: string; readonly kind: 'unknown-option'; } | { readonly flag: string; readonly kind: 'mistyped-option'; readonly text: string; readonly type: ScalarType; } | { readonly flag: string; readonly kind: 'unlisted-option'; readonly text: string; readonly values: readonly string[]; } | { readonly kind: 'missing-argument'; readonly name: string; } | { readonly kind: 'mistyped-argument'; readonly name: string; readonly text: string; readonly type: ScalarType; } | { readonly kind: 'unlisted-argument'; readonly name: string; readonly text: string; readonly values: readonly string[]; } | { readonly kind: 'unexpected-arguments'; readonly words: readonly string[]; } | { readonly kind: 'unreadable-input'; };
 ConfigFrom: type ConfigFrom<D> = D extends { readonly globals: infer G; } ? ValueOf<G> : object;
 ConfigOf: type ConfigOf<G extends GlobalInputs> = { readonly [K in keyof G]: GlobalValueOf<G[K]>; };
 ConstantData: interface ConstantData { readonly field: readonly string[]; readonly value: DataValue; }
@@ -29,7 +29,7 @@ DefineCommand: type DefineCommand<Sdk> = <const I extends CommandInputs, T, F ex
 DefineStreamCommand: type DefineStreamCommand<Sdk> = <const I extends CommandInputs, T, F extends CommandFailure>(definition: StreamDefinition<I, T, F>, run: (sdk: Sdk, input: InputValues<I>) => AsyncIterable<Result<T, F>>) => Command<Sdk>;
 Ending: interface Ending { readonly kind: 'result' | 'stopped'; readonly text: string; readonly exitCode: ExitCode; }
 Env: type Env = Readonly<Record<string, string | undefined>>;
-EnvironmentInput: type EnvironmentInput = TypedInput & { readonly env: string; readonly kind: 'environment'; };
+EnvironmentInput: type EnvironmentInput = TypedInput & { readonly env: readonly string[]; readonly kind: 'environment'; };
 ExitCodeResult: interface ExitCodeResult { readonly parser: 'exit-code'; readonly value: boolean; }
 FailureCode: type FailureCode = number & { readonly __brand: 'FailureCode'; };
 FailureExit: interface FailureExit<K extends string> { readonly kind: K; readonly code: CheckedFailureCode; }
@@ -38,8 +38,8 @@ GivenOrAbsent: type GivenOrAbsent<T> = Given<T> | Absent;
 GlobalData: type GlobalData = (GlobalOptionInput | GlobalSwitchInput | EnvironmentInput) & Described;
 GlobalInput: type GlobalInput = GlobalOptionInput | GlobalSwitchInput | EnvironmentInput;
 GlobalInputs: type GlobalInputs = Readonly<Record<string, GlobalInput>>;
-GlobalOptionInput: type GlobalOptionInput = TypedInput & Flagged & { readonly env: string; readonly kind: 'option'; };
-GlobalSwitchInput: interface GlobalSwitchInput extends Switch { readonly kind: 'switch'; readonly env: string; }
+GlobalOptionInput: type GlobalOptionInput = TypedInput & Flagged & { readonly env: readonly string[]; readonly kind: 'option'; };
+GlobalSwitchInput: interface GlobalSwitchInput extends Switch { readonly kind: 'switch'; readonly env: readonly string[]; }
 InputData: type InputData = (PositionalInput | RepeatedPositionalInput | OptionInput | RepeatedOptionInput | SwitchInput) & Described & Hideable;
 InputType: type InputType = ScalarType | ChoiceType;
 InputValueOf: type InputValueOf<A extends CommandInput> = A extends RepeatedOptionInput | RepeatedPositionalInput ? readonly ValueOfType<A['type']>[] : A extends TypedInput ? TypedValueOf<A> : boolean;
@@ -65,7 +65,7 @@ OpenCliRootCommand: interface OpenCliRootCommand extends OpenCliCommand { readon
 OpenCliSetting: interface OpenCliSetting { readonly name: string; readonly value: OpenCliArgument; }
 OpenCliTemplate: interface OpenCliTemplate { readonly opencli: string; readonly info: { readonly title: string; }; readonly command: OpenCliRootCommand; }
 OperationResult: type OperationResult = LinesResult | JsonResult | PorcelainResult | ExitCodeResult;
-OptionInput: type OptionInput = TypedInput & Flagged & { readonly kind: 'option'; };
+OptionInput: type OptionInput = TypedInput & Flagged & { readonly env: readonly string[]; readonly kind: 'option'; };
 OutputFailed: interface OutputFailed { readonly success: false; readonly category: 'failed' | 'unreadable-output'; readonly message: string; }
 OutputForm: type OutputForm = 'json' | 'lines' | 'exit-code';
 OutputFormOf: type OutputFormOf<T> = unknown extends T ? OutputForm : [ T ] extends [ readonly string[] ] ? OutputForm : Exclude<OutputForm, 'lines'>;

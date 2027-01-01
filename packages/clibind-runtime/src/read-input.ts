@@ -32,7 +32,7 @@ const placeIssues = (path: readonly string[], isArgument: boolean, field: Field)
     ? []
     : checked(path, [
         [hasOnlyAliases(field), 'Only an input with a flag has aliases'],
-        [field.env !== '', 'An input of a command is not read from the environment'],
+        [field.env.length > 0 && (field.kind !== 'typed' || field.flag === ''), 'Only an option of a command is read from the environment'],
         [(field.flag === '') === (field.position === 0), 'An input has either a flag or a position'],
         [field.kind === 'switch' && field.position !== 0, 'A switch has a flag'],
         [isArgument && field.name === '', 'An input that is a whole argument needs a name'],
@@ -40,7 +40,7 @@ const placeIssues = (path: readonly string[], isArgument: boolean, field: Field)
       ])
 
 const inputOf = (path: readonly string[], field: TypedField | ListField | SwitchField): PlacedInput => {
-  const { flag, aliases, position, description, hidden } = field
+  const { flag, aliases, position, env, description, hidden } = field
   const described = { field: path, description, hidden }
   if (field.kind === 'switch')
     return { position, input: { kind: 'switch', flag, aliases, default: field.default, negation: field.negation, ...described } }
@@ -49,7 +49,7 @@ const inputOf = (path: readonly string[], field: TypedField | ListField | Switch
       ? { position, input: { kind: 'repeated-option', flag, aliases, ...field.input, ...described } }
       : { position, input: { kind: 'repeated-positional', ...field.input, ...described } }
   return position === 0
-    ? { position, input: { kind: 'option', flag, aliases, ...field.input, ...described } }
+    ? { position, input: { kind: 'option', flag, aliases, env, ...field.input, ...described } }
     : { position, input: { kind: 'positional', ...field.input, ...described } }
 }
 
@@ -105,7 +105,7 @@ const globalOf = (path: readonly string[], field: Field): Read<GlobalData> => {
   const described = { env, field: path.slice(1), description }
   const issues = checked(path, [
     [hasOnlyAliases(field), 'Only a global with a flag has aliases'],
-    [env === '', 'A global has an environment variable'],
+    [env.length === 0, 'A global has an environment variable'],
     [field.position !== 0, 'A global has no position'],
     [field.hidden, 'A global cannot be hidden'],
     [field.name !== '', 'A global has no name of its own'],

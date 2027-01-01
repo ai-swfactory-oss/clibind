@@ -19,7 +19,8 @@ export type {
 export { createTool, type ToolOptions, type ToolPorts, type ToolProgram } from './create-tool'
 export type { CommandFailure, Ending, FailureExit, OutputForm, OutputFormOf, StreamForm } from './ending'
 export { type CheckedFailureCode, type FailureCode, failureCodeOf } from './failure-code'
-export type { ConfigOf, Env, EnvironmentInput, GlobalInput, GlobalInputs, GlobalOptionInput, GlobalSwitchInput } from './globals'
+export type { ConfigOf, EnvironmentInput, GlobalInput, GlobalInputs, GlobalOptionInput, GlobalSwitchInput } from './globals'
+export type { Env } from './input-source'
 export type { DataObject, DataValue } from './json-tree'
 export {
   type ClibindRuntime,

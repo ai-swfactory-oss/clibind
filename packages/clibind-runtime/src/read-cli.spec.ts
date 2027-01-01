@@ -66,7 +66,7 @@ describe('a CLI file that is valid', () => {
 
   it('a global fills the config', () => {
     expect(readCli({ ...FILE, globals: { auth: { token: { string: { env: 'CALLS_TOKEN', description: 'The token.' } } } } })).toMatchObject(
-      { ok: true, value: { globals: [{ env: 'CALLS_TOKEN', field: ['auth', 'token'] }] } },
+      { ok: true, value: { globals: [{ env: ['CALLS_TOKEN'], field: ['auth', 'token'] }] } },
     )
   })
 
@@ -259,7 +259,7 @@ describe('a CLI file that is not valid is refused naming the place', () => {
     })
   })
 
-  it('an input with no place, one with two, one read from the environment and a switch with a position', () => {
+  it('an input with no place, one with two, a positional and a switch read from the environment, and a switch with a position', () => {
     expect(
       readCli({
         ...FILE,
@@ -270,8 +270,9 @@ describe('a CLI file that is not valid is refused naming the place', () => {
               input: {
                 since: { string: { description: 'First day.' } },
                 until: { string: { flag: '--until', position: 1, description: 'Last day.' } },
-                token: { string: { flag: '--token', env: 'CALLS_TOKEN', description: 'The token.' } },
-                missed: { switch: { position: 2, description: 'Only missed calls.' } },
+                token: { string: { position: 2, env: 'CALLS_TOKEN', description: 'The token.' } },
+                color: { switch: { flag: '--color', env: 'CALLS_COLOR', description: 'Use colours.' } },
+                missed: { switch: { position: 3, description: 'Only missed calls.' } },
               },
             },
           },
@@ -283,7 +284,8 @@ describe('a CLI file that is not valid is refused naming the place', () => {
         issues: [
           'commands.list.list.input.since: An input has either a flag or a position',
           'commands.list.list.input.until: An input has either a flag or a position',
-          'commands.list.list.input.token: An input of a command is not read from the environment',
+          'commands.list.list.input.token: Only an option of a command is read from the environment',
+          'commands.list.list.input.color: Only an option of a command is read from the environment',
           'commands.list.list.input.missed: A switch has a flag',
         ],
       },

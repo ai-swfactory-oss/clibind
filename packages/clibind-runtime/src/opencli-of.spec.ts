@@ -247,7 +247,7 @@ describe('the OpenCLI document of a CLI', () => {
         globals: [
           {
             kind: 'environment',
-            env: 'CALLS_ACCOUNT',
+            env: ['CALLS_ACCOUNT'],
             field: ['account'],
             type: 'string',
             presence: { kind: 'required' },
@@ -382,6 +382,7 @@ describe('the OpenCLI document of a CLI', () => {
                 kind: 'option',
                 flag: '--limit',
                 aliases: [],
+                env: [],
                 field: ['limit'],
                 type: 'number',
                 presence: { kind: 'defaulted', value: 20 },
@@ -392,6 +393,7 @@ describe('the OpenCLI document of a CLI', () => {
                 kind: 'option',
                 flag: '--since',
                 aliases: [],
+                env: [],
                 field: ['since'],
                 type: 'string',
                 presence: { kind: 'optional' },
@@ -583,7 +585,7 @@ describe('the OpenCLI document of a CLI', () => {
             kind: 'switch',
             flag: '--verbose',
             aliases: [],
-            env: 'CALLS_VERBOSE',
+            env: ['CALLS_VERBOSE'],
             field: ['verbose'],
             default: false,
             negation: { kind: 'flag', flag: '--quiet' },
@@ -622,7 +624,7 @@ describe('the OpenCLI document of a CLI', () => {
             kind: 'option',
             flag: '--account',
             aliases: ['-a'],
-            env: 'CALLS_ACCOUNT',
+            env: ['CALLS_ACCOUNT'],
             field: ['account'],
             type: 'string',
             presence: { kind: 'required' },
@@ -637,6 +639,7 @@ describe('the OpenCLI document of a CLI', () => {
                 kind: 'option',
                 flag: '--since',
                 aliases: ['-s', '--from'],
+                env: [],
                 field: ['filter', 'since'],
                 type: 'string',
                 presence: { kind: 'required' },
@@ -744,6 +747,42 @@ describe('the OpenCLI document of a CLI', () => {
       command: {
         commands: [
           { commands: [{ options: [], arguments: [{ name: 'files', required: false, metadata: [{ name: 'repeatable', value: true }] }] }] },
+        ],
+      },
+    })
+  })
+
+  it('an option names its variable and is not required, because the variable can hold it', () => {
+    expect(
+      openCliOf({
+        ...CALLS,
+        commands: [
+          {
+            ...LIST,
+            input: [
+              {
+                kind: 'option',
+                flag: '--region',
+                aliases: [],
+                env: ['CALLS_REGION'],
+                field: ['region'],
+                type: 'string',
+                presence: { kind: 'required' },
+                description: 'The region.',
+                hidden: false,
+              },
+            ],
+          },
+        ],
+      }),
+    ).toMatchObject({
+      command: {
+        commands: [
+          {
+            commands: [
+              { options: [{ name: '--region', description: 'The region. Read from CALLS_REGION when absent.', required: false }] },
+            ],
+          },
         ],
       },
     })

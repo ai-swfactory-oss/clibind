@@ -11,7 +11,7 @@ describe('a command', () => {
         words: ['calls', 'list'],
         input: {
           account: { kind: 'positional', type: 'string', presence: { kind: 'required' } },
-          limit: { kind: 'option', flag: '--limit', aliases: [], type: 'number', presence: { kind: 'required' } },
+          limit: { kind: 'option', flag: '--limit', aliases: [], env: [], type: 'number', presence: { kind: 'required' } },
           missed: { kind: 'switch', flag: '--missed', aliases: [], default: false, negation: { kind: 'none' } },
         },
         output: 'json',
@@ -22,36 +22,36 @@ describe('a command', () => {
   })
 
   it('a required option that is left out is refused as missing', () => {
-    expect(list.prepare(['acme'])).toStrictEqual({ ok: false, error: { kind: 'missing-option', flag: '--limit' } })
+    expect(list.prepare(['acme'], {})).toStrictEqual({ ok: false, error: { kind: 'missing-option', flag: '--limit' } })
   })
 
   it('an option the command does not declare is refused as unknown', () => {
-    expect(list.prepare(['acme', '--limit', '5', '--verbose'])).toStrictEqual({
+    expect(list.prepare(['acme', '--limit', '5', '--verbose'], {})).toStrictEqual({
       ok: false,
       error: { kind: 'unknown-option', flag: '--verbose' },
     })
   })
 
   it('a number option given a word is refused as mistyped', () => {
-    expect(list.prepare(['acme', '--limit', 'five'])).toStrictEqual({
+    expect(list.prepare(['acme', '--limit', 'five'], {})).toStrictEqual({
       ok: false,
       error: { kind: 'mistyped-option', flag: '--limit', type: 'number', text: 'five' },
     })
   })
 
   it('a required positional that is left out is refused as missing', () => {
-    expect(list.prepare(['--limit', '5'])).toStrictEqual({ ok: false, error: { kind: 'missing-argument', name: 'account' } })
+    expect(list.prepare(['--limit', '5'], {})).toStrictEqual({ ok: false, error: { kind: 'missing-argument', name: 'account' } })
   })
 
   it('a word after the last positional is refused as unexpected', () => {
-    expect(list.prepare(['acme', 'other', '--limit', '5'])).toStrictEqual({
+    expect(list.prepare(['acme', 'other', '--limit', '5'], {})).toStrictEqual({
       ok: false,
       error: { kind: 'unexpected-arguments', words: ['other'] },
     })
   })
 
   it('an option at the end of the words is refused as without a value', () => {
-    expect(list.prepare(['acme', '--limit'])).toStrictEqual({ ok: false, error: { kind: 'option-without-value', flag: '--limit' } })
+    expect(list.prepare(['acme', '--limit'], {})).toStrictEqual({ ok: false, error: { kind: 'option-without-value', flag: '--limit' } })
   })
 })
 
@@ -68,6 +68,7 @@ describe('a command whose inputs take one of a list of words', () => {
             kind: 'option',
             flag: '--state',
             aliases: [],
+            env: [],
             type: { kind: 'choice', values: ['open', 'closed'] },
             presence: { kind: 'required' },
           },
@@ -83,14 +84,14 @@ describe('a command whose inputs take one of a list of words', () => {
   })
 
   it.each(['sideways', 'Up'])('a positional with the choice of up and down refuses %s', text => {
-    expect(sort.prepare([text, '--state', 'open'])).toStrictEqual({
+    expect(sort.prepare([text, '--state', 'open'], {})).toStrictEqual({
       ok: false,
       error: { kind: 'unlisted-argument', name: 'order', values: ['up', 'down'], text },
     })
   })
 
   it.each(['held', 'Open'])('an option with the choice of open and closed refuses %s', text => {
-    expect(sort.prepare(['up', '--state', text])).toStrictEqual({
+    expect(sort.prepare(['up', '--state', text], {})).toStrictEqual({
       ok: false,
       error: { kind: 'unlisted-option', flag: '--state', values: ['open', 'closed'], text },
     })
@@ -105,8 +106,8 @@ describe('a command whose options may be left out', () => {
       {
         words: ['calls', 'search'],
         input: {
-          since: { kind: 'option', flag: '--since', aliases: [], type: 'string', presence: { kind: 'optional' } },
-          limit: { kind: 'option', flag: '--limit', aliases: [], type: 'number', presence: { kind: 'defaulted', value: 20 } },
+          since: { kind: 'option', flag: '--since', aliases: [], env: [], type: 'string', presence: { kind: 'optional' } },
+          limit: { kind: 'option', flag: '--limit', aliases: [], env: [], type: 'number', presence: { kind: 'defaulted', value: 20 } },
         },
         output: 'json',
         exits: [],
@@ -116,7 +117,7 @@ describe('a command whose options may be left out', () => {
   })
 
   it('a defaulted option given a value of the wrong type is refused and not replaced by its default', () => {
-    expect(search.prepare(['--limit', 'five'])).toStrictEqual({
+    expect(search.prepare(['--limit', 'five'], {})).toStrictEqual({
       ok: false,
       error: { kind: 'mistyped-option', flag: '--limit', type: 'number', text: 'five' },
     })
@@ -142,12 +143,15 @@ describe('a command whose last positional may be left out', () => {
   })
 
   it('a word after an optional positional is refused as unexpected', () => {
-    expect(get.prepare(['call-1', '2', 'extra'])).toStrictEqual({ ok: false, error: { kind: 'unexpected-arguments', words: ['extra'] } })
+    expect(get.prepare(['call-1', '2', 'extra'], {})).toStrictEqual({
+      ok: false,
+      error: { kind: 'unexpected-arguments', words: ['extra'] },
+    })
   })
 })
 
 const FLAGS: CommandInputs = {
-  output: { kind: 'option', flag: '--output', aliases: ['-o', '--out'], type: 'string', presence: { kind: 'required' } },
+  output: { kind: 'option', flag: '--output', aliases: ['-o', '--out'], env: [], type: 'string', presence: { kind: 'required' } },
   color: {
     kind: 'switch',
     flag: '--color',
@@ -159,62 +163,62 @@ const FLAGS: CommandInputs = {
 
 describe('the flags of a command', () => {
   it('an option is read from its main flag', () => {
-    expect(readInputs(FLAGS, ['--output', 'out.txt'])).toStrictEqual({ ok: true, value: { output: 'out.txt', color: false } })
+    expect(readInputs(FLAGS, ['--output', 'out.txt'], {})).toStrictEqual({ ok: true, value: { output: 'out.txt', color: false } })
   })
 
   it('an option is read from its first alias', () => {
-    expect(readInputs(FLAGS, ['-o', 'out.txt'])).toStrictEqual({ ok: true, value: { output: 'out.txt', color: false } })
+    expect(readInputs(FLAGS, ['-o', 'out.txt'], {})).toStrictEqual({ ok: true, value: { output: 'out.txt', color: false } })
   })
 
   it('an option is read from its second alias', () => {
-    expect(readInputs(FLAGS, ['--out', 'out.txt'])).toStrictEqual({ ok: true, value: { output: 'out.txt', color: false } })
+    expect(readInputs(FLAGS, ['--out', 'out.txt'], {})).toStrictEqual({ ok: true, value: { output: 'out.txt', color: false } })
   })
 
   it('an alias of a switch turns it on', () => {
-    expect(readInputs(FLAGS, ['--output', 'out.txt', '--no-color', '-c'])).toStrictEqual({
+    expect(readInputs(FLAGS, ['--output', 'out.txt', '--no-color', '-c'], {})).toStrictEqual({
       ok: true,
       value: { output: 'out.txt', color: true },
     })
   })
 
   it('an option takes the value after an equals sign', () => {
-    expect(readInputs(FLAGS, ['--output=out.txt'])).toStrictEqual({ ok: true, value: { output: 'out.txt', color: false } })
+    expect(readInputs(FLAGS, ['--output=out.txt'], {})).toStrictEqual({ ok: true, value: { output: 'out.txt', color: false } })
   })
 
   it('an option takes the empty string when nothing follows the equals sign', () => {
-    expect(readInputs(FLAGS, ['--output='])).toStrictEqual({ ok: true, value: { output: '', color: false } })
+    expect(readInputs(FLAGS, ['--output='], {})).toStrictEqual({ ok: true, value: { output: '', color: false } })
   })
 
   it('an option takes a value that starts with a dash after an equals sign', () => {
-    expect(readInputs(FLAGS, ['--output=-1=2'])).toStrictEqual({ ok: true, value: { output: '-1=2', color: false } })
+    expect(readInputs(FLAGS, ['--output=-1=2'], {})).toStrictEqual({ ok: true, value: { output: '-1=2', color: false } })
   })
 
   it('an alias takes the value after an equals sign', () => {
-    expect(readInputs(FLAGS, ['-o=out.txt'])).toStrictEqual({ ok: true, value: { output: 'out.txt', color: false } })
+    expect(readInputs(FLAGS, ['-o=out.txt'], {})).toStrictEqual({ ok: true, value: { output: 'out.txt', color: false } })
   })
 
   it('a switch given a value is refused naming the switch', () => {
-    expect(readInputs(FLAGS, ['--color=true'])).toStrictEqual({ ok: false, error: { kind: 'switch-with-value', flag: '--color' } })
+    expect(readInputs(FLAGS, ['--color=true'], {})).toStrictEqual({ ok: false, error: { kind: 'switch-with-value', flag: '--color' } })
   })
 
   it('an alias of a switch given a value is refused naming the switch', () => {
-    expect(readInputs(FLAGS, ['-c=true'])).toStrictEqual({ ok: false, error: { kind: 'switch-with-value', flag: '--color' } })
+    expect(readInputs(FLAGS, ['-c=true'], {})).toStrictEqual({ ok: false, error: { kind: 'switch-with-value', flag: '--color' } })
   })
 
   it('the negation of a switch given an empty value is refused naming the switch', () => {
-    expect(readInputs(FLAGS, ['--no-color='])).toStrictEqual({ ok: false, error: { kind: 'switch-with-value', flag: '--color' } })
+    expect(readInputs(FLAGS, ['--no-color='], {})).toStrictEqual({ ok: false, error: { kind: 'switch-with-value', flag: '--color' } })
   })
 
   it('a message names the main flag when another one was given', () => {
-    expect(readInputs(FLAGS, ['-o'])).toStrictEqual({ ok: false, error: { kind: 'option-without-value', flag: '--output' } })
+    expect(readInputs(FLAGS, ['-o'], {})).toStrictEqual({ ok: false, error: { kind: 'option-without-value', flag: '--output' } })
   })
 
   it('joined short flags are refused as unknown', () => {
-    expect(readInputs(FLAGS, ['-co', 'out.txt'])).toStrictEqual({ ok: false, error: { kind: 'unknown-option', flag: '-co' } })
+    expect(readInputs(FLAGS, ['-co', 'out.txt'], {})).toStrictEqual({ ok: false, error: { kind: 'unknown-option', flag: '-co' } })
   })
 
   it('after a double dash a flag with an equals sign is a word', () => {
-    expect(readInputs(FLAGS, ['--', '--output=out.txt'])).toStrictEqual({
+    expect(readInputs(FLAGS, ['--', '--output=out.txt'], {})).toStrictEqual({
       ok: false,
       error: { kind: 'unexpected-arguments', words: ['--output=out.txt'] },
     })
@@ -245,33 +249,33 @@ const PAGES: CommandInputs = {
 
 describe('an option that may be repeated', () => {
   it('passes every value in order, the empty string and a repeated value included', () => {
-    expect(readInputs(LABELS, ['--label', 'b', '-l', '', '--label=a', '--label', 'b'])).toStrictEqual({
+    expect(readInputs(LABELS, ['--label', 'b', '-l', '', '--label=a', '--label', 'b'], {})).toStrictEqual({
       ok: true,
       value: { labels: ['b', '', 'a', 'b'] },
     })
   })
 
   it('passes numbers as numbers', () => {
-    expect(readInputs(PAGES, ['--page', '2', '--page', '1'])).toStrictEqual({ ok: true, value: { pages: [2, 1] } })
+    expect(readInputs(PAGES, ['--page', '2', '--page', '1'], {})).toStrictEqual({ ok: true, value: { pages: [2, 1] } })
   })
 
   it('passes an empty list when it is left out', () => {
-    expect(readInputs(LABELS, [])).toStrictEqual({ ok: true, value: { labels: [] } })
+    expect(readInputs(LABELS, [], {})).toStrictEqual({ ok: true, value: { labels: [] } })
   })
 
   it('is refused naming its flag when it is required and left out', () => {
-    expect(readInputs(REQUIRED_LABELS, [])).toStrictEqual({ ok: false, error: { kind: 'missing-option', flag: '--label' } })
+    expect(readInputs(REQUIRED_LABELS, [], {})).toStrictEqual({ ok: false, error: { kind: 'missing-option', flag: '--label' } })
   })
 
   it('refuses the one value that is not in its choice', () => {
-    expect(readInputs(STATES, ['--state', 'open', '--state', 'held', '--state', 'closed'])).toStrictEqual({
+    expect(readInputs(STATES, ['--state', 'open', '--state', 'held', '--state', 'closed'], {})).toStrictEqual({
       ok: false,
       error: { kind: 'unlisted-option', flag: '--state', values: ['open', 'closed'], text: 'held' },
     })
   })
 
   it('refuses the one value that is not a number', () => {
-    expect(readInputs(PAGES, ['--page', '1', '--page', 'last'])).toStrictEqual({
+    expect(readInputs(PAGES, ['--page', '1', '--page', 'last'], {})).toStrictEqual({
       ok: false,
       error: { kind: 'mistyped-option', flag: '--page', type: 'number', text: 'last' },
     })
@@ -280,7 +284,7 @@ describe('an option that may be repeated', () => {
 
 describe('an option that may not be repeated', () => {
   it('is refused naming its flag when it is given twice', () => {
-    expect(readInputs(FLAGS, ['--output', 'a', '-o', 'b'])).toStrictEqual({
+    expect(readInputs(FLAGS, ['--output', 'a', '-o', 'b'], {})).toStrictEqual({
       ok: false,
       error: { kind: 'option-given-twice', flag: '--output' },
     })
@@ -302,32 +306,94 @@ const KINDS: CommandInputs = {
 
 describe('a positional that takes the remaining words', () => {
   it('passes every remaining word in order', () => {
-    expect(readInputs(FILES, ['out', 'b', 'a', 'b'])).toStrictEqual({ ok: true, value: { target: 'out', files: ['b', 'a', 'b'] } })
+    expect(readInputs(FILES, ['out', 'b', 'a', 'b'], {})).toStrictEqual({ ok: true, value: { target: 'out', files: ['b', 'a', 'b'] } })
   })
 
   it('passes an empty list when no word remains', () => {
-    expect(readInputs(FILES, ['out'])).toStrictEqual({ ok: true, value: { target: 'out', files: [] } })
+    expect(readInputs(FILES, ['out'], {})).toStrictEqual({ ok: true, value: { target: 'out', files: [] } })
   })
 
   it('is refused naming it when it is required and no word remains', () => {
-    expect(readInputs(REQUIRED_FILES, [])).toStrictEqual({ ok: false, error: { kind: 'missing-argument', name: 'files' } })
+    expect(readInputs(REQUIRED_FILES, [], {})).toStrictEqual({ ok: false, error: { kind: 'missing-argument', name: 'files' } })
   })
 
   it('refuses the one word that is not in its choice', () => {
-    expect(readInputs(KINDS, ['open', 'held', 'closed'])).toStrictEqual({
+    expect(readInputs(KINDS, ['open', 'held', 'closed'], {})).toStrictEqual({
       ok: false,
       error: { kind: 'unlisted-argument', name: 'kinds', values: ['open', 'closed'], text: 'held' },
     })
   })
 
   it('takes words that start with a dash and a second double dash after a double dash', () => {
-    expect(readInputs(REQUIRED_FILES, ['run', '--', '-v', '--', '--opencli'])).toStrictEqual({
+    expect(readInputs(REQUIRED_FILES, ['run', '--', '-v', '--', '--opencli'], {})).toStrictEqual({
       ok: true,
       value: { files: ['run', '-v', '--', '--opencli'] },
     })
   })
 
   it('refuses an unknown option before a double dash', () => {
-    expect(readInputs(REQUIRED_FILES, ['run', '-v'])).toStrictEqual({ ok: false, error: { kind: 'unknown-option', flag: '-v' } })
+    expect(readInputs(REQUIRED_FILES, ['run', '-v'], {})).toStrictEqual({ ok: false, error: { kind: 'unknown-option', flag: '-v' } })
+  })
+})
+
+const REGION: CommandInputs = {
+  region: {
+    kind: 'option',
+    flag: '--region',
+    aliases: [],
+    env: ['CALLS_REGION'],
+    type: { kind: 'choice', values: ['north', 'south'] },
+    presence: { kind: 'defaulted', value: 'north' },
+  },
+}
+
+const REQUIRED_PAGE: CommandInputs = {
+  page: { kind: 'option', flag: '--page', aliases: [], env: ['CALLS_PAGE'], type: 'number', presence: { kind: 'required' } },
+}
+
+const NOTE: CommandInputs = {
+  note: { kind: 'option', flag: '--note', aliases: [], env: [], type: 'string', presence: { kind: 'required' } },
+}
+
+describe('an option that names an environment variable', () => {
+  it('an option given by its flag ignores its variable', () => {
+    expect(readInputs(REGION, ['--region', 'south'], { CALLS_REGION: 'east' })).toStrictEqual({ ok: true, value: { region: 'south' } })
+  })
+
+  it('an option left out is read from its variable', () => {
+    expect(readInputs(REGION, [], { CALLS_REGION: 'south' })).toStrictEqual({ ok: true, value: { region: 'south' } })
+  })
+
+  it('an option whose variable is blank holds its default', () => {
+    expect(readInputs(REGION, [], { CALLS_REGION: '  ' })).toStrictEqual({ ok: true, value: { region: 'north' } })
+  })
+
+  it('an option with a variable and a blank flag value is read from its variable', () => {
+    expect(readInputs(REGION, ['--region', ' '], { CALLS_REGION: 'south' })).toStrictEqual({ ok: true, value: { region: 'south' } })
+  })
+
+  it('an option with no variable keeps an empty value', () => {
+    expect(readInputs(NOTE, ['--note='], {})).toStrictEqual({ ok: true, value: { note: '' } })
+  })
+
+  it('a required option given by neither is refused naming its flag and its variable', () => {
+    expect(readInputs(REQUIRED_PAGE, [], {})).toStrictEqual({
+      ok: false,
+      error: { kind: 'unset-option', flag: '--page', env: ['CALLS_PAGE'] },
+    })
+  })
+
+  it('a variable that holds a word in place of a number is refused without its value', () => {
+    expect(readInputs(REQUIRED_PAGE, [], { CALLS_PAGE: 'last' })).toStrictEqual({
+      ok: false,
+      error: { kind: 'mistyped-variable', env: 'CALLS_PAGE', type: 'number' },
+    })
+  })
+
+  it('a variable that holds a word outside the choice is refused without its value', () => {
+    expect(readInputs(REGION, [], { CALLS_REGION: 'east' })).toStrictEqual({
+      ok: false,
+      error: { kind: 'unlisted-variable', env: 'CALLS_REGION', values: ['north', 'south'] },
+    })
   })
 })

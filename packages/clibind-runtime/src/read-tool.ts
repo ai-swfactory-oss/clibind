@@ -44,6 +44,7 @@ const inputIssues = (path: readonly string[], input: InputData): readonly string
         input.kind !== 'positional' && input.kind !== 'repeated-positional' && input.aliases.length > 0,
         'An input of an operation has one flag',
       ],
+      [input.kind === 'option' && input.env.length > 0, 'An input of an operation is not read from the environment'],
       [input.hidden, 'An input of an operation cannot be hidden'],
       [input.kind !== 'switch' && input.presence.kind === 'defaulted', 'An input of an operation has no default'],
       [input.kind === 'switch' && input.default, 'A switch of an operation has no default'],

@@ -63,8 +63,8 @@ export const createStreamCommand =
   <Sdk>(terminal: Terminal): DefineStreamCommand<Sdk> =>
   (definition, run) => ({
     words: definition.words,
-    prepare: words => {
-      const input = readInputs(definition.input, words)
+    prepare: (words, env) => {
+      const input = readInputs(definition.input, words, env)
       if (!input.ok) return input
       return ok((sdk: Sdk) => printItems(terminal, definition.output, definition.exits, run(sdk, input.value)))
     },
