@@ -61,6 +61,18 @@ describe('the message of a usage error', () => {
     )
   })
 
+  it('the message for a missing option names its flag and every variable', () => {
+    expect(usageMessage({ kind: 'unset-option', flag: '--region', env: ['CALLS_REGION', 'REGION'] })).toBe(
+      'the option --region is missing: pass --region or set CALLS_REGION or REGION',
+    )
+  })
+
+  it('the message for a missing environment global names every variable', () => {
+    expect(usageMessage({ kind: 'missing-variable', env: ['CALLS_TOKEN', 'TOKEN'] })).toBe(
+      'the environment variable CALLS_TOKEN or TOKEN is not set',
+    )
+  })
+
   it('the message for a missing option that names a variable says how to give it', () => {
     expect(usageMessage({ kind: 'unset-option', flag: '--region', env: ['CALLS_REGION'] })).toBe(
       'the option --region is missing: pass --region or set CALLS_REGION',

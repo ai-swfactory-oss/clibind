@@ -69,7 +69,7 @@ An input of a command has a `flag` or a `position`, which counts from 1. `aliase
 
 `strings`, `numbers` and `choices` make an option that may be repeated: `--label a --label b` gives `["a", "b"]`. Each value is checked on its own. With a `position` in place of the `flag`, the list takes all the remaining words, so it must be the last positional: `copy a b c` gives `["a", "b", "c"]`, and words that start with a dash go after `--`. With `"required": true`, at least one is needed. A global is not a list.
 
-An option of a command can name an environment variable with `env`, as in `"env": "CALLS_REGION"`. The flag wins, then the variable, then the default. For an input with an `env`, a value that is empty or only spaces counts as not given. No message prints a value that came from a variable.
+An option of a command can name an environment variable with `env`, as in `"env": "CALLS_REGION"`. The flag wins, then the variable, then the default. `env` can also be a list, such as `["CALLS_REGION", "REGION"]`, for an option and for a global: the first variable that holds a value is used. For an input with an `env`, a value that is empty or only spaces counts as not given. No message prints a value that came from a variable.
 
 A word that is not in a choice is a usage error that lists the accepted ones, and upper and lower case matter.
 

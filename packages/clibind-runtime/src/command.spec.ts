@@ -351,6 +351,17 @@ const REQUIRED_PAGE: CommandInputs = {
   page: { kind: 'option', flag: '--page', aliases: [], env: ['CALLS_PAGE'], type: 'number', presence: { kind: 'required' } },
 }
 
+const ZONE: CommandInputs = {
+  zone: {
+    kind: 'option',
+    flag: '--zone',
+    aliases: [],
+    env: ['CALLS_ZONE', 'ZONE', 'LAST_ZONE'],
+    type: 'string',
+    presence: { kind: 'required' },
+  },
+}
+
 const NOTE: CommandInputs = {
   note: { kind: 'option', flag: '--note', aliases: [], env: [], type: 'string', presence: { kind: 'required' } },
 }
@@ -370,6 +381,10 @@ describe('an option that names an environment variable', () => {
 
   it('an option with a variable and a blank flag value is read from its variable', () => {
     expect(readInputs(REGION, ['--region', ' '], { CALLS_REGION: 'south' })).toStrictEqual({ ok: true, value: { region: 'south' } })
+  })
+
+  it('an option is read from the first of its variables that is not blank', () => {
+    expect(readInputs(ZONE, [], { CALLS_ZONE: ' ', ZONE: 'b', LAST_ZONE: 'c' })).toStrictEqual({ ok: true, value: { zone: 'b' } })
   })
 
   it('an option with no variable keeps an empty value', () => {

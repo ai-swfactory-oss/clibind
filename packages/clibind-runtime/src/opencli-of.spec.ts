@@ -802,4 +802,48 @@ describe('the OpenCLI document of a CLI', () => {
       },
     })
   })
+
+  it('a setting with two variables has the name of the first and describes the second', () => {
+    expect(
+      openCliOf({
+        ...CALLS,
+        globals: [
+          {
+            kind: 'environment',
+            env: ['CALLS_TOKEN', 'TOKEN'],
+            field: ['token'],
+            type: 'string',
+            presence: { kind: 'required' },
+            description: 'The token.',
+          },
+        ],
+      }),
+    ).toMatchObject({
+      command: {
+        metadata: [{ name: 'environment', value: { name: 'CALLS_TOKEN', description: 'The token. Read from TOKEN when absent.' } }],
+      },
+    })
+  })
+
+  it('an option with two variables describes both in order', () => {
+    expect(
+      openCliOf({
+        ...CALLS,
+        globals: [
+          {
+            kind: 'option',
+            flag: '--region',
+            aliases: [],
+            env: ['CALLS_REGION', 'REGION'],
+            field: ['region'],
+            type: 'string',
+            presence: { kind: 'required' },
+            description: 'The region.',
+          },
+        ],
+      }),
+    ).toMatchObject({
+      command: { options: [{ name: '--region', description: 'The region. Read from CALLS_REGION, then REGION when absent.' }] },
+    })
+  })
 })

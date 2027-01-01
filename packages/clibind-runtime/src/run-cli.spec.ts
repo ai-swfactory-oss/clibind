@@ -469,3 +469,36 @@ describe('a stream that ends well', () => {
     expect(process.state().exitCodes).toStrictEqual([0])
   })
 })
+
+describe('an option that is left out and has two variables', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess({ exitCodes: [] })
+    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+      { ...INPUT, env: { CALLS_DAY: '', DAY: 'monday' }, argv: ['ping'] },
+      {
+        name: 'calls',
+        description: 'Reads phone calls.',
+        commands: {
+          ping: {
+            ping: {
+              description: 'Answers.',
+              input: {
+                ok: { constant: { value: true as const } },
+                value: {
+                  since: { 'optional-string': { flag: '--since', env: ['CALLS_DAY', 'DAY'], description: 'First day.' } },
+                  until: { 'optional-string': { flag: '--until', description: 'Last day.' } },
+                },
+              },
+            },
+          },
+        },
+      },
+      () => ({ ok: true, value: PING }),
+    )
+  })
+
+  it('reaches the operation with the value of the variable that is set', () => {
+    expect(terminal.state().output).toMatchObject([{ text: '{"since":{"kind":"given","value":"monday"},"until":{"kind":"absent"}}\n' }])
+  })
+})
