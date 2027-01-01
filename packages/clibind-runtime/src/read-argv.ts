@@ -16,6 +16,11 @@ export const flagsIn = ({ name, aliases, metadata }: OpenCliOption): readonly st
   ...metadata.filter(entry => entry.name === 'negation').map(({ value }) => String(value)),
 ]
 
+export const flagsOfAll = ({ options, commands }: OpenCliCommand): readonly string[] => [
+  ...options.flatMap(flagsIn),
+  ...commands.flatMap(flagsOfAll),
+]
+
 const isGlobal = ({ options }: OpenCliCommand, word: string): boolean => {
   const owners = options.filter(option => flagsIn(option).some(flag => word === flag || word.startsWith(`${flag}=`)))
   return RUNTIME_FLAGS.includes(word) || (owners.length > 0 && !owners.some(isOfRootCommand))

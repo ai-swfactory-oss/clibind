@@ -1,3 +1,4 @@
+import type { GivenOrAbsent } from './presence'
 import type { ScalarType } from './scalar'
 
 export type VariableUsageError =
@@ -10,8 +11,13 @@ export type GlobalUsageError =
   | { readonly kind: 'global-option-without-value'; readonly flag: string }
   | { readonly kind: 'global-option-given-twice'; readonly flag: string }
   | { readonly kind: 'global-switch-with-value'; readonly flag: string }
-  | { readonly kind: 'mistyped-global-option'; readonly flag: string; readonly type: ScalarType; readonly text: string }
-  | { readonly kind: 'unlisted-global-option'; readonly flag: string; readonly values: readonly string[]; readonly text: string }
+  | { readonly kind: 'mistyped-global-option'; readonly flag: string; readonly type: ScalarType; readonly text: GivenOrAbsent<string> }
+  | {
+      readonly kind: 'unlisted-global-option'
+      readonly flag: string
+      readonly values: readonly string[]
+      readonly text: GivenOrAbsent<string>
+    }
   | { readonly kind: 'misplaced-global-option'; readonly word: string }
   | { readonly kind: 'missing-variable'; readonly env: readonly string[] }
   | { readonly kind: 'unreadable-global-options' }
@@ -25,12 +31,12 @@ export type CommandUsageError =
   | { readonly kind: 'option-without-value'; readonly flag: string }
   | { readonly kind: 'option-given-twice'; readonly flag: string }
   | { readonly kind: 'switch-with-value'; readonly flag: string }
-  | { readonly kind: 'unknown-option'; readonly flag: string }
-  | { readonly kind: 'mistyped-option'; readonly flag: string; readonly type: ScalarType; readonly text: string }
-  | { readonly kind: 'unlisted-option'; readonly flag: string; readonly values: readonly string[]; readonly text: string }
+  | { readonly kind: 'unknown-option'; readonly flag: GivenOrAbsent<string> }
+  | { readonly kind: 'mistyped-option'; readonly flag: string; readonly type: ScalarType; readonly text: GivenOrAbsent<string> }
+  | { readonly kind: 'unlisted-option'; readonly flag: string; readonly values: readonly string[]; readonly text: GivenOrAbsent<string> }
   | { readonly kind: 'missing-argument'; readonly name: string }
-  | { readonly kind: 'mistyped-argument'; readonly name: string; readonly type: ScalarType; readonly text: string }
-  | { readonly kind: 'unlisted-argument'; readonly name: string; readonly values: readonly string[]; readonly text: string }
+  | { readonly kind: 'mistyped-argument'; readonly name: string; readonly type: ScalarType; readonly text: GivenOrAbsent<string> }
+  | { readonly kind: 'unlisted-argument'; readonly name: string; readonly values: readonly string[]; readonly text: GivenOrAbsent<string> }
   | {
       readonly kind: 'unexpected-arguments'
       readonly command: readonly string[]
@@ -46,7 +52,7 @@ export type UsageError =
   | GlobalUsageError
   | CommandUsageError
   | { readonly kind: 'missing-command'; readonly words: readonly string[] }
-  | { readonly kind: 'unknown-command'; readonly words: readonly string[] }
+  | { readonly kind: 'unknown-command'; readonly words: readonly string[]; readonly word: GivenOrAbsent<string> }
   | { readonly kind: 'option-before-command'; readonly flag: string; readonly words: readonly string[] }
 
 const listed = (values: readonly string[]): string => values.map(value => `'${value}'`).join(', ')
@@ -70,6 +76,13 @@ const argumentsText = (count: number): string => {
   return count === 1 ? '1 argument' : `${String(count)} arguments`
 }
 
+const notText = (text: GivenOrAbsent<string>): string => (text.kind === 'given' ? `, not '${text.value}'` : '')
+
+const unmatchedText = (words: readonly string[], word: GivenOrAbsent<string>): string => {
+  if (word.kind === 'given') return `no command matches '${[...words, word.value].join(' ')}'`
+  return words.length === 0 ? 'no command matches: an option is unknown' : `no command matches the word after '${words.join(' ')}'`
+}
+
 export const usageMessage = (error: UsageError): string => {
   switch (error.kind) {
     case 'missing-global-option':
@@ -81,9 +94,9 @@ export const usageMessage = (error: UsageError): string => {
     case 'global-switch-with-value':
       return `the global switch ${error.flag} takes no value`
     case 'mistyped-global-option':
-      return `the global option ${error.flag} takes a ${error.type}, not '${error.text}'`
+      return `the global option ${error.flag} takes a ${error.type}${notText(error.text)}`
     case 'unlisted-global-option':
-      return `the global option ${error.flag} takes one of ${listed(error.values)}, not '${error.text}'`
+      return `the global option ${error.flag} takes one of ${listed(error.values)}${notText(error.text)}`
     case 'misplaced-global-option':
       return `${error.word} is a global option: put it before the command and its options`
     case 'missing-variable':
@@ -105,17 +118,17 @@ export const usageMessage = (error: UsageError): string => {
     case 'switch-with-value':
       return `the switch ${error.flag} takes no value`
     case 'unknown-option':
-      return `the option ${error.flag} is unknown`
+      return error.flag.kind === 'given' ? `the option ${error.flag.value} is unknown` : 'an option is unknown'
     case 'mistyped-option':
-      return `the option ${error.flag} takes a ${error.type}, not '${error.text}'`
+      return `the option ${error.flag} takes a ${error.type}${notText(error.text)}`
     case 'unlisted-option':
-      return `the option ${error.flag} takes one of ${listed(error.values)}, not '${error.text}'`
+      return `the option ${error.flag} takes one of ${listed(error.values)}${notText(error.text)}`
     case 'missing-argument':
       return `the argument <${error.name}> is missing`
     case 'mistyped-argument':
-      return `the argument <${error.name}> takes a ${error.type}, not '${error.text}'`
+      return `the argument <${error.name}> takes a ${error.type}${notText(error.text)}`
     case 'unlisted-argument':
-      return `the argument <${error.name}> takes one of ${listed(error.values)}, not '${error.text}'`
+      return `the argument <${error.name}> takes one of ${listed(error.values)}${notText(error.text)}`
     case 'unexpected-arguments':
       return `${commandText(error.command)} takes ${argumentsText(error.takes)}, but ${String(error.given)} ${error.given === 1 ? 'is' : 'are'} given`
     case 'unreadable-input':
@@ -129,7 +142,7 @@ export const usageMessage = (error: UsageError): string => {
     case 'missing-command':
       return error.words.length === 0 ? 'no command is given' : `no command is given after '${error.words.join(' ')}'`
     case 'unknown-command':
-      return `no command matches '${error.words.join(' ')}'`
+      return unmatchedText(error.words, error.word)
     case 'option-before-command':
       return `${error.flag} is given before '${error.words.join(' ')}': put the command first, then its own options`
   }

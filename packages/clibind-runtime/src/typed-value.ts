@@ -46,7 +46,9 @@ interface Missing {
   readonly kind: 'missing'
 }
 
-export type InputError = Missing | Mistyped | Unlisted
+type Shown<E extends Mistyped | Unlisted> = Omit<E, 'text'> & { readonly text: GivenOrAbsent<string> }
+
+export type InputError = Missing | Shown<Mistyped> | Shown<Unlisted>
 
 const leftOut = (presence: TypedInput['presence']): Result<TypedValue, Missing> => {
   switch (presence.kind) {
@@ -59,23 +61,33 @@ const leftOut = (presence: TypedInput['presence']): Result<TypedValue, Missing> 
   }
 }
 
-const shown = (error: Mistyped | Unlisted): Mistyped | Unlisted => ({ ...error, text: shownWord(error.text) })
+const shown =
+  (declared: readonly string[]) =>
+  (error: Mistyped | Unlisted): Shown<Mistyped> | Shown<Unlisted> => ({ ...error, text: shownWord(declared, error.text) })
 
-const valueOf = (type: InputType, text: string): Result<string | number, Mistyped | Unlisted> =>
-  mapErr(shown)(typeof type === 'string' ? scalarOf(type, text) : choiceOf(type, text))
+const valueOf = (type: InputType, text: string, declared: readonly string[]): Result<string | number, Exclude<InputError, Missing>> =>
+  mapErr(shown(declared))(typeof type === 'string' ? scalarOf(type, text) : choiceOf(type, text))
 
-export const typedValueOf = ({ type, presence }: TypedInput, text: Found<string>): Result<TypedValue, InputError> => {
+export const typedValueOf = (
+  { type, presence }: TypedInput,
+  text: Found<string>,
+  declared: readonly string[],
+): Result<TypedValue, InputError> => {
   if (text.kind === 'not-found') return leftOut(presence)
-  const value = valueOf(type, text.value)
+  const value = valueOf(type, text.value, declared)
   if (!value.ok) return value
   return ok(presence.kind === 'optional' ? given(value.value) : value.value)
 }
 
-export const typedListOf = ({ type, presence }: ListInput, texts: readonly string[]): Result<TypedList, InputError> => {
+export const typedListOf = (
+  { type, presence }: ListInput,
+  texts: readonly string[],
+  declared: readonly string[],
+): Result<TypedList, InputError> => {
   if (texts.length === 0 && presence.kind === 'required') return err({ kind: 'missing' })
   const values: (string | number)[] = []
   for (const text of texts) {
-    const value = valueOf(type, text)
+    const value = valueOf(type, text, declared)
     if (!value.ok) return value
     values.push(value.value)
   }

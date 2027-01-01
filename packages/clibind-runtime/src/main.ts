@@ -29,7 +29,7 @@ import { createOwnVersionReader, type OwnVersion, type OwnVersionRequest } from 
 import type { GivenOrAbsent } from './presence'
 import { createPrinter, type Printer, type PrintOutcome } from './printer'
 import { createProgress, type Report } from './progress'
-import { readArgv } from './read-argv'
+import { flagsOfAll, readArgv } from './read-argv'
 import { flagNameOf } from './shown-word'
 import type { ReadStdin } from './stdin'
 import { createStreamCommand, type DefineStreamCommand } from './stream-command'
@@ -118,7 +118,7 @@ const unmatchedError = (opencli: OpenCliTemplate, globals: GlobalInputs, words: 
   const misplaced = firstOf(words.filter((word, index) => isGlobalFlag(globals, word) && isComplete(opencli, words.slice(0, index))))
   return misplaced.kind === 'found'
     ? { kind: 'misplaced-global-option', word: flagNameOf(misplaced.value) }
-    : unknownCommand(opencli.command, words)
+    : unknownCommand(opencli.command, words, flagsOfAll(opencli.command))
 }
 
 const unmatchedEnding = ({ opencli, globals }: MainInput<GlobalInputs>, { printing, words }: Omit<PrintingRead, 'hasValue'>): Ending => {
@@ -182,10 +182,12 @@ const run = async <G extends GlobalInputs, Sdk, F extends CommandFailure>(
 ): Promise<Ending> => {
   const answered = await runtimeEnding(files, words, input.versionFrom, input.opencli)
   if (answered.kind === 'found') return answered.value
-  const { config, rest } = readGlobals(input.globals, words, input.env)
-  const stream = createStreamCommand<Sdk>(printer)
+  const flags = flagsOfAll(input.opencli.command)
+  const { config, rest } = readGlobals(input.globals, words, input.env, flags)
+  const plain: DefineCommand<Sdk> = (definition, call) => createCommand(definition, call, flags)
+  const stream = createStreamCommand<Sdk>(printer, flags)
   const matched = commandFor(
-    commands.map(define => define(createCommand, stream)),
+    commands.map(define => define(plain, stream)),
     rest,
   )
   const isUnmatched = matched.kind === 'not-found' || isMistyped(matched.value.words, rest)

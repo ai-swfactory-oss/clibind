@@ -152,7 +152,7 @@ const positionalAt = (inputs: CommandInputs, index: number): readonly string[] =
   return [...places.slice(index, index + 1), ...last].flatMap(([name, input]) => (hasDash(input) ? [name] : []))
 }
 
-const readWords = (inputs: CommandInputs, words: readonly string[]): Result<ReadWords, CommandUsageError> => {
+const readWords = (inputs: CommandInputs, words: readonly string[], flags: readonly string[]): Result<ReadWords, CommandUsageError> => {
   const declared = Object.values(inputs)
   const positionals: string[] = []
   const options: OptionGiven[] = []
@@ -180,7 +180,7 @@ const readWords = (inputs: CommandInputs, words: readonly string[]): Result<Read
     else if (read.kind === 'switch-given') switches.push(read)
     else if (read.kind === 'valued-switch') return err({ kind: 'switch-with-value', flag: read.flag })
     else if (word === END_OF_OPTIONS) open = false
-    else if (word.startsWith('-')) return err({ kind: 'unknown-option', flag: shownWord(word) })
+    else if (word.startsWith('-')) return err({ kind: 'unknown-option', flag: shownWord(flags, word) })
     else positionals.push(word)
   }
   return pending.kind === 'none'
@@ -232,10 +232,15 @@ const sourceError =
 const textsOf = (flag: string, options: readonly OptionGiven[]): readonly string[] =>
   options.filter(option => option.flag === flag).map(({ text }) => text)
 
-const readOption = (input: OptionInput, texts: readonly string[], env: Env): Result<TypedValue, CommandUsageError> => {
+const readOption = (
+  input: OptionInput,
+  texts: readonly string[],
+  env: Env,
+  flags: readonly string[],
+): Result<TypedValue, CommandUsageError> => {
   if (texts.length > 1) return err({ kind: 'option-given-twice', flag: input.flag })
   const source = sourceOf(input.env, texts, env)
-  return mapErr(sourceError(input, source))(typedValueOf(wordInput(input), textIn(source)))
+  return mapErr(sourceError(input, source))(typedValueOf(wordInput(input), textIn(source), flags))
 }
 
 const readInput = (
@@ -244,16 +249,17 @@ const readInput = (
   remaining: readonly string[],
   read: ReadWords,
   env: Env,
+  flags: readonly string[],
 ): Result<WordValue, CommandUsageError> => {
   switch (input.kind) {
     case 'positional':
-      return mapErr(argumentError(name))(typedValueOf(wordInput(input), firstOf(remaining)))
+      return mapErr(argumentError(name))(typedValueOf(wordInput(input), firstOf(remaining), flags))
     case 'repeated-positional':
-      return mapErr(argumentError(name))(typedListOf(wordsInput(input), remaining))
+      return mapErr(argumentError(name))(typedListOf(wordsInput(input), remaining, flags))
     case 'option':
-      return readOption(input, textsOf(input.flag, read.options), env)
+      return readOption(input, textsOf(input.flag, read.options), env, flags)
     case 'repeated-option':
-      return mapErr(optionError(input.flag))(typedListOf(wordsInput(input), textsOf(input.flag, read.options)))
+      return mapErr(optionError(input.flag))(typedListOf(wordsInput(input), textsOf(input.flag, read.options), flags))
     case 'switch': {
       const switched = switchedBy(input.flag, read.switches)
       return ok(switched.kind === 'found' ? switched.value : input.default)
@@ -265,8 +271,9 @@ export const readInputs = (
   { words: command, input: inputs }: CommandShape,
   words: readonly string[],
   env: Env,
+  flags: readonly string[],
 ): Result<WordValues, CommandUsageError> => {
-  const read = readWords(inputs, words)
+  const read = readWords(inputs, words, flags)
   if (!read.ok) return read
   const { positionals } = read.value
   const names = Object.entries(inputs).flatMap(([name, input]) => (isPositional(input) ? [name] : []))
@@ -277,7 +284,7 @@ export const readInputs = (
   for (const [name, input] of Object.entries(inputs)) {
     if (input.kind === 'stdin') continue
     const remaining = positionals.filter((_, index) => index >= names.indexOf(name))
-    const value = readInput(name, input, remaining, read.value, env)
+    const value = readInput(name, input, remaining, read.value, env, flags)
     if (!value.ok) return value
     values[name] = value.value
   }
@@ -311,12 +318,13 @@ export const filledInputs = async <I extends CommandInputs>(
 export const createCommand = <Sdk, const I extends CommandInputs, T, F extends CommandFailure>(
   definition: CommandDefinition<I, T, F>,
   run: (sdk: Sdk, input: InputValues<I>) => Promise<Result<T, F>>,
+  flags: readonly string[],
 ): Command<Sdk> => ({
   words: definition.words,
   usageExit: usageExitOf(definition.exits),
   defectExit: defectExitOf(definition.exits),
   prepare: (words, env) => {
-    const read = readInputs(definition, words, env)
+    const read = readInputs(definition, words, env, flags)
     if (!read.ok) return read
     return ok(async (sdk: Sdk, printing: Printing, readStdin: ReadStdin) => {
       const input = await filledInputs(definition.input, read.value, readStdin)

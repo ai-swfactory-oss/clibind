@@ -74,13 +74,13 @@ const printItems = async <T, F extends CommandFailure>(
 }
 
 export const createStreamCommand =
-  <Sdk>(printer: Printer): DefineStreamCommand<Sdk> =>
+  <Sdk>(printer: Printer, flags: readonly string[]): DefineStreamCommand<Sdk> =>
   (definition, run) => ({
     words: definition.words,
     usageExit: usageExitOf(definition.exits),
     defectExit: defectExitOf(definition.exits),
     prepare: (words, env) => {
-      const read = readInputs(definition, words, env)
+      const read = readInputs(definition, words, env, flags)
       if (!read.ok) return read
       return ok(async (sdk: Sdk, printing: Printing, readStdin: ReadStdin) => {
         const input = await filledInputs(definition.input, read.value, readStdin)

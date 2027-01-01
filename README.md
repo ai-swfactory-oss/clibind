@@ -143,7 +143,7 @@ Each global has a `flag`, an `env` (its environment variable) or both, and a swi
 
 - **Both:** it is read from the flag, then from the variable, and only then from its default.
 - **Only an `env`:** it is read from its variable, then from its default. Use this for a secret, such as a token. Other programs can see a command line, and a shell can keep it in its history.
-- **Only a `flag`:** it is read from the flag, then from its default. Leave out the `env` for a value of one run, because a variable that stays set changes every later run without a word. When a global has only a flag, an empty value such as `--settings ''` is a value, and no message or help names a variable.
+- **Only a `flag`:** it is read from the flag, then from its default. Leave out the `env` for a value of one run, because a variable that stays set changes every later run without a word. When a global has only a flag, an empty value such as `--settings ''` is a value, and a number or a choice refuses it. No message or help names a variable.
 
 ## The JSON switch
 
@@ -166,16 +166,18 @@ The switch is read before the command words and after them. A command may have a
 A usage error goes to stderr, and so into the logs of a CI job. It does not repeat what can be a secret, as text or with the JSON switch:
 
 - **An option** is named without its value: `mirror --tokn=abc` gives `the option --tokn is unknown`. For one dash with more letters, which can be a flag with its value, only the first letter is printed: `the option -t… is unknown`.
+- **A word that starts with a dash and is not an option name** is not printed: `key set NAME "-----BEGIN MADE UP KEY-----…"` gives `an option is unknown`. An option name is one or two dashes, a letter, and then only letters, digits and dashes. A flag that the CLI declares is always named, also `--2fa`.
 - **A command that is not found** is named without the words after it: `miror --token abc` gives `no command matches 'miror'`.
 - **An argument too many** is counted: `the command 'key set' takes 1 argument, but 2 are given`.
 - **An option of the command with no words that stands before another command** has the kind `option-before-command`: `--key is given before 'build': put the command first, then its own options`.
 
 It does print:
 
-- the first word that matches no command;
-- the word given for a number or a choice, as in `the option --limit takes a number, not 'five'`;
-- a word that starts with a dash and a digit, up to the first `=`, because it is read as a number: `-9SECRET` is printed whole;
-- a value joined to a name of two dashes without `=`, because it is read as part of the name: `--toknSECRET` and `--tokn:SECRET` are printed whole.
+- the first word that matches no command, unless it starts with a dash and is not an option name;
+- the word given for a number or a choice, with the same exception, as in `the option --limit takes a number, not 'five'`;
+- a value joined to an option name without a sign between them, because it is read as part of the name: `--toknSECRET` is printed whole. So is a secret of two dashes, a letter, and then only letters, digits and dashes.
+
+When a value is left out, the words after it shift. In `--model --token VALUE build`, `--token` is the value of `--model`, and `VALUE` is printed as the first word that matches no command.
 
 A value that came from a variable is never printed.
 
@@ -335,7 +337,7 @@ The files a run changes are not part of the result.
 - **Exit codes:** `--help` and the OpenCLI document also list 130 and 143.
 - **The messages of usage errors:** they no longer repeat the value of an option, the words after a mistyped command or an argument too many, as [What a usage error prints](#what-a-usage-error-prints) says. A script that compares a whole message has to be adapted.
 - **An option of the command with no words before another command:** with the JSON switch its kind is `option-before-command`. Before, it was `unknown-command`.
-- **The type `CommandUsageError`:** its `unexpected-arguments` has `command`, `takes` and `given` in place of `words`.
+- **The type `CommandUsageError`:** its `unexpected-arguments` has `command`, `takes` and `given` in place of `words`. The `flag` of `unknown-option` and every `text` are `{ kind: 'given', value }`, or `{ kind: 'absent' }` when the word is not printed.
 
 ## Moving from 9.0.0
 
@@ -351,7 +353,7 @@ For the user of a CLI:
 
 - **An option given twice:** it is a usage error, for an option of a command and for a global. Before, the last value won. An option with a list type, such as `strings`, can be repeated, and so can a switch.
 - **Global options:** they are read only before the command words. After them, only the JSON switch works. `calls calls list --account acme` becomes `calls --account acme calls list`.
-- **An empty or blank value of a global:** it counts as not given, from the flag and from the variable. Then the next source is used, and a required global with no other value is refused.
+- **An empty or blank value of a global with an `env`:** it counts as not given, from the flag and from the variable. Then the next source is used, and a required global with no other value is refused.
 - **An `exit-code` command whose result is `false`:** it exits 1. Before, it exited 0.
 - **Two errors at once:** an error in the inputs of the command is reported before one in the globals. Before, it was the other way round.
 

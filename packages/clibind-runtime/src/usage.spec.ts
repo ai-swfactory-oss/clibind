@@ -4,21 +4,26 @@ import { usageMessage } from './usage'
 
 describe('the message of a word outside a choice', () => {
   it('the message for a global option outside its choice names its flag and lists the accepted words', () => {
-    expect(usageMessage({ kind: 'unlisted-global-option', flag: '--region', values: ['open', 'closed'], text: 'east' })).toBe(
-      "the global option --region takes one of 'open', 'closed', not 'east'",
-    )
+    expect(
+      usageMessage({
+        kind: 'unlisted-global-option',
+        flag: '--region',
+        values: ['open', 'closed'],
+        text: { kind: 'given', value: 'east' },
+      }),
+    ).toBe("the global option --region takes one of 'open', 'closed', not 'east'")
   })
 
   it('the message for an option outside its choice names its flag and lists the accepted words', () => {
-    expect(usageMessage({ kind: 'unlisted-option', flag: '--state', values: ['open', 'closed'], text: 'Open' })).toBe(
-      "the option --state takes one of 'open', 'closed', not 'Open'",
-    )
+    expect(
+      usageMessage({ kind: 'unlisted-option', flag: '--state', values: ['open', 'closed'], text: { kind: 'given', value: 'Open' } }),
+    ).toBe("the option --state takes one of 'open', 'closed', not 'Open'")
   })
 
   it('the message for an argument outside its choice names it and lists the accepted words', () => {
-    expect(usageMessage({ kind: 'unlisted-argument', name: 'state', values: ['open', 'closed'], text: 'held' })).toBe(
-      "the argument <state> takes one of 'open', 'closed', not 'held'",
-    )
+    expect(
+      usageMessage({ kind: 'unlisted-argument', name: 'state', values: ['open', 'closed'], text: { kind: 'given', value: 'held' } }),
+    ).toBe("the argument <state> takes one of 'open', 'closed', not 'held'")
   })
 })
 
@@ -52,9 +57,9 @@ describe('the message of a usage error', () => {
   })
 
   it('the message for a mistyped global option names its flag, its type and the word', () => {
-    expect(usageMessage({ kind: 'mistyped-global-option', flag: '--timeout', type: 'number', text: 'soon' })).toBe(
-      "the global option --timeout takes a number, not 'soon'",
-    )
+    expect(
+      usageMessage({ kind: 'mistyped-global-option', flag: '--timeout', type: 'number', text: { kind: 'given', value: 'soon' } }),
+    ).toBe("the global option --timeout takes a number, not 'soon'")
   })
 
   it('the message for a mistyped variable names the variable and not its value', () => {
@@ -114,11 +119,11 @@ describe('the message of a usage error', () => {
   })
 
   it('the message for an unknown option names its flag', () => {
-    expect(usageMessage({ kind: 'unknown-option', flag: '--verbose' })).toBe('the option --verbose is unknown')
+    expect(usageMessage({ kind: 'unknown-option', flag: { kind: 'given', value: '--verbose' } })).toBe('the option --verbose is unknown')
   })
 
   it('the message for a mistyped option names its flag, its type and the word', () => {
-    expect(usageMessage({ kind: 'mistyped-option', flag: '--limit', type: 'number', text: 'five' })).toBe(
+    expect(usageMessage({ kind: 'mistyped-option', flag: '--limit', type: 'number', text: { kind: 'given', value: 'five' } })).toBe(
       "the option --limit takes a number, not 'five'",
     )
   })
@@ -128,7 +133,7 @@ describe('the message of a usage error', () => {
   })
 
   it('the message for a mistyped argument names it, its type and the word', () => {
-    expect(usageMessage({ kind: 'mistyped-argument', name: 'page', type: 'number', text: 'last' })).toBe(
+    expect(usageMessage({ kind: 'mistyped-argument', name: 'page', type: 'number', text: { kind: 'given', value: 'last' } })).toBe(
       "the argument <page> takes a number, not 'last'",
     )
   })
@@ -164,6 +169,8 @@ describe('the message of a usage error', () => {
   })
 
   it('the message for an unknown command names its words', () => {
-    expect(usageMessage({ kind: 'unknown-command', words: ['numbers', 'delete'] })).toBe("no command matches 'numbers delete'")
+    expect(usageMessage({ kind: 'unknown-command', words: ['numbers'], word: { kind: 'given', value: 'delete' } })).toBe(
+      "no command matches 'numbers delete'",
+    )
   })
 })

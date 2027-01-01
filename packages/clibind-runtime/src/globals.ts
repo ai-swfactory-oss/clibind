@@ -102,10 +102,11 @@ const readTyped = (
   global: GlobalOptionInput | EnvironmentInput,
   given: readonly OptionGiven[],
   env: Env,
+  flags: readonly string[],
 ): Result<TypedValue, GlobalUsageError> => {
   const texts = global.kind === 'option' ? given.filter(({ flag }) => flag === global.flag).map(({ text }) => text) : []
   const source = sourceOf(global.env, texts, env)
-  return mapErr(globalError(global, source))(typedValueOf(global, textIn(source)))
+  return mapErr(globalError(global, source))(typedValueOf(global, textIn(source), flags))
 }
 
 const readSwitch = (global: GlobalSwitchInput, switches: readonly SwitchGiven[], env: Env): Result<boolean, GlobalUsageError> => {
@@ -117,10 +118,20 @@ const readSwitch = (global: GlobalSwitchInput, switches: readonly SwitchGiven[],
   return value.kind === 'found' ? ok(value.value) : err({ kind: 'unlisted-variable', env: source.name, values: SWITCH_WORDS })
 }
 
-const readGlobal = (global: GlobalInput, { given, switches }: SplitWords, env: Env): Result<GlobalValue, GlobalUsageError> =>
-  global.kind === 'switch' ? readSwitch(global, switches, env) : readTyped(global, given, env)
+const readGlobal = (
+  global: GlobalInput,
+  { given, switches }: SplitWords,
+  env: Env,
+  flags: readonly string[],
+): Result<GlobalValue, GlobalUsageError> =>
+  global.kind === 'switch' ? readSwitch(global, switches, env) : readTyped(global, given, env, flags)
 
-const readConfig = <G extends GlobalInputs>(globals: G, split: SplitWords, env: Env): Result<ConfigOf<G>, GlobalUsageError> => {
+const readConfig = <G extends GlobalInputs>(
+  globals: G,
+  split: SplitWords,
+  env: Env,
+  flags: readonly string[],
+): Result<ConfigOf<G>, GlobalUsageError> => {
   if (split.pending.kind === 'global') return err({ kind: 'global-option-without-value', flag: split.pending.flag })
   const valued = firstOf(split.valued)
   if (valued.kind === 'found') return err({ kind: 'global-switch-with-value', flag: valued.value })
@@ -128,7 +139,7 @@ const readConfig = <G extends GlobalInputs>(globals: G, split: SplitWords, env: 
   if (repeated.kind === 'found') return err({ kind: 'global-option-given-twice', flag: repeated.value.flag })
   const values: Record<string, GlobalValue> = {}
   for (const [name, global] of Object.entries(globals)) {
-    const value = readGlobal(global, split, env)
+    const value = readGlobal(global, split, env, flags)
     if (!value.ok) return value
     values[name] = value.value
   }
@@ -137,7 +148,12 @@ const readConfig = <G extends GlobalInputs>(globals: G, split: SplitWords, env: 
 
 export const isGlobalFlag = (globals: GlobalInputs, word: string): boolean => flagWordOf(Object.values(globals), word).kind !== 'no-flag'
 
-export const readGlobals = <G extends GlobalInputs>(globals: G, argv: readonly string[], env: Env): GlobalsRead<G> => {
+export const readGlobals = <G extends GlobalInputs>(
+  globals: G,
+  argv: readonly string[],
+  env: Env,
+  flags: readonly string[],
+): GlobalsRead<G> => {
   const split = splitWords(globals, argv)
-  return { config: readConfig(globals, split, env), rest: split.rest }
+  return { config: readConfig(globals, split, env, flags), rest: split.rest }
 }
