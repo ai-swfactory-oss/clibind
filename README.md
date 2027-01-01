@@ -107,7 +107,7 @@ An input of a command has a `flag` or a `position`, which counts from 1. `aliase
 
 `strings`, `numbers` and `choices` make an option that may be repeated: `--label a --label b` gives `["a", "b"]`. Each value is checked on its own. With a `position` in place of the `flag`, the list takes all the remaining words, so it must be the last positional: `copy a b c` gives `["a", "b", "c"]`, and words that start with a dash go after `--`. With `"required": true`, at least one is needed. A global is not a list.
 
-An option of a command can name an environment variable with `env`, as in `"env": "CALLS_REGION"`. The flag wins, then the variable, then the default. `env` can also be a list, such as `["CALLS_REGION", "REGION"]`, for an option and for a global: the first variable that holds a value is used. For an input with an `env`, a value that is empty or only spaces counts as not given. No message prints a value that came from a variable.
+An option of a command can name an environment variable with `env`, as in `"env": "CALLS_REGION"`. The flag wins, then the variable, then the default. `env` can also be a list, such as `["CALLS_REGION", "REGION"]`, for an option and for a global: the first variable that holds a value is used. For an input with an `env`, a value that is empty or only spaces counts as not given.
 
 A word that is not in a choice is a usage error that lists the accepted ones, and upper and lower case matter.
 
@@ -154,6 +154,24 @@ A usage error and an unexpected error have the same shape, with a `kind` and a `
 Progress lines stay plain text on stderr with the switch. So stderr can hold progress lines before the line with the JSON error, and a script that reads the error takes the last line.
 
 The switch is read before the command words and after them. A command may have a flag of its own with the same spelling. After the words of that command the flag is the command's, and before them it is the switch. So `tool --json item view 7` prints JSON, and `tool item view 7 --json id,title` gives `id,title` to the command.
+
+## What a usage error prints
+
+A usage error goes to stderr, and so into the logs of a CI job. It does not repeat what can be a secret, as text or with the JSON switch:
+
+- **An option** is named without its value: `mirror --tokn=abc` gives `the option --tokn is unknown`. For one dash with more letters, which can be a flag with its value, only the first letter is printed: `the option -t… is unknown`.
+- **A command that is not found** is named without the words after it: `miror --token abc` gives `no command matches 'miror'`.
+- **An argument too many** is counted: `the command 'key set' takes 1 argument, but 2 are given`.
+- **An option of the command with no words that stands before another command** has the kind `option-before-command`: `--key is given before 'build': put the command first, then its own options`.
+
+It does print:
+
+- the first word that matches no command;
+- the word given for a number or a choice, as in `the option --limit takes a number, not 'five'`;
+- a word that starts with a dash and a digit, up to the first `=`, because it is read as a number: `-9SECRET` is printed whole;
+- a value joined to a name of two dashes without `=`, because it is read as part of the name: `--toknSECRET` and `--tokn:SECRET` are printed whole.
+
+A value that came from a variable is never printed.
 
 ## Running a CLI
 
@@ -272,9 +290,47 @@ The operation returns how the child ended, as the `AttachedEnding` of `@ai-swfac
 import { createNodeAttachProcess } from '@ai-swfactory-oss/process/node'
 
 const attachProcess = createNodeAttachProcess({ root: '/', host, forward: ['SIGTERM', 'SIGHUP'] })
+
+await createCliRunner({ ports }).runCli(input, data, (config, _report, stopSignal) => {
+  stopSignal()
+  return createCalls({ config, ports: { attachProcess } })
+})
 ```
 
+`create` calls `stopSignal()` for such a command, also when the SDK does not use the signal. The CLI then waits up to 5 seconds after a SIGTERM for the child to clean up. Without the call it ends without waiting for the command, and a child that is still cleaning up, such as an editor, writes over the new prompt or can no longer restore the terminal.
+
 `host` holds the facts of the machine, which `cli.ts` passes as data. `forward` lists the signals that the CLI sends on to the child. SIGINT and SIGQUIT are left out, because the terminal sends both to the child itself, and it would get one Ctrl-C twice.
+
+The port can also answer `not-started`, `attach-failed` or `unknown-attached-invocation`, which has no message. The operation turns those into failures:
+
+```ts
+import { err, ok, type Result } from '@ai-swfactory-oss/fp'
+import type { AttachedEnding, AttachProcess } from '@ai-swfactory-oss/process'
+
+interface ShellNotRun {
+  readonly kind: 'shell-not-run'
+  readonly message: string
+}
+
+const SHARED = { kind: 'shared' } as const
+
+type Env = Readonly<Record<string, string>>
+
+const openShell = async (attachProcess: AttachProcess, cwd: string, env: Env): Promise<Result<AttachedEnding, ShellNotRun>> => {
+  const shell = { program: { package: 'bash', version: '5' }, location: 'bin/bash', args: [], cwd, env }
+  const outcome = await attachProcess.attach(shell, { stdin: SHARED, stdout: SHARED, stderr: SHARED })
+  switch (outcome.kind) {
+    case 'exited':
+    case 'signalled':
+      return ok(outcome)
+    case 'not-started':
+    case 'attach-failed':
+      return err({ kind: 'shell-not-run', message: outcome.message })
+    case 'unknown-attached-invocation':
+      return err({ kind: 'shell-not-run', message: 'the shell is not one that this port runs' })
+  }
+}
+```
 
 - The CLI prints nothing, also with the JSON switch. It exits with the code of the child, or ends by the signal that ended the child.
 - When the CLI cannot end by that signal, it exits 128 plus the number of the signal. SIGBUS, SIGUSR1, SIGUSR2, SIGSYS and SIGIO have other numbers on macOS than on Linux, so for those it exits the `defectExit`.
@@ -284,8 +340,11 @@ const attachProcess = createNodeAttachProcess({ root: '/', host, forward: ['SIGT
 
 While the operation runs, Ctrl-C belongs to the child, and the CLI ignores it. SIGTERM stops the command as [Stopping on Ctrl-C](#stopping-on-ctrl-c) says, and the CLI then ends by SIGTERM, whatever the child did. With any other form, a Ctrl-C stops the command also while a child runs.
 
-- A Ctrl-C after the operation was called and before the child started is ignored too.
+- Ctrl-C is ignored for the whole operation, also before the child started and between two children. An operation that runs two looks at how the first one ended before it starts the second.
+- A SIGINT that is sent only to the CLI, as with `kill -INT <pid>`, does not reach the child and does not stop the command. Use SIGTERM.
 - After a Ctrl-C, `pnpm exec` also sends a SIGTERM to the program it started, so it ends such a command although the child may go on.
+- When the child ends by a signal of a crash, such as SIGABRT, the CLI ends by it too, so the system may write a crash report for node as well.
+- Terminal settings that the child changed and left are put back when the CLI exits with a code.
 - A child that ignores SIGTERM can live on after the CLI ended by it.
 - Node reports a child that ended by a signal it has no name for, such as SIGEMT on macOS, as exit code 0.
 - An operation that blocks the process while its child runs, such as a synchronous spawn, holds a SIGTERM back until the child ended.
@@ -342,6 +401,9 @@ The files a run changes are not part of the result.
 - **Ctrl-C and SIGTERM:** a CLI with a `close`, or whose `create` asks for the stop signal, stops as [Stopping on Ctrl-C](#stopping-on-ctrl-c) says. Before, a signal ended it at once.
 - **Exit codes:** `--help` and the OpenCLI document also list 130 and 143.
 - **Types:** `OutputForm` and `Ending` have one more member, so a `switch` over one of them needs one more case.
+- **The messages of usage errors:** they no longer repeat the value of an option, the words after a mistyped command or an argument too many, as [What a usage error prints](#what-a-usage-error-prints) says. A script that compares a whole message has to be adapted.
+- **An option of the command with no words before another command:** with the JSON switch its kind is `option-before-command`. Before, it was `unknown-command`.
+- **The type `CommandUsageError`:** its `unexpected-arguments` has `command`, `takes` and `given` in place of `words`.
 
 ## Moving from 9.0.0
 

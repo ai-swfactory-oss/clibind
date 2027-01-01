@@ -30,10 +30,11 @@ import type { GivenOrAbsent } from './presence'
 import { createPrinter, type Printer, type PrintOutcome } from './printer'
 import { createProgress, type Report } from './progress'
 import { readArgv } from './read-argv'
-import { isOfRootCommand } from './root-command'
+import { flagNameOf } from './shown-word'
 import type { ReadStdin } from './stdin'
 import { createStreamCommand, type DefineStreamCommand } from './stream-command'
 import { createTurns } from './turns'
+import { refusalOf, strayWordError, unknownCommand } from './unmatched'
 import type { CommandUsageError, UsageError } from './usage'
 
 export interface ClibindRuntimePorts {
@@ -115,7 +116,9 @@ const isComplete = (opencli: OpenCliTemplate, words: readonly string[]): boolean
 
 const unmatchedError = (opencli: OpenCliTemplate, globals: GlobalInputs, words: readonly string[]): UsageError => {
   const misplaced = firstOf(words.filter((word, index) => isGlobalFlag(globals, word) && isComplete(opencli, words.slice(0, index))))
-  return misplaced.kind === 'found' ? { kind: 'misplaced-global-option', word: misplaced.value } : { kind: 'unknown-command', words }
+  return misplaced.kind === 'found'
+    ? { kind: 'misplaced-global-option', word: flagNameOf(misplaced.value) }
+    : unknownCommand(opencli.command, words)
 }
 
 const unmatchedEnding = ({ opencli, globals }: MainInput<GlobalInputs>, { printing, words }: Omit<PrintingRead, 'hasValue'>): Ending => {
@@ -126,18 +129,16 @@ const unmatchedEnding = ({ opencli, globals }: MainInput<GlobalInputs>, { printi
 const isMistyped = (command: readonly string[], words: readonly string[]): boolean =>
   command.length === 0 && words.slice(0, 1).some(word => !word.startsWith('-'))
 
-const hasStrayWord = (opencli: OpenCliTemplate, words: readonly string[], error: CommandUsageError): boolean => {
-  const { others } = readArgv({ ...opencli.command, options: opencli.command.options.filter(isOfRootCommand) }, words)
-  const read = error.kind === 'unknown-option' ? others.slice(0, others.indexOf(error.flag)) : others
-  return error.kind === 'unexpected-arguments' || read.some(word => !word.startsWith('-'))
-}
+const isOfWholeCli = ({ kind }: UsageError): boolean => kind === 'unknown-command' || kind === 'option-before-command'
 
 const placed =
   ({ globals, opencli }: MainInput<GlobalInputs>, command: readonly string[], words: readonly string[]) =>
   (error: CommandUsageError): UsageError => {
-    if (command.length === 0 && hasStrayWord(opencli, words, error)) return { kind: 'unknown-command', words }
-    return error.kind === 'unknown-option' && isGlobalFlag(globals, error.flag)
-      ? { kind: 'misplaced-global-option', word: error.flag }
+    const { read, refused } = refusalOf(opencli.command, words, error)
+    const isStray = error.kind === 'unexpected-arguments' || read.some(word => !word.startsWith('-'))
+    if (command.length === 0 && isStray) return strayWordError(opencli.command, words)
+    return refused.kind === 'found' && isGlobalFlag(globals, refused.value)
+      ? { kind: 'misplaced-global-option', word: flagNameOf(refused.value) }
       : error
   }
 
@@ -201,7 +202,7 @@ const run = async <G extends GlobalInputs, Sdk, F extends CommandFailure>(
   const command = matched.value
   const called = async (): Promise<Ending> => {
     const call = mapErr(placed(input, command.words, rest))(command.prepare(rest.slice(command.words.length), input.env))
-    if (!call.ok) return refused(printing, call.error.kind === 'unknown-command' ? EXIT_USAGE : command.usageExit, call.error)
+    if (!call.ok) return refused(printing, isOfWholeCli(call.error) ? EXIT_USAGE : command.usageExit, call.error)
     if (!config.ok) return refused(printing, command.usageExit, config.error)
     const sdk = createSdk(config.value, report, interruption.stopSignal)
     if (!sdk.ok) return failed(printing, command.usageExit, sdk.error)

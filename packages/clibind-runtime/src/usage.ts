@@ -31,7 +31,12 @@ export type CommandUsageError =
   | { readonly kind: 'missing-argument'; readonly name: string }
   | { readonly kind: 'mistyped-argument'; readonly name: string; readonly type: ScalarType; readonly text: string }
   | { readonly kind: 'unlisted-argument'; readonly name: string; readonly values: readonly string[]; readonly text: string }
-  | { readonly kind: 'unexpected-arguments'; readonly words: readonly string[] }
+  | {
+      readonly kind: 'unexpected-arguments'
+      readonly command: readonly string[]
+      readonly takes: number
+      readonly given: number
+    }
   | { readonly kind: 'unreadable-input' }
   | { readonly kind: 'missing-terminal'; readonly words: readonly string[] }
   | { readonly kind: 'stdin-read-twice'; readonly reader: StdinReader }
@@ -42,6 +47,7 @@ export type UsageError =
   | CommandUsageError
   | { readonly kind: 'missing-command'; readonly words: readonly string[] }
   | { readonly kind: 'unknown-command'; readonly words: readonly string[] }
+  | { readonly kind: 'option-before-command'; readonly flag: string; readonly words: readonly string[] }
 
 const listed = (values: readonly string[]): string => values.map(value => `'${value}'`).join(', ')
 
@@ -49,6 +55,13 @@ const either = (names: readonly string[]): string => names.join(' or ')
 
 const readerText = (reader: StdinReader): string =>
   reader.kind === 'option' ? `the option ${reader.flag}` : `the argument <${reader.name}>`
+
+const commandText = (words: readonly string[]): string => (words.length === 0 ? 'this command' : `the command '${words.join(' ')}'`)
+
+const argumentsText = (count: number): string => {
+  if (count === 0) return 'no arguments'
+  return count === 1 ? '1 argument' : `${String(count)} arguments`
+}
 
 export const usageMessage = (error: UsageError): string => {
   switch (error.kind) {
@@ -97,11 +110,11 @@ export const usageMessage = (error: UsageError): string => {
     case 'unlisted-argument':
       return `the argument <${error.name}> takes one of ${listed(error.values)}, not '${error.text}'`
     case 'unexpected-arguments':
-      return `the argument '${error.words.join(' ')}' is unexpected`
+      return `${commandText(error.command)} takes ${argumentsText(error.takes)}, but ${String(error.given)} ${error.given === 1 ? 'is' : 'are'} given`
     case 'unreadable-input':
       return 'the input could not be read'
     case 'missing-terminal':
-      return `${error.words.length === 0 ? 'this command' : `the command '${error.words.join(' ')}'`} needs a terminal: stdin and stdout must both be one`
+      return `${commandText(error.words)} needs a terminal: stdin and stdout must both be one`
     case 'stdin-read-twice':
       return `${readerText(error.reader)} reads stdin a second time`
     case 'stdin-not-json':
@@ -110,5 +123,7 @@ export const usageMessage = (error: UsageError): string => {
       return error.words.length === 0 ? 'no command is given' : `no command is given after '${error.words.join(' ')}'`
     case 'unknown-command':
       return `no command matches '${error.words.join(' ')}'`
+    case 'option-before-command':
+      return `${error.flag} is given before '${error.words.join(' ')}': put the command first, then its own options`
   }
 }

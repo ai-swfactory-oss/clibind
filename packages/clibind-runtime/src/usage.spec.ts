@@ -133,8 +133,34 @@ describe('the message of a usage error', () => {
     )
   })
 
-  it('the message for unexpected arguments lists them', () => {
-    expect(usageMessage({ kind: 'unexpected-arguments', words: ['call-2', 'call-3'] })).toBe("the argument 'call-2 call-3' is unexpected")
+  it('the message for an argument too many names the command and counts', () => {
+    expect(usageMessage({ kind: 'unexpected-arguments', command: ['key', 'set'], takes: 1, given: 2 })).toBe(
+      "the command 'key set' takes 1 argument, but 2 are given",
+    )
+  })
+
+  it('an argument for a command that takes none', () => {
+    expect(usageMessage({ kind: 'unexpected-arguments', command: ['mirror'], takes: 0, given: 1 })).toBe(
+      "the command 'mirror' takes no arguments, but 1 is given",
+    )
+  })
+
+  it('arguments too many for a command that takes several', () => {
+    expect(usageMessage({ kind: 'unexpected-arguments', command: ['copy'], takes: 2, given: 4 })).toBe(
+      "the command 'copy' takes 2 arguments, but 4 are given",
+    )
+  })
+
+  it('an argument for the command with no words', () => {
+    expect(usageMessage({ kind: 'unexpected-arguments', command: [], takes: 0, given: 1 })).toBe(
+      'this command takes no arguments, but 1 is given',
+    )
+  })
+
+  it('the message for an option before a command names the option and the command', () => {
+    expect(usageMessage({ kind: 'option-before-command', flag: '--key', words: ['notes', 'add'] })).toBe(
+      "--key is given before 'notes add': put the command first, then its own options",
+    )
   })
 
   it('the message for an unknown command names its words', () => {
