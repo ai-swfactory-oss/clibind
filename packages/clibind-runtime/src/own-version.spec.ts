@@ -229,3 +229,89 @@ describe('a folder that cannot be read below a manifest with a version', () => {
     })
   })
 })
+
+describe('an entry and its manifest in the topmost folder', () => {
+  let reader: OwnVersionReader
+
+  beforeAll(() => {
+    const created = createMemoryFiles({
+      entries: [
+        {
+          path: 'package.json',
+          kind: 'file',
+          content: btoa('{"name":"@acme/calls-cli","version":"2.0.22"}'),
+          executable: false,
+          links: 1,
+        },
+      ],
+    })
+    assert(created.kind === 'files', 'the initial tree is refused')
+    reader = createOwnVersionReader({ ports: { files: created.files } })
+  })
+
+  it('a manifest in the topmost folder is found', async () => {
+    expect(await reader.read({ packageName: '@acme/calls-cli', fromPath: 'cli.js' })).toMatchObject({ version: '2.0.22' })
+  })
+})
+
+describe('a nearer manifest with an empty version below one with a version', () => {
+  let reader: OwnVersionReader
+
+  beforeAll(() => {
+    const created = createMemoryFiles({
+      entries: [
+        {
+          path: 'calls/dist/package.json',
+          kind: 'file',
+          content: btoa('{"name":"@acme/calls-cli","version":""}'),
+          executable: false,
+          links: 1,
+        },
+        {
+          path: 'calls/package.json',
+          kind: 'file',
+          content: btoa('{"name":"@acme/calls-cli","version":"2.0.22"}'),
+          executable: false,
+          links: 1,
+        },
+      ],
+    })
+    assert(created.kind === 'files', 'the initial tree is refused')
+    reader = createOwnVersionReader({ ports: { files: created.files } })
+  })
+
+  it('a nearer manifest with the name and an empty version wins', async () => {
+    expect(await reader.read({ packageName: '@acme/calls-cli', fromPath: 'calls/dist/cli.js' })).toMatchObject({ version: '' })
+  })
+})
+
+describe('a folder beside the entry that holds a manifest with the name', () => {
+  let reader: OwnVersionReader
+
+  beforeAll(() => {
+    const created = createMemoryFiles({
+      entries: [
+        {
+          path: 'calls/dist/extra/package.json',
+          kind: 'file',
+          content: btoa('{"name":"@acme/calls-cli","version":"9.9.9"}'),
+          executable: false,
+          links: 1,
+        },
+        {
+          path: 'calls/package.json',
+          kind: 'file',
+          content: btoa('{"name":"@acme/calls-cli","version":"2.0.22"}'),
+          executable: false,
+          links: 1,
+        },
+      ],
+    })
+    assert(created.kind === 'files', 'the initial tree is refused')
+    reader = createOwnVersionReader({ ports: { files: created.files } })
+  })
+
+  it('a manifest in a folder beside the entry is not used', async () => {
+    expect(await reader.read({ packageName: '@acme/calls-cli', fromPath: 'calls/dist/cli.js' })).toMatchObject({ version: '2.0.22' })
+  })
+})

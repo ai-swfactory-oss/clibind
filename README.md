@@ -404,7 +404,8 @@ The files a run changes are not part of the result.
 
 ## Moving from 10.0.0
 
-- **The process port of `createCliRunner` and `createClibindRuntime`:** it must be that of `@ai-swfactory-oss/process` 13.0.0 or later, which answers a signal at once.
+- **The process port of `createCliRunner` and `createClibindRuntime`:** it must be that of `@ai-swfactory-oss/process` 13.0.0 or later, which answers a signal at once. Install 14.0.1, so that the CLI has only one copy of `@ai-swfactory-oss/files`.
+- **The files port of both:** it must be that of `@ai-swfactory-oss/files` 8.0.2 or later. With 8.0.1, `--version` and `--opencli` open every folder beside a `package.json`, so they are slow in a large one and can fail on one that cannot be read. `tsc` gives no warning, because the types are the same.
 - **The clock port of both:** it must be that of `@ai-swfactory-oss/clock` 6.0.0. With 5.0.0, `tsc` refuses `cli.ts`.
 - **Ctrl-C and SIGTERM:** a CLI with a `close`, or whose `create` asks for the stop signal, stops as [Stopping on Ctrl-C](#stopping-on-ctrl-c) says. Before, a signal ended it at once.
 - **Exit codes:** `--help` and the OpenCLI document also list 130 and 143.
