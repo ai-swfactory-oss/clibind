@@ -121,6 +121,8 @@ With the switch, a result is one line of JSON on stdout, and so is each item of 
 
 A usage error and an unexpected error have the same shape, with a `kind` and a `message`, as in `{"error":{"kind":"unknown-option","message":"the option --all is unknown"}}`. A config that `create` refuses has the kind of the SDK's failure. A CLI called with no command gives `missing-command` instead of the help. `--help`, `--version` and `--opencli` print as they do without the switch.
 
+Progress lines stay plain text on stderr with the switch. So stderr can hold progress lines before the line with the JSON error, and a script that reads the error takes the last line.
+
 The switch is read before the command words and after them. A command may have a flag of its own with the same spelling. After the words of that command the flag is the command's, and before them it is the switch. So `tool --json item view 7` prints JSON, and `tool item view 7 --json id,title` gives `id,title` to the command.
 
 ## Running a CLI
@@ -197,12 +199,33 @@ if (git.ok) await git.value.log({ limit: 5, revision: 'HEAD' })
 `process` is the process port of `@ai-swfactory-oss/process`, and everything beside `ports` is what that port needs to run the program. An invalid file is refused before anything is spawned.
 
 - **The argv** is `args`, then the options, then the positionals. Nothing else is added, and no shell reads it. A positional that starts with a dash is refused, because the program would read it as an option.
-- **The inputs** have the types of a command's inputs, without aliases, defaults, constants, hidden inputs or nested fields.
+- **The inputs** have the types of a command's inputs, without aliases, `env`, defaults, constants, hidden inputs or nested fields. A file with one of these is refused.
 - **`output`** names the parser: `lines`, `json`, `porcelain-v2` (the status of git) or `exit-code`, which reads 0 as `true` and 1 as `false`.
 - **`exits`** names exit codes, and a failure with such a code is a `named-exit` that holds the `name`. Any other code that is not a result is `failed`, with its `exitCode`. The message is what the program wrote to stderr.
 - **The other failures** are `invalid-input`, `unreadable-output`, `not-started`, `timed-out`, `signalled` and `run-failed`, when the process port could not complete the run.
 
 The files a run changes are not part of the result.
+
+## Moving from 8.0.0
+
+For the user of a CLI:
+
+- **An option given twice:** it is a usage error, for an option of a command and for a global. Before, the last value won. An option with a list type, such as `strings`, can be repeated, and so can a switch.
+- **Global options:** they are read only before the command words. After them, only the JSON switch works. `calls calls list --account acme` becomes `calls --account acme calls list`.
+- **An empty or blank value of a global:** it counts as not given, from the flag and from the variable. Then the next source is used, and a required global with no other value is refused.
+- **An `exit-code` command whose result is `false`:** it exits 1. Before, it exited 0.
+- **Two errors at once:** an error in the inputs of the command is reported before one in the globals. Before, it was the other way round.
+
+A usage error exits 64, unless the command has a `usageExit`.
+
+For code that uses the types or `createClibindRuntime` and not only `runCli`:
+
+- `MainInput` and `CliData` need `jsonSwitch`.
+- `CommandData` needs `resultExits`, `usageExit` and `defectExit`.
+- Options, switches and `OpenCliOption` need `aliases`.
+- `env` is a list of names, and an option of a command needs it too. It can be empty there.
+- `Command` has `usageExit` and `defectExit`, its `prepare` also takes the environment, and a `CommandCall` also takes a `Printing`.
+- `CommandInput`, `OutputForm`, `CommandUsageError`, the entries of `exits` and those of the root command's `metadata` in `OpenCliTemplate` have more members, so a `switch` over one of them needs more cases.
 
 ## Package
 
