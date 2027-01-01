@@ -56,15 +56,22 @@ interface PrintingRead {
 
 interface Defect {
   readonly kind: 'defect'
+  readonly message: string
 }
+
+const DEFECT: Defect = { kind: 'defect', message: 'the command stopped on an unexpected error' }
 
 const openCliEnding = (opencli: OpenCliTemplate, version: string): Ending => {
   const text = openCliText(opencli, version)
-  return text.ok ? printed(text.value) : failed('the OpenCLI document cannot be written as JSON')
+  return text.ok
+    ? printed(text.value)
+    : failed('declared', { kind: text.error.kind, message: 'the OpenCLI document cannot be written as JSON' })
 }
 
 const versioned = (version: OwnVersion, endingOf: (version: string) => Ending): Ending =>
-  version.kind === 'found' ? endingOf(version.version) : failed("the cli's own package.json has no version")
+  version.kind === 'found'
+    ? endingOf(version.version)
+    : failed('declared', { kind: 'no-version', message: "the cli's own package.json has no version" })
 
 const runtimeEnding = async (
   files: Files,
@@ -87,8 +94,12 @@ const unmatchedError = (opencli: OpenCliTemplate, globals: GlobalInputs, words: 
   return misplaced.kind === 'found' ? { kind: 'misplaced-global-option', word: misplaced.value } : { kind: 'unknown-command', words }
 }
 
-const unmatchedEnding = ({ opencli, globals }: MainInput<GlobalInputs>, words: readonly string[]): Ending =>
-  isComplete(opencli, words) ? usageHelp(helpText(opencli, words)) : usageEnding(usageMessage(unmatchedError(opencli, globals, words)))
+const refused = (printing: Printing, error: UsageError): Ending => usageEnding(printing, { kind: error.kind, message: usageMessage(error) })
+
+const unmatchedEnding = ({ opencli, globals }: MainInput<GlobalInputs>, { printing, words }: PrintingRead): Ending => {
+  if (!isComplete(opencli, words)) return refused(printing, unmatchedError(opencli, globals, words))
+  return printing === 'json' ? refused(printing, { kind: 'missing-command', words }) : usageHelp(helpText(opencli, words))
+}
 
 const placed =
   (globals: GlobalInputs) =>
@@ -101,25 +112,25 @@ const readPrinting = ({ argv, opencli, jsonSwitch }: MainInput<GlobalInputs>): P
 const run = async <G extends GlobalInputs, Sdk, F extends CommandFailure>(
   { files, terminal }: ClibindRuntimePorts,
   input: MainInput<G>,
+  { printing, words }: PrintingRead,
   createSdk: CreateSdk<G, Sdk, F>,
   commands: readonly CommandArgument<Sdk>[],
   report: Report,
 ): Promise<Ending> => {
   const answered = await runtimeEnding(files, input.argv, input.versionFrom, input.opencli)
   if (answered.kind === 'found') return answered.value
-  const { printing, words } = readPrinting(input)
   const { config, rest } = readGlobals(input.globals, words, input.env)
   const stream = createStreamCommand<Sdk>(terminal)
   const matched = commandFor(
     commands.map(define => define(createCommand, stream)),
     rest,
   )
-  if (matched.kind === 'not-found') return unmatchedEnding(input, rest)
+  if (matched.kind === 'not-found') return unmatchedEnding(input, { printing, words: rest })
   const call = mapErr(placed(input.globals))(matched.value.prepare(rest.slice(matched.value.words.length), input.env))
-  if (!call.ok) return usageEnding(usageMessage(call.error))
-  if (!config.ok) return usageEnding(usageMessage(config.error))
+  if (!call.ok) return refused(printing, call.error)
+  if (!config.ok) return refused(printing, config.error)
   const sdk = createSdk(config.value, report)
-  return sdk.ok ? call.value(sdk.value, printing) : usageEnding(sdk.error.message)
+  return sdk.ok ? call.value(sdk.value, printing) : usageEnding(printing, sdk.error)
 }
 
 const streamOf = (ending: Ending): TerminalStream => (ending.kind === 'result' ? 'stdout' : 'stderr')
@@ -140,8 +151,9 @@ const written = async (terminal: Terminal, ending: Ending): Promise<ExitCode> =>
 export const createClibindRuntime = ({ ports }: ClibindRuntimeOptions): ClibindRuntime => ({
   main: async (input, createSdk, ...commands) => {
     const progress = createProgress(ports.terminal)
-    const ended = await fromPromise(run(ports, input, createSdk, commands, progress.report), (): Defect => ({ kind: 'defect' }))
-    const ending = ended.ok ? ended.value : failed('the command stopped on an unexpected error')
+    const read = readPrinting(input)
+    const ended = await fromPromise(run(ports, input, read, createSdk, commands, progress.report), (): Defect => DEFECT)
+    const ending = ended.ok ? ended.value : failed(read.printing, ended.error)
     await progress.settled()
     ports.process.setExitCode(await written(ports.terminal, ending))
   },
