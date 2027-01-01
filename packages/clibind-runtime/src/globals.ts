@@ -3,7 +3,6 @@ import { err, mapErr, ok, type Result } from '@ai-swfactory-oss/fp'
 import { flagWordOf, type OptionGiven, type SwitchGiven } from './flag-word'
 import { firstOf, type Found, lastOf } from './found'
 import { isTypedValue } from './is-typed-value'
-import { END_OF_OPTIONS } from './scalar'
 import { SWITCH_WORDS, switchedBy, switchOf } from './switch'
 import type { Flagged, Switch } from './switch-flags'
 import { type InputError, type TypedInput, type TypedValue, type TypedValueOf, typedValueOf } from './typed-value'
@@ -93,14 +92,13 @@ const splitWords = (globals: GlobalInputs, argv: readonly string[]): SplitWords 
     if (pending.kind === 'global') {
       given.push({ kind: 'option-given', flag: pending.flag, text: word })
       pending = { kind: 'none' }
-    } else if (open && read.kind === 'value-next') pending = { kind: 'global', flag: read.flag }
-    else if (open && read.kind === 'option-given') given.push(read)
-    else if (open && read.kind === 'switch-given') switches.push(read)
-    else if (open && read.kind === 'valued-switch') valued.push(read.flag)
-    else {
-      if (word === END_OF_OPTIONS) open = false
+    } else if (!open || read.kind === 'no-flag') {
+      open = false
       rest.push(word)
-    }
+    } else if (read.kind === 'value-next') pending = { kind: 'global', flag: read.flag }
+    else if (read.kind === 'option-given') given.push(read)
+    else if (read.kind === 'switch-given') switches.push(read)
+    else valued.push(read.flag)
   }
   return { given, switches, valued, rest, pending }
 }
@@ -139,6 +137,8 @@ const readConfig = <G extends GlobalInputs>(globals: G, split: SplitWords, env: 
   }
   return isConfig(globals, values) ? ok(values) : err({ kind: 'unreadable-global-options' })
 }
+
+export const isGlobalFlag = (globals: GlobalInputs, word: string): boolean => flagWordOf(Object.values(globals), word).kind !== 'no-flag'
 
 export const readGlobals = <G extends GlobalInputs>(globals: G, argv: readonly string[], env: Env): GlobalsRead<G> => {
   const split = splitWords(globals, argv)

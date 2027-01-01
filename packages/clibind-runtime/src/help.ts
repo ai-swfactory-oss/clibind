@@ -60,7 +60,9 @@ export const helpText = (template: OpenCliTemplate, words: readonly string[]): s
   const commands = shown(command.commands)
   const positionals = shown(command.arguments)
   const usage = [
-    ...path,
+    root.name,
+    ...(shown(root.options).length > 0 ? ['[global options]'] : []),
+    ...path.slice(1),
     ...(commands.length > 0 ? ['<command>'] : []),
     '[options]',
     ...positionals.map(argument => (argument.required ? `<${argument.name}>` : `[${argument.name}]`)),

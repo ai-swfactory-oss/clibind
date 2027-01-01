@@ -61,7 +61,7 @@ A command or an input with `"hidden": true` still works, but `--help` leaves it 
 
 ## Globals
 
-`globals` fills the config of the SDK. Each one has an `env`, its environment variable. One with a `flag` too is read from the flag, then from the variable, and only then from its default. One without a flag, such as a token, is read only from its variable, and no message prints its value. The variable of a switch holds `1`, `true`, `0` or `false`.
+`globals` fills the config of the SDK. Global options are read only before the command words, as in `calls --account acme calls list`, and every flag after the first command word belongs to the command. A command can therefore have a flag spelled like a global one. `--help`, `--version` and `--opencli` work in both places. Each one has an `env`, its environment variable. One with a `flag` too is read from the flag, then from the variable, and only then from its default. One without a flag, such as a token, is read only from its variable, and no message prints its value. The variable of a switch holds `1`, `true`, `0` or `false`.
 
 ## Running a CLI
 

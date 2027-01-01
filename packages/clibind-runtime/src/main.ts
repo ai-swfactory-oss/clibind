@@ -1,19 +1,19 @@
 import type { Files } from '@ai-swfactory-oss/files'
-import { fromPromise, type Result } from '@ai-swfactory-oss/fp'
+import { fromPromise, mapErr, type Result } from '@ai-swfactory-oss/fp'
 import { EXIT_FAILURE, type ExitCode, type OwnProcess } from '@ai-swfactory-oss/process'
 import type { Terminal, TerminalStream } from '@ai-swfactory-oss/terminal'
 
 import { type Command, commandFor, createCommand, type DefineCommand } from './command'
 import { type CommandFailure, type Ending, EXIT_BROKEN_PIPE, failed, printed, usageEnding, usageHelp } from './ending'
-import type { Found } from './found'
-import { type ConfigOf, type Env, type GlobalInputs, readGlobals } from './globals'
+import { firstOf, type Found } from './found'
+import { type ConfigOf, type Env, type GlobalInputs, isGlobalFlag, readGlobals } from './globals'
 import { helpText } from './help'
 import { type OpenCliTemplate, openCliText } from './opencli'
 import { createOwnVersionReader, type OwnVersion, type OwnVersionRequest } from './own-version'
 import { createProgress, type Report } from './progress'
 import { readArgv } from './read-argv'
 import { createStreamCommand, type DefineStreamCommand } from './stream-command'
-import { usageMessage } from './usage'
+import { type CommandUsageError, type UsageError, usageMessage } from './usage'
 
 export interface ClibindRuntimePorts {
   readonly terminal: Terminal
@@ -71,10 +71,20 @@ const runtimeEnding = async (
   return { kind: 'found', value: versioned(version, text => (wantsVersion ? printed(`${text}\n`) : openCliEnding(opencli, text))) }
 }
 
-const unmatchedEnding = (opencli: OpenCliTemplate, words: readonly string[]): Ending =>
-  readArgv(opencli.command, words).others.length === 0
-    ? usageHelp(helpText(opencli, words))
-    : usageEnding(usageMessage({ kind: 'unknown-command', words }))
+const isComplete = (opencli: OpenCliTemplate, words: readonly string[]): boolean => readArgv(opencli.command, words).others.length === 0
+
+const unmatchedError = (opencli: OpenCliTemplate, globals: GlobalInputs, words: readonly string[]): UsageError => {
+  const misplaced = firstOf(words.filter((word, index) => isGlobalFlag(globals, word) && isComplete(opencli, words.slice(0, index))))
+  return misplaced.kind === 'found' ? { kind: 'misplaced-global-option', word: misplaced.value } : { kind: 'unknown-command', words }
+}
+
+const unmatchedEnding = ({ opencli, globals }: MainInput<GlobalInputs>, words: readonly string[]): Ending =>
+  isComplete(opencli, words) ? usageHelp(helpText(opencli, words)) : usageEnding(usageMessage(unmatchedError(opencli, globals, words)))
+
+const placed =
+  (globals: GlobalInputs) =>
+  (error: CommandUsageError): UsageError =>
+    error.kind === 'unknown-option' && isGlobalFlag(globals, error.flag) ? { kind: 'misplaced-global-option', word: error.flag } : error
 
 const run = async <G extends GlobalInputs, Sdk, F extends CommandFailure>(
   { files, terminal }: ClibindRuntimePorts,
@@ -91,10 +101,10 @@ const run = async <G extends GlobalInputs, Sdk, F extends CommandFailure>(
     commands.map(define => define(createCommand, stream)),
     rest,
   )
-  if (matched.kind === 'not-found') return unmatchedEnding(input.opencli, rest)
-  if (!config.ok) return usageEnding(usageMessage(config.error))
-  const call = matched.value.prepare(rest.slice(matched.value.words.length))
+  if (matched.kind === 'not-found') return unmatchedEnding(input, rest)
+  const call = mapErr(placed(input.globals))(matched.value.prepare(rest.slice(matched.value.words.length)))
   if (!call.ok) return usageEnding(usageMessage(call.error))
+  if (!config.ok) return usageEnding(usageMessage(config.error))
   const sdk = createSdk(config.value, report)
   return sdk.ok ? call.value(sdk.value) : usageEnding(sdk.error.message)
 }

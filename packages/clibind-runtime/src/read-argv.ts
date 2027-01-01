@@ -20,7 +20,7 @@ export const readArgv = (root: OpenCliCommand, words: readonly string[]): ReadAr
   for (const word of words) {
     if (isValue) isValue = false
     else if (word === END_OF_OPTIONS) return { path, command, others: [...others, word] }
-    else if (takesValue(root, word) || takesValue(command, word)) isValue = true
+    else if (takesValue(command, word)) isValue = true
     else {
       const child = firstOf(isMatching ? command.commands.filter(candidate => candidate.name === word) : [])
       if (child.kind === 'found') {

@@ -6,6 +6,7 @@ export type GlobalUsageError =
   | { readonly kind: 'global-switch-with-value'; readonly flag: string }
   | { readonly kind: 'mistyped-global-option'; readonly flag: string; readonly type: ScalarType; readonly text: string }
   | { readonly kind: 'unlisted-global-option'; readonly flag: string; readonly values: readonly string[]; readonly text: string }
+  | { readonly kind: 'misplaced-global-option'; readonly word: string }
   | { readonly kind: 'missing-variable'; readonly env: string }
   | { readonly kind: 'mistyped-variable'; readonly env: string; readonly type: ScalarType }
   | { readonly kind: 'unlisted-variable'; readonly env: string; readonly values: readonly string[] }
@@ -40,6 +41,8 @@ export const usageMessage = (error: UsageError): string => {
       return `the global option ${error.flag} takes a ${error.type}, not '${error.text}'`
     case 'unlisted-global-option':
       return `the global option ${error.flag} takes one of ${listed(error.values)}, not '${error.text}'`
+    case 'misplaced-global-option':
+      return `${error.word} is a global option: put it before the command`
     case 'missing-variable':
       return `the environment variable ${error.env} is not set`
     case 'mistyped-variable':
