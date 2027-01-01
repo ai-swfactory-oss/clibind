@@ -42,8 +42,10 @@ const optionRow = (option: OpenCliOption): Row => ({
   ),
 })
 
+const wordLabel = ({ name, metadata }: OpenCliArgument): string => `${name}${repeatMark(metadata)}`
+
 const argumentRow = (argument: OpenCliArgument): Row => ({
-  label: bracketed(argument.name, argument.required),
+  label: bracketed(wordLabel(argument), argument.required),
   description: described(argument.description, argument.acceptedValues, argument.metadata),
 })
 
@@ -72,7 +74,7 @@ export const helpText = (template: OpenCliTemplate, words: readonly string[]): s
     ...path.slice(1),
     ...(commands.length > 0 ? ['<command>'] : []),
     '[options]',
-    ...positionals.map(argument => (argument.required ? `<${argument.name}>` : `[${argument.name}]`)),
+    ...positionals.map(argument => (argument.required ? `<${wordLabel(argument)}>` : `[${wordLabel(argument)}]`)),
   ]
   return `${[
     `Usage: ${usage.join(' ')}`,

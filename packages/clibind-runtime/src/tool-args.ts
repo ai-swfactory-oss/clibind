@@ -34,10 +34,11 @@ const wordsOf = (input: InputData, given: ToolInput): Result<Words, InvalidInput
     if (value) return ok({ ...NO_WORDS, options: [input.flag] })
     return ok({ ...NO_WORDS, options: input.negation.kind === 'flag' ? [input.negation.flag] : [] })
   }
-  if (input.kind === 'repeated-option' ? !isTypedList(input, value) : !isTypedValue(input, value))
-    return invalid(`the input ${name} is not of its type`)
+  const isOfType = input.kind === 'positional' || input.kind === 'option' ? isTypedValue(input, value) : isTypedList(input, value)
+  if (!isOfType) return invalid(`the input ${name} is not of its type`)
   const texts = textsOf(value)
-  if (input.kind !== 'positional') return ok({ ...NO_WORDS, options: texts.flatMap(text => [input.flag, text]) })
+  if (input.kind === 'option' || input.kind === 'repeated-option')
+    return ok({ ...NO_WORDS, options: texts.flatMap(text => [input.flag, text]) })
   if (texts.some(text => text.startsWith('-'))) return invalid(`the input ${name} starts with a dash, so it would be read as an option`)
   return ok({ ...NO_WORDS, positionals: texts })
 }

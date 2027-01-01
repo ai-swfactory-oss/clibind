@@ -62,7 +62,7 @@ The keys above an input are its field in what the operation takes. Below them, o
 
 An input of a command has a `flag` or a `position`, which counts from 1. `aliases` lists its other flags, such as `["-o"]` beside `"--output"`, for an input or a global, and messages name the `flag`. A value is the next word or follows an equals sign, as in `--output=out.txt`, and a switch takes none. A word right after an option that takes a value is always that value, even `--help`. An option given twice is a usage error.
 
-`strings`, `numbers` and `choices` make an option that may be repeated: `--label a --label b` gives `["a", "b"]`. Each value is checked on its own. With `"required": true`, at least one is needed. A global is not a list.
+`strings`, `numbers` and `choices` make an option that may be repeated: `--label a --label b` gives `["a", "b"]`. Each value is checked on its own. With a `position` in place of the `flag`, the list takes all the remaining words, so it must be the last positional: `copy a b c` gives `["a", "b", "c"]`, and words that start with a dash go after `--`. With `"required": true`, at least one is needed. A global is not a list.
 
 A word that is not in a choice is a usage error that lists the accepted ones, and upper and lower case matter.
 

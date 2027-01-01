@@ -16,7 +16,7 @@ CommandCall: type CommandCall<Sdk> = (sdk: Sdk) => Promise<Ending>;
 CommandData: interface CommandData { readonly words: readonly string[]; readonly operation: readonly string[]; readonly arguments: readonly string[]; readonly description: string; readonly hidden: boolean; readonly input: readonly InputData[]; readonly constants: readonly ConstantData[]; readonly output: OutputForm | StreamForm; readonly exits: Readonly<Record<string, number>>; }
 CommandDefinition: interface CommandDefinition<I extends CommandInputs, T, F extends CommandFailure> { readonly words: readonly string[]; readonly input: I; readonly output: OutputFormOf<T>; readonly exits: readonly FailureExit<F['kind']>[]; }
 CommandFailure: interface CommandFailure { readonly kind: string; readonly message: string; }
-CommandInput: type CommandInput = PositionalInput | OptionInput | RepeatedOptionInput | SwitchInput;
+CommandInput: type CommandInput = PositionalInput | RepeatedPositionalInput | OptionInput | RepeatedOptionInput | SwitchInput;
 CommandInputs: type CommandInputs = Readonly<Record<string, CommandInput>>;
 CommandUsageError: type CommandUsageError = { readonly flag: string; readonly kind: 'missing-option'; } | { readonly flag: string; readonly kind: 'option-without-value'; } | { readonly flag: string; readonly kind: 'option-given-twice'; } | { readonly flag: string; readonly kind: 'switch-with-value'; } | { readonly flag: string; readonly kind: 'unknown-option'; } | { readonly flag: string; readonly kind: 'mistyped-option'; readonly text: string; readonly type: ScalarType; } | { readonly flag: string; readonly kind: 'unlisted-option'; readonly text: string; readonly values: readonly string[]; } | { readonly kind: 'missing-argument'; readonly name: string; } | { readonly kind: 'mistyped-argument'; readonly name: string; readonly text: string; readonly type: ScalarType; } | { readonly kind: 'unlisted-argument'; readonly name: string; readonly text: string; readonly values: readonly string[]; } | { readonly kind: 'unexpected-arguments'; readonly words: readonly string[]; } | { readonly kind: 'unreadable-input'; };
 ConfigFrom: type ConfigFrom<D> = D extends { readonly globals: infer G; } ? ValueOf<G> : object;
@@ -40,9 +40,9 @@ GlobalInput: type GlobalInput = GlobalOptionInput | GlobalSwitchInput | Environm
 GlobalInputs: type GlobalInputs = Readonly<Record<string, GlobalInput>>;
 GlobalOptionInput: type GlobalOptionInput = TypedInput & Flagged & { readonly env: string; readonly kind: 'option'; };
 GlobalSwitchInput: interface GlobalSwitchInput extends Switch { readonly kind: 'switch'; readonly env: string; }
-InputData: type InputData = (PositionalInput | OptionInput | RepeatedOptionInput | SwitchInput) & Described & Hideable;
+InputData: type InputData = (PositionalInput | RepeatedPositionalInput | OptionInput | RepeatedOptionInput | SwitchInput) & Described & Hideable;
 InputType: type InputType = ScalarType | ChoiceType;
-InputValueOf: type InputValueOf<A extends CommandInput> = A extends RepeatedOptionInput ? readonly ValueOfType<A['type']>[] : A extends TypedInput ? TypedValueOf<A> : boolean;
+InputValueOf: type InputValueOf<A extends CommandInput> = A extends RepeatedOptionInput | RepeatedPositionalInput ? readonly ValueOfType<A['type']>[] : A extends TypedInput ? TypedValueOf<A> : boolean;
 InputValues: type InputValues<I extends CommandInputs> = { readonly [K in keyof I]: InputValueOf<I[K]>; };
 InvalidCli: interface InvalidCli { readonly kind: 'invalid-cli'; readonly issues: readonly string[]; readonly message: string; }
 InvalidInput: interface InvalidInput { readonly kind: 'invalid-input'; readonly message: string; }
@@ -82,6 +82,7 @@ PorcelainResult: interface PorcelainResult { readonly parser: 'porcelain-v2'; re
 PositionalInput: type PositionalInput = TypedInput & { readonly kind: 'positional'; };
 Presence: type Presence<T> = { readonly kind: 'required'; } | { readonly kind: 'defaulted'; readonly value: T; } | { readonly kind: 'optional'; };
 RepeatedOptionInput: type RepeatedOptionInput = ListInput & Flagged & { readonly kind: 'repeated-option'; };
+RepeatedPositionalInput: type RepeatedPositionalInput = ListInput & { readonly kind: 'repeated-positional'; };
 Report: type Report = (message: string) => void;
 ScalarOf: type ScalarOf<T extends ScalarType> = T extends 'number' ? number : string;
 ScalarType: type ScalarType = 'string' | 'number';

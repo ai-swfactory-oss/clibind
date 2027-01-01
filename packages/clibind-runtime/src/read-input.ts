@@ -35,7 +35,6 @@ const placeIssues = (path: readonly string[], isArgument: boolean, field: Field)
         [field.env !== '', 'An input of a command is not read from the environment'],
         [(field.flag === '') === (field.position === 0), 'An input has either a flag or a position'],
         [field.kind === 'switch' && field.position !== 0, 'A switch has a flag'],
-        [field.kind === 'list' && field.position !== 0, 'A list has a flag'],
         [isArgument && field.name === '', 'An input that is a whole argument needs a name'],
         [!isArgument && field.name !== '', 'Only an input that is a whole argument has a name'],
       ])
@@ -45,7 +44,10 @@ const inputOf = (path: readonly string[], field: TypedField | ListField | Switch
   const described = { field: path, description, hidden }
   if (field.kind === 'switch')
     return { position, input: { kind: 'switch', flag, aliases, default: field.default, negation: field.negation, ...described } }
-  if (field.kind === 'list') return { position, input: { kind: 'repeated-option', flag, aliases, ...field.input, ...described } }
+  if (field.kind === 'list')
+    return position === 0
+      ? { position, input: { kind: 'repeated-option', flag, aliases, ...field.input, ...described } }
+      : { position, input: { kind: 'repeated-positional', ...field.input, ...described } }
   return position === 0
     ? { position, input: { kind: 'option', flag, aliases, ...field.input, ...described } }
     : { position, input: { kind: 'positional', ...field.input, ...described } }

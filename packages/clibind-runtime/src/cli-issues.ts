@@ -20,6 +20,7 @@ interface OwnedFlag {
 const inputFlags = (input: InputData | GlobalData): readonly string[] => {
   switch (input.kind) {
     case 'positional':
+    case 'repeated-positional':
     case 'environment':
       return []
     case 'option':
@@ -60,8 +61,12 @@ const argumentIssues = (command: CommandData): readonly string[] =>
   repeated(command.arguments).map(name => `${labelOf(command)} names the argument ${name} twice`)
 
 const orderIssues = (command: CommandData): readonly string[] => {
-  const positionals = command.input.flatMap(input => (input.kind === 'positional' ? [input] : []))
-  return positionals.flatMap(({ field, presence }, index) => {
+  const positionals = command.input.flatMap(input => (input.kind === 'positional' || input.kind === 'repeated-positional' ? [input] : []))
+  const early = positionals.slice(0, -1).filter(({ kind }) => kind === 'repeated-positional')
+  const listIssues = early.map(
+    ({ field }) => `${labelOf(command)} takes the remaining words as ${field.join('.')}, which must be its last positional`,
+  )
+  const skipIssues = positionals.flatMap(({ field, presence }, index) => {
     if (presence.kind !== 'required') return []
     const skippable = positionals.slice(0, index).filter(earlier => earlier.presence.kind !== 'required')
     return skippable
@@ -70,11 +75,12 @@ const orderIssues = (command: CommandData): readonly string[] => {
         earlier => `${labelOf(command)} requires the positional ${field.join('.')} after ${earlier.field.join('.')}, which may be left out`,
       )
   })
+  return [...listIssues, ...skipIssues]
 }
 
 const positionalIssues = (command: CommandData): readonly string[] =>
   command.input
-    .filter(({ kind }) => isRoot(command) && kind === 'positional')
+    .filter(({ kind }) => isRoot(command) && (kind === 'positional' || kind === 'repeated-positional'))
     .map(({ field }) => `${labelOf(command)} takes the positional ${field.join('.')}, which a mistyped command would fill`)
 
 const groupsAbove = (command: CommandData): readonly string[] =>

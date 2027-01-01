@@ -154,6 +154,37 @@ describe('a CLI whose parts do not fit together', () => {
     ).toStrictEqual(['the globals use the flag --account for both the global account and the global region'])
   })
 
+  it('a list before another positional is refused naming its field', () => {
+    expect(
+      cliIssues({
+        ...CALLS,
+        commands: [
+          {
+            ...LIST,
+            input: [
+              {
+                kind: 'repeated-positional',
+                field: ['files'],
+                type: 'string',
+                presence: { kind: 'required' },
+                description: 'The files.',
+                hidden: false,
+              },
+              {
+                kind: 'positional',
+                field: ['target'],
+                type: 'string',
+                presence: { kind: 'required' },
+                description: 'The folder.',
+                hidden: false,
+              },
+            ],
+          },
+        ],
+      }),
+    ).toStrictEqual(["the command 'calls list' takes the remaining words as files, which must be its last positional"])
+  })
+
   it('a required positional after an optional or a defaulted one is refused naming both', () => {
     expect(
       cliIssues({
@@ -256,6 +287,31 @@ describe('a CLI whose parts do not fit together', () => {
         ],
       }),
     ).toStrictEqual(['the command with no words takes the positional id, which a mistyped command would fill'])
+  })
+
+  it('a command with no words and a positional that takes the remaining words is refused naming it', () => {
+    expect(
+      cliIssues({
+        ...CALLS,
+        commands: [
+          ...CALLS.commands,
+          {
+            ...LIST,
+            words: [],
+            input: [
+              {
+                kind: 'repeated-positional',
+                field: ['files'],
+                type: 'string',
+                presence: { kind: 'optional' },
+                description: 'The files.',
+                hidden: false,
+              },
+            ],
+          },
+        ],
+      }),
+    ).toStrictEqual(['the command with no words takes the positional files, which a mistyped command would fill'])
   })
 
   it('a command with no words and a flag of a global is refused naming both', () => {
