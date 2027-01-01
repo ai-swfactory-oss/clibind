@@ -11,6 +11,7 @@ import {
 } from './ending'
 import { flagWordOf, type OptionGiven, type SwitchGiven } from './flag-word'
 import { firstOf, type Found } from './found'
+import { type Env, type InputSource, sourceOf, textIn } from './input-source'
 import { isTypedList, isTypedValue } from './is-typed-value'
 import { END_OF_OPTIONS } from './scalar'
 import { switchedBy } from './switch'
@@ -26,11 +27,11 @@ import {
   typedValueOf,
   type ValueOfType,
 } from './typed-value'
-import type { CommandUsageError } from './usage'
+import type { CommandUsageError, VariableUsageError } from './usage'
 
 export type PositionalInput = TypedInput & { readonly kind: 'positional' }
 
-export type OptionInput = TypedInput & Flagged & { readonly kind: 'option' }
+export type OptionInput = TypedInput & Flagged & { readonly kind: 'option'; readonly env: readonly string[] }
 
 export type RepeatedOptionInput = ListInput & Flagged & { readonly kind: 'repeated-option' }
 
@@ -63,7 +64,7 @@ export type CommandCall<Sdk> = (sdk: Sdk, printing: Printing) => Promise<Ending>
 
 export interface Command<Sdk> {
   readonly words: readonly string[]
-  readonly prepare: (words: readonly string[]) => Result<CommandCall<Sdk>, CommandUsageError>
+  readonly prepare: (words: readonly string[], env: Env) => Result<CommandCall<Sdk>, CommandUsageError>
 }
 
 export type DefineCommand<Sdk> = <const I extends CommandInputs, T, F extends CommandFailure>(
@@ -147,19 +148,36 @@ const optionError =
     }
   }
 
+const variableError = (env: string, error: Exclude<InputError, { readonly kind: 'missing' }>): VariableUsageError =>
+  error.kind === 'mistyped'
+    ? { kind: 'mistyped-variable', env, type: error.type }
+    : { kind: 'unlisted-variable', env, values: error.values }
+
+const missingOption = ({ flag, env }: OptionInput): CommandUsageError =>
+  env.length === 0 ? { kind: 'missing-option', flag } : { kind: 'unset-option', flag, env }
+
+const sourceError =
+  (input: OptionInput, source: InputSource) =>
+  (error: InputError): CommandUsageError => {
+    if (error.kind === 'missing') return missingOption(input)
+    return source.kind === 'variable-text' ? variableError(source.name, error) : optionError(input.flag)(error)
+  }
+
 const textsOf = (flag: string, options: readonly OptionGiven[]): readonly string[] =>
   options.filter(option => option.flag === flag).map(({ text }) => text)
 
-const readOption = (input: OptionInput, texts: readonly string[]): Result<TypedValue, CommandUsageError> =>
-  texts.length > 1
-    ? err({ kind: 'option-given-twice', flag: input.flag })
-    : mapErr(optionError(input.flag))(typedValueOf(input, firstOf(texts)))
+const readOption = (input: OptionInput, texts: readonly string[], env: Env): Result<TypedValue, CommandUsageError> => {
+  if (texts.length > 1) return err({ kind: 'option-given-twice', flag: input.flag })
+  const source = sourceOf(input.env, texts, env)
+  return mapErr(sourceError(input, source))(typedValueOf(input, textIn(source)))
+}
 
 const readInput = (
   name: string,
   input: CommandInput,
   remaining: readonly string[],
   read: ReadWords,
+  env: Env,
 ): Result<InputValue, CommandUsageError> => {
   switch (input.kind) {
     case 'positional':
@@ -167,7 +185,7 @@ const readInput = (
     case 'repeated-positional':
       return mapErr(argumentError(name))(typedListOf(input, remaining))
     case 'option':
-      return readOption(input, textsOf(input.flag, read.options))
+      return readOption(input, textsOf(input.flag, read.options), env)
     case 'repeated-option':
       return mapErr(optionError(input.flag))(typedListOf(input, textsOf(input.flag, read.options)))
     case 'switch': {
@@ -179,7 +197,11 @@ const readInput = (
 
 const isPositional = ({ kind }: CommandInput): boolean => kind === 'positional' || kind === 'repeated-positional'
 
-export const readInputs = <I extends CommandInputs>(inputs: I, words: readonly string[]): Result<InputValues<I>, CommandUsageError> => {
+export const readInputs = <I extends CommandInputs>(
+  inputs: I,
+  words: readonly string[],
+  env: Env,
+): Result<InputValues<I>, CommandUsageError> => {
   const read = readWords(inputs, words)
   if (!read.ok) return read
   const { positionals } = read.value
@@ -190,7 +212,7 @@ export const readInputs = <I extends CommandInputs>(inputs: I, words: readonly s
   const values: Record<string, InputValue> = {}
   for (const [name, input] of Object.entries(inputs)) {
     const remaining = positionals.filter((_, index) => index >= names.indexOf(name))
-    const value = readInput(name, input, remaining, read.value)
+    const value = readInput(name, input, remaining, read.value, env)
     if (!value.ok) return value
     values[name] = value.value
   }
@@ -202,8 +224,8 @@ export const createCommand = <Sdk, const I extends CommandInputs, T, F extends C
   run: (sdk: Sdk, input: InputValues<I>) => Promise<Result<T, F>>,
 ): Command<Sdk> => ({
   words: definition.words,
-  prepare: words => {
-    const input = readInputs(definition.input, words)
+  prepare: (words, env) => {
+    const input = readInputs(definition.input, words, env)
     if (!input.ok) return input
     return ok(async (sdk: Sdk, printing: Printing) => {
       const result = await run(sdk, input.value)

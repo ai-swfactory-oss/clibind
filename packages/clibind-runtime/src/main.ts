@@ -6,8 +6,9 @@ import type { Terminal, TerminalStream } from '@ai-swfactory-oss/terminal'
 import { type Command, commandFor, createCommand, type DefineCommand } from './command'
 import { type CommandFailure, type Ending, EXIT_BROKEN_PIPE, failed, printed, type Printing, usageEnding, usageHelp } from './ending'
 import { firstOf, type Found } from './found'
-import { type ConfigOf, type Env, type GlobalInputs, isGlobalFlag, readGlobals } from './globals'
+import { type ConfigOf, type GlobalInputs, isGlobalFlag, readGlobals } from './globals'
 import { helpText } from './help'
+import type { Env } from './input-source'
 import { type JsonSwitch, readJsonSwitch } from './json-switch'
 import { type OpenCliTemplate, openCliText } from './opencli'
 import { createOwnVersionReader, type OwnVersion, type OwnVersionRequest } from './own-version'
@@ -122,7 +123,7 @@ const run = async <G extends GlobalInputs, Sdk, F extends CommandFailure>(
   )
   if (matched.kind === 'not-found' || isMistyped(matched.value.words, rest)) return unmatchedEnding(input, rest)
   const command = matched.value
-  const call = mapErr(placed(input.globals, command.words, rest))(command.prepare(rest.slice(command.words.length)))
+  const call = mapErr(placed(input.globals, command.words, rest))(command.prepare(rest.slice(command.words.length), input.env))
   if (!call.ok) return usageEnding(usageMessage(call.error))
   if (!config.ok) return usageEnding(usageMessage(config.error))
   const sdk = createSdk(config.value, report)

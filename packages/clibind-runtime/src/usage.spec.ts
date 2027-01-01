@@ -24,11 +24,11 @@ describe('the message of a word outside a choice', () => {
 
 describe('the message of a usage error', () => {
   it('the message for a missing environment global names its variable and no flag', () => {
-    expect(usageMessage({ kind: 'missing-variable', env: 'CALLS_TOKEN' })).toBe('the environment variable CALLS_TOKEN is not set')
+    expect(usageMessage({ kind: 'missing-variable', env: ['CALLS_TOKEN'] })).toBe('the environment variable CALLS_TOKEN is not set')
   })
 
   it('the message for a missing global option names its flag and its variable', () => {
-    expect(usageMessage({ kind: 'missing-global-option', flag: '--account', env: 'CALLS_ACCOUNT' })).toBe(
+    expect(usageMessage({ kind: 'missing-global-option', flag: '--account', env: ['CALLS_ACCOUNT'] })).toBe(
       'the global option --account is missing: pass --account or set CALLS_ACCOUNT',
     )
   })
@@ -58,6 +58,12 @@ describe('the message of a usage error', () => {
   it('the message for a variable outside a choice lists the accepted words and not its value', () => {
     expect(usageMessage({ kind: 'unlisted-variable', env: 'CALLS_REGION', values: ['north', 'south'] })).toBe(
       "the environment variable CALLS_REGION does not hold one of 'north', 'south'",
+    )
+  })
+
+  it('the message for a missing option that names a variable says how to give it', () => {
+    expect(usageMessage({ kind: 'unset-option', flag: '--region', env: ['CALLS_REGION'] })).toBe(
+      'the option --region is missing: pass --region or set CALLS_REGION',
     )
   })
 
