@@ -129,7 +129,7 @@ Text that is not valid JSON is a usage error, `stdin is not valid JSON`, and no 
 
 Stdin is read until it ends, as UTF-8, and there is no limit on its size. At a terminal it ends when the user ends the input. It is read after the words, the globals and the config are accepted, and only when a command needs it. A global is never read from stdin.
 
-When an operation takes several arguments, the first keys of `input` are their places, `"0"`, `"1"` and so on. An input that is a whole argument has a `name`, which the help prints.
+When an operation takes several arguments, the first keys of `input` are their places, `"0"`, `"1"` and so on. An input that is a whole argument has a `name`, which the help prints. One that is the whole of stdin needs none.
 
 A command or an input with `"hidden": true` still works, but `--help` leaves it out, and the OpenCLI document marks it. A group is hidden when all of its commands are. A required input cannot be hidden.
 
