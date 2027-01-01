@@ -3,7 +3,7 @@ import { EXIT_FAILURE } from '@ai-swfactory-oss/process'
 
 import type { Checked, ConfigFrom } from './checked-data'
 import type { CliData, CommandData } from './cli-data'
-import type { CommandInputs, InputValues } from './command'
+import type { Command, CommandInputs, InputValues } from './command'
 import type { CommandExit, CommandFailure } from './ending'
 import { failureCodeOf } from './failure-code'
 import { fieldsOf, type Fill } from './filled'
@@ -21,6 +21,8 @@ import { readCli } from './read-cli'
 export interface CliInput {
   readonly argv: readonly string[]
   readonly env: Env
+  readonly stdinIsTerminal: boolean | undefined
+  readonly stdoutIsTerminal: boolean | undefined
   readonly versionFrom: OwnVersionRequest
 }
 
@@ -104,6 +106,14 @@ const commandArgument =
     )
   }
 
+const refusedWithoutTerminal = <Sdk>(command: Command<Sdk>): Command<Sdk> => ({
+  ...command,
+  prepare: (words, env) => {
+    const call = command.prepare(words, env)
+    return call.ok ? err({ kind: 'missing-terminal', words: command.words }) : call
+  },
+})
+
 const isConfig = <D extends FileObject>(cli: CliData, config: Fields): config is Fields & ConfigFrom<D> =>
   cli.globals.every(({ field }) => field.slice(0, 1).every(name => Object.hasOwn(config, name)))
 
@@ -114,7 +124,7 @@ const refuse = async ({ terminal, process }: ClibindRuntimePorts, message: strin
 
 export const createCliRunner = ({ ports }: ClibindRuntimeOptions): CliRunner => ({
   runCli: async <const D extends FileObject, Sdk, F extends CommandFailure>(
-    { argv, env, versionFrom }: CliInput,
+    { argv, env, stdinIsTerminal, stdoutIsTerminal, versionFrom }: CliInput,
     data: D & Checked<D, Sdk>,
     create: (config: ConfigFrom<D>, report: Report) => Result<Sdk, F>,
   ): Promise<void> => {
@@ -122,6 +132,7 @@ export const createCliRunner = ({ ports }: ClibindRuntimeOptions): CliRunner => 
     if (!read.ok) return refuse(ports, read.error.message)
     const cli = read.value
     const globals: GlobalInputs = named(cli.globals)
+    const hasTerminal = stdinIsTerminal === true && stdoutIsTerminal === true
     await createClibindRuntime({ ports }).main(
       { argv, env, versionFrom, opencli: openCliOf(cli), globals, jsonSwitch: cli.jsonSwitch },
       (values, report): Result<Sdk, F | UnfilledConfig> => {
@@ -130,7 +141,10 @@ export const createCliRunner = ({ ports }: ClibindRuntimeOptions): CliRunner => 
           ? create(config, report)
           : err({ kind: 'unfilled-config', message: 'the globals do not fill the config' })
       },
-      ...cli.commands.map(command => commandArgument<Sdk, F>(command)),
+      ...cli.commands.map((entry): CommandArgument<Sdk> => {
+        const argument = commandArgument<Sdk, F>(entry)
+        return entry.needsTerminal && !hasTerminal ? (command, stream) => refusedWithoutTerminal(argument(command, stream)) : argument
+      }),
     )
   },
 })

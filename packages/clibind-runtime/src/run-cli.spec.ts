@@ -13,7 +13,12 @@ const { files } = INSTALLED
 
 const OPEN: TerminalState = { input: '', output: [], closed: [], writes: { kind: 'immediate' } }
 
-const INPUT = { env: { CALLS_ACCOUNT: 'acme' }, versionFrom: { packageName: 'calls', fromPath: 'calls/dist/cli.js' } }
+const INPUT = {
+  env: { CALLS_ACCOUNT: 'acme' },
+  stdinIsTerminal: true,
+  stdoutIsTerminal: true,
+  versionFrom: { packageName: 'calls', fromPath: 'calls/dist/cli.js' },
+}
 
 const DATA = {
   name: 'calls',
@@ -816,6 +821,225 @@ describe('a command that has no words and the json switch', () => {
   })
 
   it('a command whose key is empty takes the json switch before and after its own options', () => {
+    expect(terminal.state().output).toMatchObject([{ text: '{"since":{"kind":"given","value":"monday"},"until":{"kind":"absent"}}\n' }])
+  })
+
+  it('exits 0', () => {
+    expect(process.state().exitCodes).toStrictEqual([0])
+  })
+})
+
+const EDITOR = {
+  name: 'notes',
+  description: 'Edits notes.',
+  commands: {
+    call: {
+      edit: {
+        description: 'Edits one day.',
+        input: { ok: { constant: { value: true as const } }, value: { day: { string: { position: 1, description: 'Which day.' } } } },
+        terminal: { required: {} },
+      },
+    },
+  },
+}
+
+const EDIT_HELP = `Usage: notes edit [options] <day>
+
+Edits one day. Needs a terminal.
+
+Arguments:
+  day  Which day.
+
+Global options:
+  -h, --help  Print this help.
+  --version   Print the version.
+  --opencli   Print the OpenCLI document.
+
+Exit codes:
+  0    success
+  1    failed
+  64   usage
+  141  broken-pipe
+`
+
+describe('a command that requires a terminal, with stdin that is not one', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess({ exitCodes: [] })
+    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+      { ...INPUT, argv: ['edit', 'monday'], stdinIsTerminal: false },
+      EDITOR,
+      () => ({ ok: false, error: { kind: 'closed', message: 'the sdk was created' } }),
+    )
+  })
+
+  it('a command that requires a terminal is refused naming the command when stdin is not one', () => {
+    expect(terminal.state().output).toMatchObject([{ text: "the command 'edit' needs a terminal: stdin and stdout must both be one\n" }])
+  })
+
+  it('exits 64', () => {
+    expect(process.state().exitCodes).toStrictEqual([64])
+  })
+})
+
+describe('a command that requires a terminal, with stdout that is not one', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess({ exitCodes: [] })
+    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+      { ...INPUT, argv: ['edit', 'monday'], stdoutIsTerminal: false },
+      EDITOR,
+      () => ({ ok: false, error: { kind: 'closed', message: 'the sdk was created' } }),
+    )
+  })
+
+  it('a command that requires a terminal is refused when stdout is not one', () => {
+    expect(terminal.state().output).toMatchObject([{ text: "the command 'edit' needs a terminal: stdin and stdout must both be one\n" }])
+  })
+
+  it('exits 64', () => {
+    expect(process.state().exitCodes).toStrictEqual([64])
+  })
+})
+
+describe('a command that requires a terminal, with stdin that is not known', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess({ exitCodes: [] })
+    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+      { ...INPUT, argv: ['edit', 'monday'], stdinIsTerminal: undefined },
+      EDITOR,
+      () => ({ ok: false, error: { kind: 'closed', message: 'the sdk was created' } }),
+    )
+  })
+
+  it('a command that requires a terminal is refused when it is not known whether stdin is one', () => {
+    expect(terminal.state().output).toMatchObject([{ text: "the command 'edit' needs a terminal: stdin and stdout must both be one\n" }])
+  })
+
+  it('exits 64', () => {
+    expect(process.state().exitCodes).toStrictEqual([64])
+  })
+})
+
+describe('a command that requires a terminal, with both terminals', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess({ exitCodes: [] })
+    await createCliRunner({ ports: { terminal, process, files } }).runCli({ ...INPUT, argv: ['edit', 'monday'] }, EDITOR, () => ({
+      ok: true,
+      value: CALL,
+    }))
+  })
+
+  it('a command that requires a terminal runs when stdin and stdout are terminals', () => {
+    expect(terminal.state().output).toMatchObject([{ text: '{"day":"monday"}\n' }])
+  })
+
+  it('exits 0', () => {
+    expect(process.state().exitCodes).toStrictEqual([0])
+  })
+})
+
+describe('a command that requires a terminal and lacks an argument, with no terminal', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess({ exitCodes: [] })
+    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+      { ...INPUT, argv: ['edit'], stdinIsTerminal: false },
+      EDITOR,
+      () => ({ ok: false, error: { kind: 'closed', message: 'the sdk was created' } }),
+    )
+  })
+
+  it('a command that requires a terminal says first what is wrong with its input', () => {
+    expect(terminal.state().output).toMatchObject([{ text: 'the argument <day> is missing\n' }])
+  })
+
+  it('exits 64', () => {
+    expect(process.state().exitCodes).toStrictEqual([64])
+  })
+})
+
+describe('a command that requires a terminal, with the json switch and no terminal', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess({ exitCodes: [] })
+    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+      { ...INPUT, argv: ['edit', 'monday', '--json'], stdinIsTerminal: false },
+      { ...EDITOR, jsonSwitch: { flag: '--json', description: 'Print JSON.' } },
+      () => ({ ok: false, error: { kind: 'closed', message: 'the sdk was created' } }),
+    )
+  })
+
+  it('with the json switch the refusal of a command that requires a terminal is json', () => {
+    expect(terminal.state().output).toMatchObject([
+      {
+        text: '{"error":{"kind":"missing-terminal","message":"the command \'edit\' needs a terminal: stdin and stdout must both be one"}}\n',
+      },
+    ])
+  })
+
+  it('exits 64', () => {
+    expect(process.state().exitCodes).toStrictEqual([64])
+  })
+})
+
+describe('the help of a command that requires a terminal', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess({ exitCodes: [] })
+    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+      { ...INPUT, argv: ['edit', '--help'], stdinIsTerminal: false, stdoutIsTerminal: false },
+      EDITOR,
+      () => ({ ok: false, error: { kind: 'closed', message: 'the sdk was created' } }),
+    )
+  })
+
+  it('the help of a command that requires a terminal is printed without one and says so', () => {
+    expect(terminal.state().output).toMatchObject([{ text: EDIT_HELP }])
+  })
+
+  it('exits 0', () => {
+    expect(process.state().exitCodes).toStrictEqual([0])
+  })
+})
+
+describe('a command with no words that requires a terminal, with no terminal', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess({ exitCodes: [] })
+    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+      { ...INPUT, argv: ['--since', 'monday'], stdoutIsTerminal: false },
+      {
+        ...SESSION_DATA,
+        commands: { ping: { '': { ...SESSION_DATA.commands.ping[''], terminal: { required: {} } } } },
+      },
+      () => ({ ok: false, error: { kind: 'closed', message: 'the sdk was created' } }),
+    )
+  })
+
+  it('a command with no words that requires a terminal is refused without one', () => {
+    expect(terminal.state().output).toMatchObject([{ text: 'this command needs a terminal: stdin and stdout must both be one\n' }])
+  })
+
+  it('exits 64', () => {
+    expect(process.state().exitCodes).toStrictEqual([64])
+  })
+})
+
+describe('a command that does not require a terminal, with no terminal', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess({ exitCodes: [] })
+    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+      { ...INPUT, argv: ['--since', 'monday'], stdinIsTerminal: false, stdoutIsTerminal: false },
+      SESSION_DATA,
+      () => ({ ok: true, value: PING }),
+    )
+  })
+
+  it('a command that does not require a terminal runs without one', () => {
     expect(terminal.state().output).toMatchObject([{ text: '{"since":{"kind":"given","value":"monday"},"until":{"kind":"absent"}}\n' }])
   })
 

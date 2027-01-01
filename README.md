@@ -65,6 +65,14 @@ Three more keys choose exit codes. Every code is an integer from 0 to 125, and 0
 
 An `exit-code` command exits 1 when its result is `false`, and 0 for any other result that `resultExits` does not list.
 
+A command that only makes sense for a person, such as one that opens an editor, can require a terminal:
+
+```json
+{ "description": "Opens the editor.", "terminal": { "required": {} } }
+```
+
+When stdin or stdout is not a terminal, such as in a pipe or a CI job, the command is refused as a usage error before the SDK is created. Its `--help` still works and says that the command needs a terminal.
+
 `groups` describes each group of commands. A CLI called with no command, or with only the words of a group, writes the help of that level to stderr and exits 64.
 
 One command can have no words, and its key is the empty string. The CLI runs it when it is called with no command:
@@ -142,12 +150,16 @@ await createCliRunner({ ports }).runCli(
   {
     argv: process.argv.slice(2),
     env: process.env,
+    stdinIsTerminal: process.stdin.isTTY,
+    stdoutIsTerminal: process.stdout.isTTY,
     versionFrom: { packageName: 'calls', fromPath: import.meta.filename.slice(1) },
   },
   data,
   config => createCalls(config),
 )
 ```
+
+`isTTY` is `undefined` when the stream is not a terminal, and the runtime takes that as no terminal.
 
 `create` also passes the adapters of the ports that the SDK takes, such as `http` and `random`:
 

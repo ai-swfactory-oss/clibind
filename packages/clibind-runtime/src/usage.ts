@@ -31,6 +31,7 @@ export type CommandUsageError =
   | { readonly kind: 'unlisted-argument'; readonly name: string; readonly values: readonly string[]; readonly text: string }
   | { readonly kind: 'unexpected-arguments'; readonly words: readonly string[] }
   | { readonly kind: 'unreadable-input' }
+  | { readonly kind: 'missing-terminal'; readonly words: readonly string[] }
 
 export type UsageError =
   | GlobalUsageError
@@ -92,6 +93,8 @@ export const usageMessage = (error: UsageError): string => {
       return `the argument '${error.words.join(' ')}' is unexpected`
     case 'unreadable-input':
       return 'the input could not be read'
+    case 'missing-terminal':
+      return `${error.words.length === 0 ? 'this command' : `the command '${error.words.join(' ')}'`} needs a terminal: stdin and stdout must both be one`
     case 'missing-command':
       return error.words.length === 0 ? 'no command is given' : `no command is given after '${error.words.join(' ')}'`
     case 'unknown-command':

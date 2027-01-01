@@ -162,7 +162,17 @@ type CheckedReturn<C, R, L extends string> =
       ? CheckedResult<C, T, F, L>
       : `${L} does not return a result`
 
-type CheckedCommand<C, A, R, L extends string> = [UnknownIn<InputOf<C>, A>] extends [never]
+type TerminalRefusal<C, L extends string> = C extends { readonly terminal: infer X }
+  ? X extends { readonly required: object }
+    ? [Exclude<Keys<X>, 'required'>] extends [never]
+      ? never
+      : `the terminal of ${L} takes the one key required`
+    : `the terminal of ${L} takes the one key required`
+  : never
+
+type CheckedCommand<C, A, R, L extends string> = [TerminalRefusal<C, L>] extends [never] ? CheckedCall<C, A, R, L> : TerminalRefusal<C, L>
+
+type CheckedCall<C, A, R, L extends string> = [UnknownIn<InputOf<C>, A>] extends [never]
   ? ArgumentsOf<InputOf<C>> extends A
     ? CheckedReturn<C, R, L>
     : `the input does not fill what ${L} takes`
