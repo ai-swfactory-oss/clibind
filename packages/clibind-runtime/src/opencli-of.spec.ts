@@ -802,6 +802,47 @@ describe('the OpenCLI document of a CLI', () => {
     })
   })
 
+  it('the opencli document marks the exit codes of the root command on the root', () => {
+    expect(
+      openCliOf({
+        ...CALLS,
+        commands: [
+          ...CALLS.commands,
+          {
+            ...BY_STATE,
+            words: [],
+            exits: { closed: 7 },
+            resultExits: [{ field: ['found'], value: 'false', code: 1, description: 'No call was found.' }],
+            usageExit: 2,
+            defectExit: 3,
+          },
+        ],
+      }),
+    ).toMatchObject({
+      command: {
+        metadata: [
+          {
+            name: 'root-command',
+            value: [
+              { code: 0, description: 'success' },
+              { code: 1, description: 'failed, No call was found.' },
+              { code: 2, description: 'usage' },
+              { code: 3, description: 'defect' },
+              { code: 7, description: 'closed' },
+              { code: 141, description: 'broken-pipe' },
+            ],
+          },
+        ],
+      },
+    })
+  })
+
+  it('a hidden root command marks no exit codes on the root', () => {
+    expect(openCliOf({ ...CALLS, commands: [...CALLS.commands, { ...BY_STATE, words: [], hidden: true }] })).toMatchObject({
+      command: { metadata: [] },
+    })
+  })
+
   it('a positional that takes the remaining words is marked as repeatable', () => {
     expect(
       openCliOf({

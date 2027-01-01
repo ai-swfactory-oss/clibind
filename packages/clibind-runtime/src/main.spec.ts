@@ -851,6 +851,29 @@ const TEXT_COMMANDS: readonly CommandArgument<Account>[] = [
     }),
 ]
 
+const TOPIC_COMMANDS: readonly CommandArgument<Account>[] = [
+  command =>
+    command(
+      {
+        words: ['notes'],
+        input: { topic: { kind: 'option', flag: '--topic', aliases: [], env: [], type: 'string', presence: { kind: 'optional' } } },
+        output: 'json',
+        exits: [],
+      },
+      (_, input) => Promise.resolve({ ok: true, value: input.topic }),
+    ),
+  command =>
+    command(
+      {
+        words: [],
+        input: { topic: { kind: 'option', flag: '--topic', aliases: [], env: [], type: 'string', presence: { kind: 'optional' } } },
+        output: 'json',
+        exits: [],
+      },
+      (_, input) => Promise.resolve({ ok: true, value: input.topic }),
+    ),
+]
+
 describe('main with a text form and the json switch', () => {
   describe('a text form', () => {
     beforeAll(async () => {
@@ -1034,6 +1057,66 @@ describe('main with a usage error and the json switch', () => {
       expect(terminal.state().output).toStrictEqual([
         { stream: 'stderr', text: '{"error":{"kind":"missing-argument","message":"the argument <id> is missing"}}\n' },
       ])
+    })
+  })
+
+  describe('the json switch with a value before the command words', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...TEXT, argv: ['--json=1', 'calls', 'list'] },
+        config => ({ ok: true, value: config }),
+        ...TEXT_COMMANDS,
+      )
+    })
+
+    it('the json switch with a value before the command words is refused naming the switch', () => {
+      expect(terminal.state().output).toStrictEqual([{ stream: 'stderr', text: 'the global switch --json takes no value\n' }])
+    })
+
+    it('exits 64', () => {
+      expect(process.state().exitCodes).toStrictEqual([64])
+    })
+  })
+
+  describe('the json switch with a value after the command words', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...TEXT, argv: ['calls', 'list', '--json=1'] },
+        config => ({ ok: true, value: config }),
+        ...TEXT_COMMANDS,
+      )
+    })
+
+    it('the json switch with a value after the command words is refused naming the switch', () => {
+      expect(terminal.state().output).toStrictEqual([{ stream: 'stderr', text: 'the global switch --json takes no value\n' }])
+    })
+
+    it('exits 64', () => {
+      expect(process.state().exitCodes).toStrictEqual([64])
+    })
+  })
+
+  describe('the json switch with a value and no command words', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...TEXT, argv: ['--json=1'] },
+        config => ({ ok: true, value: config }),
+        ...TEXT_COMMANDS,
+      )
+    })
+
+    it('the json switch with a value and no command words is refused naming the switch', () => {
+      expect(terminal.state().output).toStrictEqual([{ stream: 'stderr', text: 'the global switch --json takes no value\n' }])
+    })
+
+    it('exits 64', () => {
+      expect(process.state().exitCodes).toStrictEqual([64])
     })
   })
 
@@ -1860,7 +1943,121 @@ const ROOT_COMMANDS: readonly CommandArgument<Account>[] = [
     ),
 ]
 
+const WITH_TOPIC = {
+  ...NOTES,
+  env: { CALLS_ACCOUNT: 'acme' },
+  globals: CALLS.globals,
+  opencli: {
+    ...NOTES.opencli,
+    command: {
+      ...NOTES.opencli.command,
+      options: [
+        {
+          name: '--topic',
+          aliases: [],
+          description: 'What to talk about.',
+          hidden: false,
+          required: false,
+          arguments: [{ name: 'topic', required: true, acceptedValues: [] }],
+          metadata: [{ name: 'root-command', value: true }],
+        },
+        {
+          name: '--account',
+          aliases: [],
+          description: 'The account.',
+          hidden: false,
+          required: false,
+          arguments: [{ name: 'account', required: true, acceptedValues: [] }],
+          metadata: [],
+        },
+      ],
+    },
+  },
+} satisfies MainInput<GlobalInputs>
+
 describe('main with a command that has no words', () => {
+  describe('an option of the root command before another command', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...WITH_TOPIC, argv: ['--topic', 'x', 'notes', 'add', '--yes'] },
+        config => ({ ok: true, value: config }),
+        ...TOPIC_COMMANDS,
+      )
+    })
+
+    it('an option of the root command before another command says that no command matches', () => {
+      expect(terminal.state().output).toStrictEqual([{ stream: 'stderr', text: "no command matches '--topic x notes add --yes'\n" }])
+    })
+
+    it('exits 64', () => {
+      expect(process.state().exitCodes).toStrictEqual([64])
+    })
+  })
+
+  describe('an option of the root command before another command with no flag of its own', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...WITH_TOPIC, argv: ['--topic', 'x', 'notes', 'add'] },
+        config => ({ ok: true, value: config }),
+        ...TOPIC_COMMANDS,
+      )
+    })
+
+    it('an option of the root command before another command with no flag says the same', () => {
+      expect(terminal.state().output).toStrictEqual([{ stream: 'stderr', text: "no command matches '--topic x notes add'\n" }])
+    })
+
+    it('exits 64', () => {
+      expect(process.state().exitCodes).toStrictEqual([64])
+    })
+  })
+
+  describe('an unknown flag before a word', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...WITH_TOPIC, argv: ['--topic', 'notes', '--yes', 'add'] },
+        config => ({ ok: true, value: config }),
+        ...TOPIC_COMMANDS,
+      )
+    })
+
+    it('an unknown flag before a word is refused naming the flag', () => {
+      expect(terminal.state().output).toStrictEqual([{ stream: 'stderr', text: 'the option --yes is unknown\n' }])
+    })
+
+    it('exits 64', () => {
+      expect(process.state().exitCodes).toStrictEqual([64])
+    })
+  })
+
+  describe('a global option after an option of the root command', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...WITH_TOPIC, argv: ['--topic', 'x', '--account', 'acme', 'notes', 'add'] },
+        config => ({ ok: true, value: config }),
+        ...TOPIC_COMMANDS,
+      )
+    })
+
+    it('a global option after an option of the root command is refused naming the global option', () => {
+      expect(terminal.state().output).toStrictEqual([
+        { stream: 'stderr', text: '--account is a global option: put it before the command and its options\n' },
+      ])
+    })
+
+    it('exits 64', () => {
+      expect(process.state().exitCodes).toStrictEqual([64])
+    })
+  })
+
   describe('an argv with no command words', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)

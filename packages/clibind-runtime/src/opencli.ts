@@ -48,12 +48,17 @@ export interface OpenCliCommand {
 }
 
 export interface OpenCliSetting {
-  readonly name: string
+  readonly name: 'environment'
   readonly value: OpenCliArgument
 }
 
+export interface OpenCliRootExits {
+  readonly name: 'root-command'
+  readonly value: readonly OpenCliExitCode[]
+}
+
 export interface OpenCliRootCommand extends OpenCliCommand {
-  readonly metadata: readonly OpenCliSetting[]
+  readonly metadata: readonly (OpenCliSetting | OpenCliRootExits)[]
 }
 
 export interface OpenCliTemplate {

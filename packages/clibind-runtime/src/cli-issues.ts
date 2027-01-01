@@ -1,7 +1,6 @@
 import type { CliData, CommandData, GlobalData, InputData } from './cli-data'
+import { RUNTIME_FLAGS } from './runtime-flags'
 import { flagsOf, switchFlagsOf } from './switch-flags'
-
-const RUNTIME_FLAGS: readonly string[] = ['--help', '-h', '--version', '--opencli']
 
 const isRoot = ({ words }: CommandData): boolean => words.length === 0
 

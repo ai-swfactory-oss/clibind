@@ -15,6 +15,7 @@ import { createOwnVersionReader, type OwnVersion, type OwnVersionRequest } from 
 import type { GivenOrAbsent } from './presence'
 import { createProgress, type Report } from './progress'
 import { readArgv } from './read-argv'
+import { isOfRootCommand } from './root-command'
 import { createStreamCommand, type DefineStreamCommand } from './stream-command'
 import { type CommandUsageError, type UsageError, usageMessage } from './usage'
 
@@ -51,6 +52,7 @@ export interface ClibindRuntime {
 
 interface PrintingRead {
   readonly printing: Printing
+  readonly hasValue: boolean
   readonly words: readonly string[]
 }
 
@@ -97,7 +99,7 @@ const unmatchedError = (opencli: OpenCliTemplate, globals: GlobalInputs, words: 
 const refused = (printing: Printing, exitCode: ExitCode, error: UsageError): Ending =>
   failed(printing, exitCode, { kind: error.kind, message: usageMessage(error) })
 
-const unmatchedEnding = ({ opencli, globals }: MainInput<GlobalInputs>, { printing, words }: PrintingRead): Ending => {
+const unmatchedEnding = ({ opencli, globals }: MainInput<GlobalInputs>, { printing, words }: Omit<PrintingRead, 'hasValue'>): Ending => {
   if (!isComplete(opencli, words)) return refused(printing, EXIT_USAGE, unmatchedError(opencli, globals, words))
   return printing === 'json' ? refused(printing, EXIT_USAGE, { kind: 'missing-command', words }) : usageHelp(helpText(opencli, words))
 }
@@ -105,22 +107,30 @@ const unmatchedEnding = ({ opencli, globals }: MainInput<GlobalInputs>, { printi
 const isMistyped = (command: readonly string[], words: readonly string[]): boolean =>
   command.length === 0 && words.slice(0, 1).some(word => !word.startsWith('-'))
 
+const hasStrayWord = (opencli: OpenCliTemplate, words: readonly string[], error: CommandUsageError): boolean => {
+  const { others } = readArgv({ ...opencli.command, options: opencli.command.options.filter(isOfRootCommand) }, words)
+  const read = error.kind === 'unknown-option' ? others.slice(0, others.indexOf(error.flag)) : others
+  return error.kind === 'unexpected-arguments' || read.some(word => !word.startsWith('-'))
+}
+
 const placed =
-  (globals: GlobalInputs, command: readonly string[], words: readonly string[]) =>
+  ({ globals, opencli }: MainInput<GlobalInputs>, command: readonly string[], words: readonly string[]) =>
   (error: CommandUsageError): UsageError => {
-    if (error.kind === 'unexpected-arguments' && command.length === 0) return { kind: 'unknown-command', words }
+    if (command.length === 0 && hasStrayWord(opencli, words, error)) return { kind: 'unknown-command', words }
     return error.kind === 'unknown-option' && isGlobalFlag(globals, error.flag)
       ? { kind: 'misplaced-global-option', word: error.flag }
       : error
   }
 
 const readPrinting = ({ argv, opencli, jsonSwitch }: MainInput<GlobalInputs>): PrintingRead =>
-  jsonSwitch.kind === 'absent' ? { printing: 'declared', words: argv } : readJsonSwitch(opencli.command, jsonSwitch.value.flag, argv)
+  jsonSwitch.kind === 'absent'
+    ? { printing: 'declared', hasValue: false, words: argv }
+    : readJsonSwitch(opencli.command, jsonSwitch.value.flag, argv)
 
 const run = async <G extends GlobalInputs, Sdk, F extends CommandFailure>(
   { files, terminal }: ClibindRuntimePorts,
   input: MainInput<G>,
-  { printing, words }: PrintingRead,
+  { printing, hasValue, words }: PrintingRead,
   createSdk: CreateSdk<G, Sdk, F>,
   commands: readonly CommandArgument<Sdk>[],
   report: Report,
@@ -133,10 +143,15 @@ const run = async <G extends GlobalInputs, Sdk, F extends CommandFailure>(
     commands.map(define => define(createCommand, stream)),
     rest,
   )
-  if (matched.kind === 'not-found' || isMistyped(matched.value.words, rest)) return unmatchedEnding(input, { printing, words: rest })
+  const isUnmatched = matched.kind === 'not-found' || isMistyped(matched.value.words, rest)
+  if (hasValue && input.jsonSwitch.kind === 'given') {
+    const error: UsageError = { kind: 'global-switch-with-value', flag: input.jsonSwitch.value.flag }
+    return refused(printing, isUnmatched ? EXIT_USAGE : matched.value.usageExit, error)
+  }
+  if (isUnmatched) return unmatchedEnding(input, { printing, words: rest })
   const command = matched.value
   const called = async (): Promise<Ending> => {
-    const call = mapErr(placed(input.globals, command.words, rest))(command.prepare(rest.slice(command.words.length), input.env))
+    const call = mapErr(placed(input, command.words, rest))(command.prepare(rest.slice(command.words.length), input.env))
     if (!call.ok) return refused(printing, call.error.kind === 'unknown-command' ? EXIT_USAGE : command.usageExit, call.error)
     if (!config.ok) return refused(printing, command.usageExit, config.error)
     const sdk = createSdk(config.value, report)

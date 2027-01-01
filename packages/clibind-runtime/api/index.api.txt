@@ -66,8 +66,9 @@ OpenCliExitCode: interface OpenCliExitCode { readonly code: number; readonly des
 OpenCliMetadata: interface OpenCliMetadata { readonly name: string; readonly value: string | number | boolean; }
 OpenCliOption: interface OpenCliOption { readonly name: string; readonly aliases: readonly string[]; readonly description: string; readonly hidden: boolean; readonly required: boolean; readonly arguments: readonly OpenCliOptionValue[]; readonly metadata: readonly OpenCliMetadata[]; }
 OpenCliOptionValue: interface OpenCliOptionValue { readonly name: string; readonly required: boolean; readonly acceptedValues: readonly string[]; }
-OpenCliRootCommand: interface OpenCliRootCommand extends OpenCliCommand { readonly metadata: readonly OpenCliSetting[]; }
-OpenCliSetting: interface OpenCliSetting { readonly name: string; readonly value: OpenCliArgument; }
+OpenCliRootCommand: interface OpenCliRootCommand extends OpenCliCommand { readonly metadata: readonly (OpenCliSetting | OpenCliRootExits)[]; }
+OpenCliRootExits: interface OpenCliRootExits { readonly name: 'root-command'; readonly value: readonly OpenCliExitCode[]; }
+OpenCliSetting: interface OpenCliSetting { readonly name: 'environment'; readonly value: OpenCliArgument; }
 OpenCliTemplate: interface OpenCliTemplate { readonly opencli: string; readonly info: { readonly title: string; }; readonly command: OpenCliRootCommand; }
 OperationResult: type OperationResult = LinesResult | JsonResult | PorcelainResult | ExitCodeResult;
 OptionInput: type OptionInput = TypedInput & Flagged & { readonly env: readonly string[]; readonly kind: 'option'; };

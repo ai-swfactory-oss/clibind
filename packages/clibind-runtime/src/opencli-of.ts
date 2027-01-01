@@ -8,6 +8,7 @@ import type {
   OpenCliExitCode,
   OpenCliMetadata,
   OpenCliOption,
+  OpenCliRootExits,
   OpenCliSetting,
   OpenCliTemplate,
 } from './opencli'
@@ -232,6 +233,9 @@ const rootOptionsOf = (root: readonly CommandData[]): readonly OpenCliOption[] =
 const rootDescriptionOf = ({ description }: CliData, root: readonly CommandData[]): string =>
   [description, ...root.filter(command => !command.hidden).map(command => `With no command: ${command.description}`)].join('\n\n')
 
+const rootExitsOf = (root: readonly CommandData[]): readonly OpenCliRootExits[] =>
+  root.filter(command => !command.hidden).map(command => ({ name: ROOT_COMMAND, value: exitCodesOf(meaningsOf(command)) }))
+
 export const openCliOf = (cli: CliData): OpenCliTemplate => {
   const root = cli.commands.filter(command => command.words.length === 0)
   return {
@@ -245,7 +249,7 @@ export const openCliOf = (cli: CliData): OpenCliTemplate => {
       arguments: [],
       commands: commandsUnder(cli, []),
       exitCodes: exitCodesOf([UNMATCHED, ...cli.commands.flatMap(meaningsOf)]),
-      metadata: settingsOf(cli),
+      metadata: [...settingsOf(cli), ...rootExitsOf(root)],
     },
   }
 }

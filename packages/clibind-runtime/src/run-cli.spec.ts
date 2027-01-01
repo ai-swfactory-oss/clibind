@@ -437,6 +437,38 @@ describe('an unknown option of a command with no words', () => {
   })
 })
 
+describe('an option of a command with no words before another command', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess({ exitCodes: [] })
+    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+      { ...INPUT, argv: ['--text', '{}', 'verify', 'a.ts', '--ok'] },
+      { ...WORDLESS, commands: { ...WORDLESS.commands, verify: CHECKS.commands.verify } },
+      () => ({ ok: true, value: VERIFIER }),
+    )
+  })
+
+  it('an option of a command with no words before another command and its option exits 64', () => {
+    expect(process.state().exitCodes).toStrictEqual([64])
+  })
+})
+
+describe('a json switch with a value before a command with its own usage code', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess({ exitCodes: [] })
+    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+      { ...INPUT, argv: ['--json=1', 'parse', '{}'] },
+      { ...CHECKS, jsonSwitch: { flag: '--json', description: 'Print JSON.' } },
+      () => ({ ok: true, value: VERIFIER }),
+    )
+  })
+
+  it('a json switch with a value exits the usage code of the command', () => {
+    expect(process.state().exitCodes).toStrictEqual([2])
+  })
+})
+
 describe('an operation that takes two arguments and fails', () => {
   beforeAll(async () => {
     terminal = createMemoryTerminal(OPEN)

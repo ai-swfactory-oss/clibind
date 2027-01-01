@@ -70,11 +70,13 @@ export const helpText = (template: OpenCliTemplate, words: readonly string[]): s
   const positionals = shown(command.arguments)
   const options = shown(command.options).filter(option => !isRoot || isOfRootCommand(option))
   const globals = shown(root.options).filter(option => !isOfRootCommand(option))
+  const rootExits = root.metadata.flatMap(entry => (entry.name === 'root-command' ? [entry.value] : []))
+  const exitCodes = isRoot ? rootExits.flat() : command.exitCodes
   const usage = [
     root.name,
     ...(globals.length > 0 ? ['[global options]'] : []),
     ...path.slice(1),
-    ...(commands.length > 0 ? ['<command>'] : []),
+    ...(commands.length > 0 ? [isRoot && rootExits.length > 0 ? '[command]' : '<command>'] : []),
     '[options]',
     ...positionals.map(argument => (argument.required ? `<${wordLabel(argument)}>` : `[${wordLabel(argument)}]`)),
   ]
@@ -90,8 +92,11 @@ export const helpText = (template: OpenCliTemplate, words: readonly string[]): s
     ...section('Global options', [...globals.map(option => optionRow(placed(read, option))), ...RUNTIME_ROWS]),
     ...section(
       'Environment',
-      root.metadata.filter(({ name }) => name === 'environment').map(({ value }) => argumentRow(value)),
+      root.metadata.flatMap(entry => (entry.name === 'environment' ? [argumentRow(entry.value)] : [])),
     ),
-    ...section('Exit codes', isRoot ? [] : command.exitCodes.map(({ code, description }) => ({ label: String(code), description }))),
+    ...section(
+      'Exit codes',
+      exitCodes.map(({ code, description }) => ({ label: String(code), description })),
+    ),
   ].join('\n\n')}\n`
 }

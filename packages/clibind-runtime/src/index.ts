@@ -51,6 +51,7 @@ export type {
   OpenCliOption,
   OpenCliOptionValue,
   OpenCliRootCommand,
+  OpenCliRootExits,
   OpenCliSetting,
   OpenCliTemplate,
 } from './opencli'

@@ -545,7 +545,15 @@ const WITH_ROOT_COMMAND: OpenCliTemplate = {
     arguments: [],
     commands: [{ name: 'list', description: 'Lists sessions.', hidden: false, options: [], arguments: [], commands: [], exitCodes: [] }],
     exitCodes: [],
-    metadata: [],
+    metadata: [
+      {
+        name: 'root-command',
+        value: [
+          { code: 0, description: 'success' },
+          { code: 4, description: 'No session was started.' },
+        ],
+      },
+    ],
   },
 }
 
@@ -584,7 +592,7 @@ const WITH_JSON: OpenCliTemplate = {
   },
 }
 
-const CHAT_HELP = `Usage: chat [global options] <command> [options]
+const CHAT_HELP = `Usage: chat [global options] [command] [options]
 
 Talks.
 
@@ -601,6 +609,10 @@ Global options:
   -h, --help             Print this help.
   --version              Print the version.
   --opencli              Print the OpenCLI document.
+
+Exit codes:
+  0  success
+  4  No session was started.
 `
 
 const CHAT_LIST_HELP = `Usage: chat [global options] list [options]
@@ -726,5 +738,50 @@ describe('help', () => {
 
   it('the help of the whole cli says nothing of the place of the json switch', () => {
     expect(helpText(WITH_JSON, ['--help'])).toContain('Print JSON.\n')
+  })
+
+  it('--help with no command lists the exit codes of the root command', () => {
+    expect(helpText(WITH_ROOT_COMMAND, ['--help'])).toContain('\nExit codes:\n  0  success\n  4  No session was started.\n')
+  })
+
+  it('the usage line shows the command as optional when there is a root command', () => {
+    expect(helpText(WITH_ROOT_COMMAND, ['--help'])).toContain('Usage: chat [global options] [command] [options]\n')
+  })
+
+  it('a command word after an option of the root command does not change the help, which is that of the whole cli', () => {
+    expect(helpText(WITH_ROOT_COMMAND, ['--topic', 'music', 'list', '--help'])).toBe(CHAT_HELP)
+  })
+
+  it('a command word after an option does not change the command whose help is printed', () => {
+    expect(
+      helpText(
+        {
+          ...WITH_JSON,
+          command: {
+            ...WITH_JSON.command,
+            commands: [
+              {
+                name: 'log',
+                description: 'Prints the log.',
+                hidden: false,
+                options: [
+                  { name: '--all', aliases: [], description: 'Every line.', hidden: false, required: false, arguments: [], metadata: [] },
+                ],
+                arguments: [],
+                commands: [
+                  { name: 'clear', description: 'Clears the log.', hidden: false, options: [], arguments: [], commands: [], exitCodes: [] },
+                ],
+                exitCodes: [],
+              },
+            ],
+          },
+        },
+        ['log', '--all', 'clear', '--help'],
+      ),
+    ).toContain('Usage: tool [global options] log <command> [options]\n')
+  })
+
+  it('a flag of the runtime before the command words leaves the command its help', () => {
+    expect(helpText(WITH_ROOT_COMMAND, ['--help', '--account=acme', 'list'])).toBe(CHAT_LIST_HELP)
   })
 })
