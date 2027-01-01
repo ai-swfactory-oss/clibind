@@ -22,13 +22,22 @@ export interface ChoiceInput {
 
 export type TypedInput = StringInput | NumberInput | ChoiceInput
 
+export type ListPresence = { readonly kind: 'required' } | { readonly kind: 'optional' }
+
 export type InputType = ScalarType | ChoiceType
+
+export interface ListInput {
+  readonly type: InputType
+  readonly presence: ListPresence
+}
 
 export type ValueOfType<T extends InputType> = T extends ChoiceType ? T['values'][number] : T extends ScalarType ? ScalarOf<T> : never
 
 type PresentValue<K extends string, T> = K extends 'optional' ? GivenOrAbsent<T> : T
 
 export type TypedValueOf<I extends TypedInput> = I extends TypedInput ? PresentValue<I['presence']['kind'], ValueOfType<I['type']>> : never
+
+export type TypedList = readonly (string | number)[]
 
 export type TypedValue = string | number | GivenOrAbsent<string | number>
 
@@ -57,4 +66,15 @@ export const typedValueOf = ({ type, presence }: TypedInput, text: Found<string>
   const value = valueOf(type, text.value)
   if (!value.ok) return value
   return ok(presence.kind === 'optional' ? given(value.value) : value.value)
+}
+
+export const typedListOf = ({ type, presence }: ListInput, texts: readonly string[]): Result<TypedList, InputError> => {
+  if (texts.length === 0 && presence.kind === 'required') return err({ kind: 'missing' })
+  const values: (string | number)[] = []
+  for (const text of texts) {
+    const value = valueOf(type, text)
+    if (!value.ok) return value
+    values.push(value.value)
+  }
+  return ok(values)
 }

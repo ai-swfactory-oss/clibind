@@ -12,6 +12,7 @@ export type {
   InputValues,
   OptionInput,
   PositionalInput,
+  RepeatedOptionInput,
   SwitchInput,
 } from './command'
 export { createTool, type ToolOptions, type ToolPorts, type ToolProgram } from './create-tool'
@@ -79,5 +80,15 @@ export type {
   UnnamedExit,
   UnreadableOutput,
 } from './tool-failure'
-export type { ChoiceInput, InputType, NumberInput, StringInput, TypedInput, TypedValueOf, ValueOfType } from './typed-value'
+export type {
+  ChoiceInput,
+  InputType,
+  ListInput,
+  ListPresence,
+  NumberInput,
+  StringInput,
+  TypedInput,
+  TypedValueOf,
+  ValueOfType,
+} from './typed-value'
 export type { CommandUsageError } from './usage'

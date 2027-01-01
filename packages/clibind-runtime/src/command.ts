@@ -2,27 +2,43 @@ import { err, mapErr, ok, type Result } from '@ai-swfactory-oss/fp'
 
 import { type CommandFailure, type Ending, failureEnding, type FailureExit, type OutputFormOf, successEnding } from './ending'
 import { flagWordOf, type OptionGiven, type SwitchGiven } from './flag-word'
-import { firstOf, type Found, lastOf } from './found'
-import { isTypedValue } from './is-typed-value'
+import { firstOf, type Found } from './found'
+import { isTypedList, isTypedValue } from './is-typed-value'
 import { END_OF_OPTIONS } from './scalar'
 import { switchedBy } from './switch'
 import type { Flagged, Switch } from './switch-flags'
-import { type InputError, type TypedInput, type TypedValue, type TypedValueOf, typedValueOf } from './typed-value'
+import {
+  type InputError,
+  type ListInput,
+  type TypedInput,
+  type TypedList,
+  typedListOf,
+  type TypedValue,
+  type TypedValueOf,
+  typedValueOf,
+  type ValueOfType,
+} from './typed-value'
 import type { CommandUsageError } from './usage'
 
 export type PositionalInput = TypedInput & { readonly kind: 'positional' }
 
 export type OptionInput = TypedInput & Flagged & { readonly kind: 'option' }
 
+export type RepeatedOptionInput = ListInput & Flagged & { readonly kind: 'repeated-option' }
+
 export interface SwitchInput extends Switch {
   readonly kind: 'switch'
 }
 
-export type CommandInput = PositionalInput | OptionInput | SwitchInput
+export type CommandInput = PositionalInput | OptionInput | RepeatedOptionInput | SwitchInput
 
 export type CommandInputs = Readonly<Record<string, CommandInput>>
 
-export type InputValueOf<A extends CommandInput> = A extends TypedInput ? TypedValueOf<A> : boolean
+export type InputValueOf<A extends CommandInput> = A extends RepeatedOptionInput
+  ? readonly ValueOfType<A['type']>[]
+  : A extends TypedInput
+    ? TypedValueOf<A>
+    : boolean
 
 export type InputValues<I extends CommandInputs> = { readonly [K in keyof I]: InputValueOf<I[K]> }
 
@@ -45,7 +61,7 @@ export type DefineCommand<Sdk> = <const I extends CommandInputs, T, F extends Co
   run: (sdk: Sdk, input: InputValues<I>) => Promise<Result<T, F>>,
 ) => Command<Sdk>
 
-type InputValue = TypedValue | boolean
+type InputValue = TypedValue | TypedList | boolean
 
 type Pending = { readonly kind: 'none' } | { readonly kind: 'option'; readonly flag: string }
 
@@ -55,8 +71,17 @@ interface ReadWords {
   readonly switches: readonly SwitchGiven[]
 }
 
-const isValueOf = (input: CommandInput, value: InputValue): boolean =>
-  input.kind === 'switch' ? typeof value === 'boolean' : isTypedValue(input, value)
+const isValueOf = (input: CommandInput, value: InputValue): boolean => {
+  switch (input.kind) {
+    case 'switch':
+      return typeof value === 'boolean'
+    case 'repeated-option':
+      return isTypedList(input, value)
+    case 'positional':
+    case 'option':
+      return isTypedValue(input, value)
+  }
+}
 
 const isInputValues = <I extends CommandInputs>(inputs: I, values: Readonly<Record<string, InputValue>>): values is InputValues<I> =>
   Object.entries(inputs).every(([name, input]) => Object.entries(values).some(([read, value]) => read === name && isValueOf(input, value)))
@@ -111,15 +136,22 @@ const optionError =
     }
   }
 
-const textOf = (flag: string, options: readonly OptionGiven[]): Found<string> =>
-  lastOf(options.filter(option => option.flag === flag).map(({ text }) => text))
+const textsOf = (flag: string, options: readonly OptionGiven[]): readonly string[] =>
+  options.filter(option => option.flag === flag).map(({ text }) => text)
+
+const readOption = (input: OptionInput, texts: readonly string[]): Result<TypedValue, CommandUsageError> =>
+  texts.length > 1
+    ? err({ kind: 'option-given-twice', flag: input.flag })
+    : mapErr(optionError(input.flag))(typedValueOf(input, firstOf(texts)))
 
 const readInput = (name: string, input: CommandInput, argument: Found<string>, read: ReadWords): Result<InputValue, CommandUsageError> => {
   switch (input.kind) {
     case 'positional':
       return mapErr(argumentError(name))(typedValueOf(input, argument))
     case 'option':
-      return mapErr(optionError(input.flag))(typedValueOf(input, textOf(input.flag, read.options)))
+      return readOption(input, textsOf(input.flag, read.options))
+    case 'repeated-option':
+      return mapErr(optionError(input.flag))(typedListOf(input, textsOf(input.flag, read.options)))
     case 'switch': {
       const switched = switchedBy(input.flag, read.switches)
       return ok(switched.kind === 'found' ? switched.value : input.default)

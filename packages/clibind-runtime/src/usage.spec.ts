@@ -69,6 +69,16 @@ describe('the message of a usage error', () => {
     expect(usageMessage({ kind: 'option-without-value', flag: '--limit' })).toBe('the option --limit needs a value')
   })
 
+  it('the message for an option given twice names its flag', () => {
+    expect(usageMessage({ kind: 'option-given-twice', flag: '--limit' })).toBe('the option --limit is given more than once')
+  })
+
+  it('the message for a global option given twice names its flag', () => {
+    expect(usageMessage({ kind: 'global-option-given-twice', flag: '--account' })).toBe(
+      'the global option --account is given more than once',
+    )
+  })
+
   it('the message for a switch given a value names the switch', () => {
     expect(usageMessage({ kind: 'switch-with-value', flag: '--missed' })).toBe('the switch --missed takes no value')
   })

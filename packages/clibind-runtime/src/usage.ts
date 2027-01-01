@@ -3,6 +3,7 @@ import type { ScalarType } from './scalar'
 export type GlobalUsageError =
   | { readonly kind: 'missing-global-option'; readonly flag: string; readonly env: string }
   | { readonly kind: 'global-option-without-value'; readonly flag: string }
+  | { readonly kind: 'global-option-given-twice'; readonly flag: string }
   | { readonly kind: 'global-switch-with-value'; readonly flag: string }
   | { readonly kind: 'mistyped-global-option'; readonly flag: string; readonly type: ScalarType; readonly text: string }
   | { readonly kind: 'unlisted-global-option'; readonly flag: string; readonly values: readonly string[]; readonly text: string }
@@ -15,6 +16,7 @@ export type GlobalUsageError =
 export type CommandUsageError =
   | { readonly kind: 'missing-option'; readonly flag: string }
   | { readonly kind: 'option-without-value'; readonly flag: string }
+  | { readonly kind: 'option-given-twice'; readonly flag: string }
   | { readonly kind: 'switch-with-value'; readonly flag: string }
   | { readonly kind: 'unknown-option'; readonly flag: string }
   | { readonly kind: 'mistyped-option'; readonly flag: string; readonly type: ScalarType; readonly text: string }
@@ -35,6 +37,8 @@ export const usageMessage = (error: UsageError): string => {
       return `the global option ${error.flag} is missing: pass ${error.flag} or set ${error.env}`
     case 'global-option-without-value':
       return `the global option ${error.flag} needs a value`
+    case 'global-option-given-twice':
+      return `the global option ${error.flag} is given more than once`
     case 'global-switch-with-value':
       return `the global switch ${error.flag} takes no value`
     case 'mistyped-global-option':
@@ -55,6 +59,8 @@ export const usageMessage = (error: UsageError): string => {
       return `the option ${error.flag} is missing`
     case 'option-without-value':
       return `the option ${error.flag} needs a value`
+    case 'option-given-twice':
+      return `the option ${error.flag} is given more than once`
     case 'switch-with-value':
       return `the switch ${error.flag} takes no value`
     case 'unknown-option':

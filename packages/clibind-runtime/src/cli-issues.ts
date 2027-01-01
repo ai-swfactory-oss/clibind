@@ -20,6 +20,7 @@ const inputFlags = (input: InputData | GlobalData): readonly string[] => {
     case 'environment':
       return []
     case 'option':
+    case 'repeated-option':
       return flagsOf(input)
     case 'switch':
       return switchFlagsOf(input)

@@ -38,6 +38,8 @@ const switchMetadataOf = (input: SwitchInput | GlobalSwitchInput): readonly Open
   ...(input.default ? [{ name: 'default', value: true }] : []),
 ]
 
+const REPEATABLE: readonly OpenCliMetadata[] = [{ name: 'repeatable', value: true }]
+
 const acceptedValuesOf = (type: InputType): readonly string[] => (typeof type === 'string' ? [] : type.values)
 
 const optionsOf = (command: CommandData, input: InputData): readonly OpenCliOption[] => {
@@ -54,6 +56,18 @@ const optionsOf = (command: CommandData, input: InputData): readonly OpenCliOpti
           required: input.presence.kind === 'required',
           arguments: [{ name: nameIn(command.input, input.field), required: true, acceptedValues: acceptedValuesOf(input.type) }],
           metadata: metadataOf(input.presence),
+        },
+      ]
+    case 'repeated-option':
+      return [
+        {
+          name: input.flag,
+          aliases: input.aliases,
+          description: input.description,
+          hidden: input.hidden,
+          required: input.presence.kind === 'required',
+          arguments: [{ name: nameIn(command.input, input.field), required: true, acceptedValues: acceptedValuesOf(input.type) }],
+          metadata: REPEATABLE,
         },
       ]
     case 'switch':

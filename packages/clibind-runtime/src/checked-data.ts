@@ -29,7 +29,13 @@ type Kind<T> = T extends { readonly 'optional-string': Described }
                 ? Keys<W>
                 : T extends { readonly switch: Described }
                   ? boolean
-                  : NoKind
+                  : T extends { readonly strings: Described }
+                    ? readonly string[]
+                    : T extends { readonly numbers: Described }
+                      ? readonly number[]
+                      : T extends { readonly choices: Described & { readonly values: infer W } }
+                        ? readonly Keys<W>[]
+                        : NoKind
 
 interface NoKind {
   readonly kind: 'no-kind'

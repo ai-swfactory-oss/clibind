@@ -47,11 +47,16 @@ The keys above an input are its field in what the operation takes. Below them, o
 | `string`, `number`                                      | the value; the input is required, unless it has a `default`                         |
 | `choice`                                                | one of the words that are the keys of `values`; required, unless it has a `default` |
 | `optional-string`, `optional-number`, `optional-choice` | `{ kind: 'given', value }` or `{ kind: 'absent' }`, never `undefined`               |
+| `strings`, `numbers`, `choices`                         | a read-only list with every value in order, empty when the input is left out        |
 | `switch`                                                | `true` or `false`                                                                   |
 | `constant`                                              | its `value`, which the user cannot change                                           |
 | `constant-word`                                         | the one word that is its key, as a literal type                                     |
 
-An input of a command has a `flag` or a `position`, which counts from 1. `aliases` lists its other flags, such as `["-o"]` beside `"--output"`, for an input or a global, and messages name the `flag`. A value is the next word or follows an equals sign, as in `--output=out.txt`, and a switch takes none. A word right after an option that takes a value is always that value, even `--help`. A word that is not in a choice is a usage error that lists the accepted ones, and upper and lower case matter.
+An input of a command has a `flag` or a `position`, which counts from 1. `aliases` lists its other flags, such as `["-o"]` beside `"--output"`, for an input or a global, and messages name the `flag`. A value is the next word or follows an equals sign, as in `--output=out.txt`, and a switch takes none. A word right after an option that takes a value is always that value, even `--help`. An option given twice is a usage error.
+
+`strings`, `numbers` and `choices` make an option that may be repeated: `--label a --label b` gives `["a", "b"]`. Each value is checked on its own. With `"required": true`, at least one is needed. A global is not a list.
+
+A word that is not in a choice is a usage error that lists the accepted ones, and upper and lower case matter.
 
 A switch is off unless its `default` is `true`, and then it needs a `negation`, the flag that turns it off, such as `"--no-color"`. When both flags are given, the last one wins.
 

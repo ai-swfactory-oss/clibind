@@ -113,6 +113,22 @@ describe('a CLI file that is valid', () => {
     })
   })
 
+  it('a field named like a list may hold other fields', () => {
+    expect(
+      readCli({
+        ...FILE,
+        commands: {
+          call: {
+            call: {
+              description: 'Calls a number.',
+              input: { numbers: { home: { string: { flag: '--home', description: 'The number to call.' } } } },
+            },
+          },
+        },
+      }),
+    ).toMatchObject({ ok: true, value: { commands: [{ input: [{ field: ['numbers', 'home'] }] }] } })
+  })
+
   it('a field may be named like an input type', () => {
     expect(
       readCli({
@@ -300,6 +316,21 @@ describe('a CLI file that is not valid is refused naming the place', () => {
           'commands.get.get.input.page.number.aliases.0: Invalid string: must match pattern /^--?[A-Za-z0-9][-A-Za-z0-9]*$/',
         ],
       },
+    })
+  })
+
+  it('a list with a position, and a list among the globals', () => {
+    expect(
+      readCli({
+        ...FILE,
+        globals: { regions: { strings: { flag: '--region', env: 'CALLS_REGIONS', description: 'The regions.' } } },
+        commands: {
+          get: { get: { description: 'Prints calls.', input: { ids: { strings: { position: 1, description: 'The calls.' } } } } },
+        },
+      }),
+    ).toMatchObject({
+      ok: false,
+      error: { issues: ['globals.regions: A global is not a list', 'commands.get.get.input.ids: A list has a flag'] },
     })
   })
 
