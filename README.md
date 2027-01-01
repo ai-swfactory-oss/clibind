@@ -71,7 +71,7 @@ A command that only makes sense for a person, such as one that opens an editor, 
 { "description": "Opens the editor.", "terminal": { "required": {} } }
 ```
 
-When stdin or stdout is not a terminal, such as in a pipe or a CI job, the command is refused as a usage error before the SDK is created. Its `--help` still works and says that the command needs a terminal.
+When stdin or stdout is not a terminal, such as in a pipe or a CI job, the command is refused as a usage error before the SDK is created. Its `--help` still works and says that the command needs a terminal. If such a command also reads stdin, it can read only what is typed.
 
 `groups` describes each group of commands. A CLI called with no command, or with only the words of a group, writes the help of that level to stderr and exits 64.
 
@@ -125,9 +125,9 @@ An input that is always the whole of stdin has the type `stdin-text` or `stdin-j
 { "value": { "stdin-json": { "description": "The value to store." } } }
 ```
 
-Text that is not valid JSON is a usage error, `stdin is not valid JSON`, and no message prints the text. An empty stdin is not valid JSON. `tsc` checks that the field takes every JSON value, and the SDK checks the shape. A command with such an input has no other input that reads stdin.
+The value is what `JSON.parse` returns, so a number that is too large arrives as `Infinity`. Text that is not valid JSON is a usage error, `stdin is not valid JSON`, and no message prints the text. An empty stdin is not valid JSON. A byte order mark at the start of the JSON is left out. `stdin-text` and the content of a `-` keep it. `tsc` checks that the field takes every JSON value, and the SDK checks the shape. A command with such an input has no other input that reads stdin.
 
-Stdin is read until it ends, as UTF-8, and there is no limit on its size. At a terminal it ends when the user ends the input. It is read after the words, the globals and the config are accepted, and only when a command needs it. A global is never read from stdin.
+Stdin is read until it ends, as UTF-8, and there is no limit on its size. Bytes that are not UTF-8 are replaced by U+FFFD, with no error, so binary content does not arrive unchanged. At a terminal it ends when the user ends the input. It is read after the words, the globals and the config are accepted, and only when a command needs it. A global is never read from stdin.
 
 When an operation takes several arguments, the first keys of `input` are their places, `"0"`, `"1"` and so on. An input that is a whole argument has a `name`, which the help prints. One that is the whole of stdin needs none.
 

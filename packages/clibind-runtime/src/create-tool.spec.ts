@@ -47,6 +47,10 @@ const RECORDED = createMemoryProcess({
       execution: { kind: 'exited', exitCode: 129, stdout: '', stderr: 'dXNhZ2U6IGdpdCBkaWZmCg==', changes: [] },
     },
     { invocation: { ...RUN, args: ['show'] }, execution: { kind: 'exited', exitCode: 0, stdout: 'bm90IGpzb24=', stderr: '', changes: [] } },
+    {
+      invocation: { ...RUN, args: ['marked'] },
+      execution: { kind: 'exited', exitCode: 0, stdout: '77u/eyJhIjoxfQ==', stderr: '', changes: [] },
+    },
   ],
 })
 assert(RECORDED.kind === 'process', 'the recorded runs are refused')
@@ -74,6 +78,7 @@ const CREATED = createTool(
         output: { 'exit-code': {} },
       },
       show: { description: 'Prints a commit.', args: ['show'], output: { json: {} } },
+      marked: { description: 'Prints a marked commit.', args: ['marked'], output: { json: {} } },
     },
   },
   { ...PROGRAM, location: 'bin/git', input: { entries: [] }, ports: { process } },
@@ -98,6 +103,10 @@ describe('an operation of a tool file', () => {
 
   it('the exit-code parser reads the code 1 as false', async () => {
     expect(await git.isClean({ staged: false })).toStrictEqual({ ok: true, value: false })
+  })
+
+  it('json output that starts with a byte order mark is read without it', async () => {
+    expect(await git.marked()).toStrictEqual({ ok: true, value: { a: 1 } })
   })
 })
 

@@ -1429,3 +1429,195 @@ describe('the help of a command with an input that can read stdin', () => {
     expect(terminal.state().input).toBe('left')
   })
 })
+
+const DEEP = `${'[{"a":{"b":'.repeat(1500)}1${'}}]'.repeat(1500)}`
+
+const DEEP_ANSWER = `{"ok":true,"value":{"ok":false,"name":"left","tree":${DEEP}}}`
+
+interface Reader {
+  readonly check: (text: string) => Answer<{ readonly ok: boolean }>
+  readonly show: (text: string) => Answer<{ readonly name: string }>
+}
+
+const READER: Reader = { check: JSON.parse, show: JSON.parse }
+
+const READER_DATA = {
+  name: 'reader',
+  description: 'Reads trees.',
+  commands: {
+    check: {
+      check: {
+        description: 'Checks a tree.',
+        input: { '0': { string: { position: 1, name: 'text', description: 'The tree.' } } },
+        resultExits: { ok: { false: { code: 7, description: 'There are findings.' } } },
+      },
+    },
+    show: {
+      show: {
+        description: 'Prints the name of a tree.',
+        input: { '0': { string: { position: 1, name: 'text', description: 'The tree.' } } },
+        output: { text: { line: [{ field: { name: {} } }] } },
+      },
+    },
+  },
+}
+
+describe('a command that is given a __proto__ key in the JSON of stdin', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal({ ...OPEN, input: '{"__proto__":{"x":1},"a":[{"__proto__":2}]}' })
+    process = createMemoryOwnProcess({ exitCodes: [] })
+    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+      { ...INPUT, argv: ['store'], stdinIsTerminal: false },
+      MERGE_DATA,
+      () => ({ ok: true, value: MERGER }),
+    )
+  })
+
+  it('a __proto__ key in the JSON of stdin is passed as a key of the value', () => {
+    expect(terminal.state().output).toMatchObject([{ text: '{"value":{"__proto__":{"x":1},"a":[{"__proto__":2}]}}\n' }])
+  })
+})
+
+describe('a command that is given a list as a __proto__ key in the JSON of stdin', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal({ ...OPEN, input: '{"__proto__":["a"],"b":2}' })
+    process = createMemoryOwnProcess({ exitCodes: [] })
+    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+      { ...INPUT, argv: ['store'], stdinIsTerminal: false },
+      MERGE_DATA,
+      () => ({ ok: true, value: MERGER }),
+    )
+  })
+
+  it('a __proto__ key in the JSON of stdin gives the value no other fields', () => {
+    expect(terminal.state().output).toMatchObject([{ text: '{"value":{"__proto__":["a"],"b":2}}\n' }])
+  })
+})
+
+describe('a command that is given deep JSON', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal({ ...OPEN, input: DEEP })
+    process = createMemoryOwnProcess({ exitCodes: [] })
+    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+      { ...INPUT, argv: ['store'], stdinIsTerminal: false },
+      MERGE_DATA,
+      () => ({ ok: true, value: { ...MERGER, store: Object } }),
+    )
+  })
+
+  it('the JSON of stdin with 1500 lists inside each other is passed', () => {
+    expect(process.state().exitCodes).toStrictEqual([0])
+  })
+})
+
+describe('a command that is given a number that is too large in the JSON of stdin', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal({ ...OPEN, input: '[1e999]' })
+    process = createMemoryOwnProcess({ exitCodes: [] })
+    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+      { ...INPUT, argv: ['store'], stdinIsTerminal: false },
+      MERGE_DATA,
+      () => ({ ok: true, value: MERGER }),
+    )
+  })
+
+  it('a number in the JSON of stdin that is too large is passed as infinity', () => {
+    expect(terminal.state().output).toMatchObject([{ text: '{"value":[null]}\n' }])
+  })
+})
+
+describe('a command that is given JSON after a byte order mark', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal({ ...OPEN, input: '\uFEFF{"a":1}' })
+    process = createMemoryOwnProcess({ exitCodes: [] })
+    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+      { ...INPUT, argv: ['store'], stdinIsTerminal: false },
+      MERGE_DATA,
+      () => ({ ok: true, value: MERGER }),
+    )
+  })
+
+  it('the JSON of stdin is read without its byte order mark', () => {
+    expect(terminal.state().output).toMatchObject([{ text: '{"value":{"a":1}}\n' }])
+  })
+})
+
+describe('a command that is given the JSON of a byte order mark alone', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal({ ...OPEN, input: '\uFEFF' })
+    process = createMemoryOwnProcess({ exitCodes: [] })
+    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+      { ...INPUT, argv: ['store'], stdinIsTerminal: false },
+      MERGE_DATA,
+      () => ({ ok: true, value: MERGER }),
+    )
+  })
+
+  it('stdin that holds only a byte order mark is not JSON', () => {
+    expect(terminal.state().output).toMatchObject([{ text: 'stdin is not valid JSON\n' }])
+  })
+})
+
+describe('a command that is given a text after a byte order mark', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal({ ...OPEN, input: '\uFEFFa' })
+    process = createMemoryOwnProcess({ exitCodes: [] })
+    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+      { ...INPUT, argv: ['note'], stdinIsTerminal: false },
+      MERGE_DATA,
+      () => ({ ok: true, value: MERGER }),
+    )
+  })
+
+  it('the text of stdin keeps its byte order mark', () => {
+    expect(terminal.state().output).toMatchObject([{ text: '{"text":"\uFEFFa"}\n' }])
+  })
+})
+
+describe('a dash for a stdin that starts with a byte order mark', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal({ ...OPEN, input: '\uFEFFa' })
+    process = createMemoryOwnProcess({ exitCodes: [] })
+    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+      { ...INPUT, argv: ['read', '-'], stdinIsTerminal: false },
+      MERGE_DATA,
+      () => ({ ok: true, value: MERGER }),
+    )
+  })
+
+  it('the content of a dash keeps its byte order mark', () => {
+    expect(terminal.state().output).toMatchObject([{ text: '{"file":{"kind":"content","text":"\uFEFFa"}}\n' }])
+  })
+})
+
+describe('a deep result whose field holds a listed value', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess({ exitCodes: [] })
+    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+      { ...INPUT, argv: ['check', DEEP_ANSWER], stdinIsTerminal: false },
+      READER_DATA,
+      () => ({ ok: true, value: READER }),
+    )
+  })
+
+  it('a result with 1500 lists inside each other exits the code of its field', () => {
+    expect(process.state().exitCodes).toStrictEqual([7])
+  })
+})
+
+describe('a deep result that is printed in a text form', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess({ exitCodes: [] })
+    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+      { ...INPUT, argv: ['show', DEEP_ANSWER], stdinIsTerminal: false },
+      READER_DATA,
+      () => ({ ok: true, value: READER }),
+    )
+  })
+
+  it('a text form prints a field of a result with 1500 lists inside each other', () => {
+    expect(terminal.state().output).toMatchObject([{ text: 'left\n' }])
+  })
+})

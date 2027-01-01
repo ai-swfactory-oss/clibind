@@ -15,6 +15,8 @@ export type ContentValue = PathOrContent | GivenOrAbsent<PathOrContent> | readon
 
 const DASH = '-'
 
+const BYTE_ORDER_MARK = /^\uFEFF/
+
 const isList = (value: WordValue): value is TypedList => Array.isArray(value)
 
 const contentOf = (word: string | number | boolean, stdin: string): PathOrContent =>
@@ -34,4 +36,4 @@ export const contentValueOf = (value: WordValue, stdin: string): ContentValue =>
 }
 
 export const stdinValueOf = (format: StdinFormat, stdin: string): Result<JsonValue, NotJson> =>
-  format === 'json' ? jsonIn(stdin) : ok(stdin)
+  format === 'json' ? jsonIn(stdin.replace(BYTE_ORDER_MARK, '')) : ok(stdin)

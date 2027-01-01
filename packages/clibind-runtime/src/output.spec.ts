@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 
 import { readOutput } from './output'
 
@@ -30,6 +30,17 @@ describe('each built-in parser reads cli output', () => {
     })
   })
 
+  it('the json parser keeps a __proto__ key as a key of the value', () => {
+    expect(readOutput('json', { stdout: '{"__proto__":{"x":1},"a":2}', exitCode: 0 })).toStrictEqual({
+      success: true,
+      result: { parser: 'json', value: { ['__proto__']: { x: 1 }, a: 2 } },
+    })
+  })
+
+  it('the json parser reads a number that is too large as infinity', () => {
+    expect(readOutput('json', { stdout: '[1e999]', exitCode: 0 })).toMatchObject({ success: true })
+  })
+
   it("the porcelain-v2 parser turns cli output into the operation's typed result", () => {
     expect(readOutput('porcelain-v2', { stdout: PORCELAIN, exitCode: 0 })).toEqual({
       success: true,
@@ -53,6 +64,18 @@ describe('each built-in parser reads cli output', () => {
     { exitCode: 1, value: false },
   ])('the exit-code parser reads exit code $exitCode as $value', ({ exitCode, value }) => {
     expect(readOutput('exit-code', { stdout: '', exitCode })).toEqual({ success: true, result: { parser: 'exit-code', value } })
+  })
+})
+
+describe('deep output', () => {
+  let deep: string
+
+  beforeAll(() => {
+    deep = `${'[{"a":{"b":'.repeat(1500)}1${'}}]'.repeat(1500)}`
+  })
+
+  it('the json parser reads 1500 lists inside each other', () => {
+    expect(readOutput('json', { stdout: deep, exitCode: 0 })).toMatchObject({ success: true })
   })
 })
 
