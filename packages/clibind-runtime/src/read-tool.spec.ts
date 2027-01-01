@@ -62,6 +62,15 @@ describe('a tool file is refused, naming the place', () => {
     ).toMatchObject({ error: { issues: ['operations.log.input.limit: An input of an operation has no default'] } })
   })
 
+  it('an input read from a variable', () => {
+    expect(
+      readTool({
+        name: 'git',
+        operations: { log: { ...LINES, input: { since: { string: { flag: '--since', env: 'GIT_SINCE', description: 'Day.' } } } } },
+      }),
+    ).toMatchObject({ error: { issues: ['operations.log.input.since: An input of an operation is not read from the environment'] } })
+  })
+
   it('an input with a second flag', () => {
     expect(
       readTool({

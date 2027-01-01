@@ -1,20 +1,25 @@
 import type { ScalarType } from './scalar'
 
+export type VariableUsageError =
+  | { readonly kind: 'mistyped-variable'; readonly env: string; readonly type: ScalarType }
+  | { readonly kind: 'unlisted-variable'; readonly env: string; readonly values: readonly string[] }
+
 export type GlobalUsageError =
-  | { readonly kind: 'missing-global-option'; readonly flag: string; readonly env: string }
+  | VariableUsageError
+  | { readonly kind: 'missing-global-option'; readonly flag: string; readonly env: readonly string[] }
   | { readonly kind: 'global-option-without-value'; readonly flag: string }
   | { readonly kind: 'global-option-given-twice'; readonly flag: string }
   | { readonly kind: 'global-switch-with-value'; readonly flag: string }
   | { readonly kind: 'mistyped-global-option'; readonly flag: string; readonly type: ScalarType; readonly text: string }
   | { readonly kind: 'unlisted-global-option'; readonly flag: string; readonly values: readonly string[]; readonly text: string }
   | { readonly kind: 'misplaced-global-option'; readonly word: string }
-  | { readonly kind: 'missing-variable'; readonly env: string }
-  | { readonly kind: 'mistyped-variable'; readonly env: string; readonly type: ScalarType }
-  | { readonly kind: 'unlisted-variable'; readonly env: string; readonly values: readonly string[] }
+  | { readonly kind: 'missing-variable'; readonly env: readonly string[] }
   | { readonly kind: 'unreadable-global-options' }
 
 export type CommandUsageError =
+  | VariableUsageError
   | { readonly kind: 'missing-option'; readonly flag: string }
+  | { readonly kind: 'unset-option'; readonly flag: string; readonly env: readonly string[] }
   | { readonly kind: 'option-without-value'; readonly flag: string }
   | { readonly kind: 'option-given-twice'; readonly flag: string }
   | { readonly kind: 'switch-with-value'; readonly flag: string }
@@ -35,10 +40,12 @@ export type UsageError =
 
 const listed = (values: readonly string[]): string => values.map(value => `'${value}'`).join(', ')
 
+const either = (names: readonly string[]): string => names.join(' or ')
+
 export const usageMessage = (error: UsageError): string => {
   switch (error.kind) {
     case 'missing-global-option':
-      return `the global option ${error.flag} is missing: pass ${error.flag} or set ${error.env}`
+      return `the global option ${error.flag} is missing: pass ${error.flag} or set ${either(error.env)}`
     case 'global-option-without-value':
       return `the global option ${error.flag} needs a value`
     case 'global-option-given-twice':
@@ -52,7 +59,7 @@ export const usageMessage = (error: UsageError): string => {
     case 'misplaced-global-option':
       return `${error.word} is a global option: put it before the command`
     case 'missing-variable':
-      return `the environment variable ${error.env} is not set`
+      return `the environment variable ${either(error.env)} is not set`
     case 'mistyped-variable':
       return `the environment variable ${error.env} does not hold a ${error.type}`
     case 'unlisted-variable':
@@ -61,6 +68,8 @@ export const usageMessage = (error: UsageError): string => {
       return 'the global options could not be read'
     case 'missing-option':
       return `the option ${error.flag} is missing`
+    case 'unset-option':
+      return `the option ${error.flag} is missing: pass ${error.flag} or set ${either(error.env)}`
     case 'option-without-value':
       return `the option ${error.flag} needs a value`
     case 'option-given-twice':

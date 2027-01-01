@@ -3,8 +3,22 @@ import { describe, expect, it } from 'vitest'
 import { type GlobalInputs, readGlobals } from './globals'
 
 const GLOBALS: GlobalInputs = {
-  account: { kind: 'option', flag: '--account', aliases: [], env: 'CALLS_ACCOUNT', type: 'string', presence: { kind: 'required' } },
-  timeout: { kind: 'option', flag: '--timeout', aliases: [], env: 'CALLS_TIMEOUT', type: 'number', presence: { kind: 'required' } },
+  account: {
+    kind: 'option',
+    flag: '--account',
+    aliases: [],
+    env: ['CALLS_ACCOUNT'],
+    type: 'string',
+    presence: { kind: 'required' },
+  },
+  timeout: {
+    kind: 'option',
+    flag: '--timeout',
+    aliases: [],
+    env: ['CALLS_TIMEOUT'],
+    type: 'number',
+    presence: { kind: 'required' },
+  },
 }
 
 const DEFAULTED: GlobalInputs = {
@@ -12,14 +26,14 @@ const DEFAULTED: GlobalInputs = {
     kind: 'option',
     flag: '--timeout',
     aliases: [],
-    env: 'CALLS_TIMEOUT',
+    env: ['CALLS_TIMEOUT'],
     type: 'number',
     presence: { kind: 'defaulted', value: 60 },
   },
 }
 
 const OPTIONAL: GlobalInputs = {
-  region: { kind: 'option', flag: '--region', aliases: [], env: 'CALLS_REGION', type: 'string', presence: { kind: 'optional' } },
+  region: { kind: 'option', flag: '--region', aliases: [], env: ['CALLS_REGION'], type: 'string', presence: { kind: 'optional' } },
 }
 
 const CHOICE: GlobalInputs = {
@@ -27,14 +41,14 @@ const CHOICE: GlobalInputs = {
     kind: 'option',
     flag: '--region',
     aliases: [],
-    env: 'CALLS_REGION',
+    env: ['CALLS_REGION'],
     type: { kind: 'choice', values: ['north', 'south'] },
     presence: { kind: 'required' },
   },
 }
 
 const ENVIRONMENT: GlobalInputs = {
-  token: { kind: 'environment', env: 'CALLS_TOKEN', type: 'string', presence: { kind: 'required' } },
+  token: { kind: 'environment', env: ['CALLS_TOKEN'], type: 'string', presence: { kind: 'required' } },
 }
 
 const SWITCHES: GlobalInputs = {
@@ -42,7 +56,7 @@ const SWITCHES: GlobalInputs = {
     kind: 'switch',
     flag: '--verbose',
     aliases: [],
-    env: 'CALLS_VERBOSE',
+    env: ['CALLS_VERBOSE'],
     default: false,
     negation: { kind: 'flag', flag: '--quiet' },
   },
@@ -88,7 +102,7 @@ describe('the global options', () => {
 
   it('a required global option found in neither its flag nor its variable is refused as missing', () => {
     expect(readGlobals(GLOBALS, ['calls'], { CALLS_TIMEOUT: '30' })).toStrictEqual({
-      config: { ok: false, error: { kind: 'missing-global-option', flag: '--account', env: 'CALLS_ACCOUNT' } },
+      config: { ok: false, error: { kind: 'missing-global-option', flag: '--account', env: ['CALLS_ACCOUNT'] } },
       rest: ['calls'],
     })
   })
@@ -187,6 +201,17 @@ describe('a global switch', () => {
     expect(readGlobals(SWITCHES, [], { CALLS_VERBOSE: text })).toStrictEqual({ config: { ok: true, value: { verbose: false } }, rest: [] })
   })
 
+  it('a global switch whose variable is blank holds its default', () => {
+    expect(readGlobals(SWITCHES, [], { CALLS_VERBOSE: '' })).toStrictEqual({ config: { ok: true, value: { verbose: false } }, rest: [] })
+  })
+
+  it('a number global option given a word is refused naming its flag and the word', () => {
+    expect(readGlobals(DEFAULTED, ['--timeout', 'soon'], {})).toStrictEqual({
+      config: { ok: false, error: { kind: 'mistyped-global-option', flag: '--timeout', type: 'number', text: 'soon' } },
+      rest: [],
+    })
+  })
+
   it('the negation of a global switch wins over its variable', () => {
     expect(readGlobals(SWITCHES, ['--quiet'], { CALLS_VERBOSE: 'true' })).toStrictEqual({
       config: { ok: true, value: { verbose: false } },
@@ -203,6 +228,13 @@ describe('a global switch', () => {
 })
 
 describe('a setting that is read only from the environment', () => {
+  it('an environment global whose variable is blank is refused as missing', () => {
+    expect(readGlobals(ENVIRONMENT, [], { CALLS_TOKEN: ' ' })).toStrictEqual({
+      config: { ok: false, error: { kind: 'missing-variable', env: ['CALLS_TOKEN'] } },
+      rest: [],
+    })
+  })
+
   it('an environment global is read from its variable', () => {
     expect(readGlobals(ENVIRONMENT, ['calls', '--token', 'typed'], { CALLS_TOKEN: 'from-env' })).toStrictEqual({
       config: { ok: true, value: { token: 'from-env' } },
@@ -212,7 +244,14 @@ describe('a setting that is read only from the environment', () => {
 })
 
 const SHORT: GlobalInputs = {
-  region: { kind: 'option', flag: '--region', aliases: ['-r'], env: 'CALLS_REGION', type: 'string', presence: { kind: 'required' } },
+  region: {
+    kind: 'option',
+    flag: '--region',
+    aliases: ['-r'],
+    env: ['CALLS_REGION'],
+    type: 'string',
+    presence: { kind: 'required' },
+  },
 }
 
 describe('the flags of a global', () => {
@@ -237,9 +276,9 @@ describe('the flags of a global', () => {
     })
   })
 
-  it('a global option with nothing after its equals sign holds the empty string', () => {
+  it('a global option with a variable and a blank flag value is read from its variable', () => {
     expect(readGlobals(SHORT, ['--region='], { CALLS_REGION: 'south' })).toStrictEqual({
-      config: { ok: true, value: { region: '' } },
+      config: { ok: true, value: { region: 'south' } },
       rest: [],
     })
   })

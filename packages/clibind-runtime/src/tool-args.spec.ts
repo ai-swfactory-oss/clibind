@@ -13,6 +13,7 @@ const LOG: ToolOperationData = {
       kind: 'option',
       flag: '--max-count',
       aliases: [],
+      env: [],
       type: 'number',
       presence: { kind: 'optional' },
       field: ['limit'],

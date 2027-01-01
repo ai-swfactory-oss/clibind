@@ -69,6 +69,8 @@ An input of a command has a `flag` or a `position`, which counts from 1. `aliase
 
 `strings`, `numbers` and `choices` make an option that may be repeated: `--label a --label b` gives `["a", "b"]`. Each value is checked on its own. With a `position` in place of the `flag`, the list takes all the remaining words, so it must be the last positional: `copy a b c` gives `["a", "b", "c"]`, and words that start with a dash go after `--`. With `"required": true`, at least one is needed. A global is not a list.
 
+An option of a command can name an environment variable with `env`, as in `"env": "CALLS_REGION"`. The flag wins, then the variable, then the default. For an input with an `env`, a value that is empty or only spaces counts as not given. No message prints a value that came from a variable.
+
 A word that is not in a choice is a usage error that lists the accepted ones, and upper and lower case matter.
 
 A switch is off unless its `default` is `true`, and then it needs a `negation`, the flag that turns it off, such as `"--no-color"`. When both flags are given, the last one wins.
@@ -79,7 +81,7 @@ A command or an input with `"hidden": true` still works, but `--help` leaves it 
 
 ## Globals
 
-`globals` fills the config of the SDK. Global options are read only before the command words, as in `calls --account acme calls list`, and every flag after the first command word belongs to the command. Only the JSON switch, described below, also works after them. A command can therefore have a flag spelled like a global one. `--help`, `--version` and `--opencli` work in both places. Each one has an `env`, its environment variable. One with a `flag` too is read from the flag, then from the variable, and only then from its default. One without a flag, such as a token, is read only from its variable. No message prints the value of a variable. The variable of a switch holds `1`, `true`, `0` or `false`.
+`globals` fills the config of the SDK. Global options are read only before the command words, as in `calls --account acme calls list`, and every flag after the first command word belongs to the command. Only the JSON switch, described below, also works after them. A command can therefore have a flag spelled like a global one. `--help`, `--version` and `--opencli` work in both places. Each one has an `env`, its environment variable. One with a `flag` too is read from the flag, then from the variable, and only then from its default. One without a flag, such as a token, is read only from its variable. The variable of a switch holds `1`, `true`, `0` or `false`.
 
 ## The JSON switch
 

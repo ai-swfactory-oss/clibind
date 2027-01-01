@@ -1,23 +1,22 @@
 import { err, mapErr, ok, type Result } from '@ai-swfactory-oss/fp'
 
 import { flagWordOf, type OptionGiven, type SwitchGiven } from './flag-word'
-import { firstOf, type Found, lastOf } from './found'
+import { firstOf } from './found'
+import { type Env, type InputSource, sourceOf, textIn } from './input-source'
 import { isTypedValue } from './is-typed-value'
 import { SWITCH_WORDS, switchedBy, switchOf } from './switch'
 import type { Flagged, Switch } from './switch-flags'
 import { type InputError, type TypedInput, type TypedValue, type TypedValueOf, typedValueOf } from './typed-value'
-import type { GlobalUsageError } from './usage'
+import type { GlobalUsageError, VariableUsageError } from './usage'
 
-export type Env = Readonly<Record<string, string | undefined>>
-
-export type GlobalOptionInput = TypedInput & Flagged & { readonly kind: 'option'; readonly env: string }
+export type GlobalOptionInput = TypedInput & Flagged & { readonly kind: 'option'; readonly env: readonly string[] }
 
 export interface GlobalSwitchInput extends Switch {
   readonly kind: 'switch'
-  readonly env: string
+  readonly env: readonly string[]
 }
 
-export type EnvironmentInput = TypedInput & { readonly kind: 'environment'; readonly env: string }
+export type EnvironmentInput = TypedInput & { readonly kind: 'environment'; readonly env: readonly string[] }
 
 export type GlobalInput = GlobalOptionInput | GlobalSwitchInput | EnvironmentInput
 
@@ -63,23 +62,17 @@ const optionError = ({ flag, env }: GlobalOptionInput, error: InputError): Globa
   }
 }
 
-const environmentError = ({ env }: GlobalOptionInput | EnvironmentInput, error: InputError): GlobalUsageError => {
-  switch (error.kind) {
-    case 'missing':
-      return { kind: 'missing-variable', env }
-    case 'mistyped':
-      return { kind: 'mistyped-variable', env, type: error.type }
-    case 'unlisted':
-      return { kind: 'unlisted-variable', env, values: error.values }
-  }
-}
+const variableError = (env: string, error: Exclude<InputError, { readonly kind: 'missing' }>): VariableUsageError =>
+  error.kind === 'mistyped'
+    ? { kind: 'mistyped-variable', env, type: error.type }
+    : { kind: 'unlisted-variable', env, values: error.values }
 
 const globalError =
-  (global: GlobalOptionInput | EnvironmentInput, fromFlag: Found<string>) =>
-  (error: InputError): GlobalUsageError =>
-    global.kind === 'option' && (fromFlag.kind === 'found' || error.kind === 'missing')
-      ? optionError(global, error)
-      : environmentError(global, error)
+  (global: GlobalOptionInput | EnvironmentInput, source: InputSource) =>
+  (error: InputError): GlobalUsageError => {
+    if (source.kind === 'variable-text' && error.kind !== 'missing') return variableError(source.name, error)
+    return global.kind === 'option' ? optionError(global, error) : { kind: 'missing-variable', env: global.env }
+  }
 
 const splitWords = (globals: GlobalInputs, argv: readonly string[]): SplitWords => {
   const declared = Object.values(globals)
@@ -105,33 +98,27 @@ const splitWords = (globals: GlobalInputs, argv: readonly string[]): SplitWords 
   return { given, switches, valued, rest, pending }
 }
 
-const variablesOf = (name: string, env: Env): readonly string[] =>
-  Object.entries(env).flatMap(([variable, value]) => (variable === name && typeof value === 'string' ? [value] : []))
-
-const flagText = (global: GlobalOptionInput | EnvironmentInput, given: readonly OptionGiven[]): Found<string> =>
-  lastOf(global.kind === 'option' ? given.filter(({ flag }) => flag === global.flag).map(({ text }) => text) : [])
-
-const readText = (
+const readTyped = (
   global: GlobalOptionInput | EnvironmentInput,
   given: readonly OptionGiven[],
   env: Env,
 ): Result<TypedValue, GlobalUsageError> => {
-  const fromFlag = flagText(global, given)
-  const text = fromFlag.kind === 'found' ? fromFlag : lastOf(variablesOf(global.env, env))
-  return mapErr(globalError(global, fromFlag))(typedValueOf(global, text))
+  const texts = global.kind === 'option' ? given.filter(({ flag }) => flag === global.flag).map(({ text }) => text) : []
+  const source = sourceOf(global.env, texts, env)
+  return mapErr(globalError(global, source))(typedValueOf(global, textIn(source)))
 }
 
 const readSwitch = (global: GlobalSwitchInput, switches: readonly SwitchGiven[], env: Env): Result<boolean, GlobalUsageError> => {
   const switched = switchedBy(global.flag, switches)
   if (switched.kind === 'found') return ok(switched.value)
-  const text = lastOf(variablesOf(global.env, env))
-  if (text.kind === 'not-found') return ok(global.default)
-  const value = switchOf(text.value)
-  return value.kind === 'found' ? ok(value.value) : err({ kind: 'unlisted-variable', env: global.env, values: SWITCH_WORDS })
+  const source = sourceOf(global.env, [], env)
+  if (source.kind !== 'variable-text') return ok(global.default)
+  const value = switchOf(source.text)
+  return value.kind === 'found' ? ok(value.value) : err({ kind: 'unlisted-variable', env: source.name, values: SWITCH_WORDS })
 }
 
 const readGlobal = (global: GlobalInput, { given, switches }: SplitWords, env: Env): Result<GlobalValue, GlobalUsageError> =>
-  global.kind === 'switch' ? readSwitch(global, switches, env) : readText(global, given, env)
+  global.kind === 'switch' ? readSwitch(global, switches, env) : readTyped(global, given, env)
 
 const readConfig = <G extends GlobalInputs>(globals: G, split: SplitWords, env: Env): Result<ConfigOf<G>, GlobalUsageError> => {
   if (split.pending.kind === 'global') return err({ kind: 'global-option-without-value', flag: split.pending.flag })

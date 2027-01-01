@@ -42,6 +42,14 @@ const REPEATABLE: readonly OpenCliMetadata[] = [{ name: 'repeatable', value: tru
 
 const acceptedValuesOf = (type: InputType): readonly string[] => (typeof type === 'string' ? [] : type.values)
 
+interface FromVariables {
+  readonly description: string
+  readonly env: readonly string[]
+}
+
+const readFrom = ({ description, env }: FromVariables): string =>
+  env.length === 0 ? description : `${description} Read from ${env.join(', then ')} when absent.`
+
 const optionsOf = (command: CommandData, input: InputData): readonly OpenCliOption[] => {
   switch (input.kind) {
     case 'positional':
@@ -52,9 +60,9 @@ const optionsOf = (command: CommandData, input: InputData): readonly OpenCliOpti
         {
           name: input.flag,
           aliases: input.aliases,
-          description: input.description,
+          description: readFrom(input),
           hidden: input.hidden,
-          required: input.presence.kind === 'required',
+          required: input.presence.kind === 'required' && input.env.length === 0,
           arguments: [{ name: nameIn(command.input, input.field), required: true, acceptedValues: acceptedValuesOf(input.type) }],
           metadata: metadataOf(input.presence),
         },
@@ -144,7 +152,7 @@ const globalOptionOf = (globals: readonly GlobalData[], global: GlobalData): rea
         {
           name: global.flag,
           aliases: global.aliases,
-          description: `${global.description} Read from ${global.env} when absent.`,
+          description: readFrom(global),
           hidden: false,
           required: false,
           arguments: [{ name: nameIn(globals, global.field), required: true, acceptedValues: acceptedValuesOf(global.type) }],
@@ -156,7 +164,7 @@ const globalOptionOf = (globals: readonly GlobalData[], global: GlobalData): rea
         {
           name: global.flag,
           aliases: global.aliases,
-          description: `${global.description} Read from ${global.env} when absent.`,
+          description: readFrom(global),
           hidden: false,
           required: false,
           arguments: [],
@@ -192,8 +200,8 @@ const settingsOf = ({ globals }: CliData): readonly OpenCliSetting[] =>
           {
             name: global.kind,
             value: {
-              name: global.env,
-              description: global.description,
+              name: global.env.slice(0, 1).join(''),
+              description: readFrom({ description: global.description, env: global.env.slice(1) }),
               hidden: false,
               required: global.presence.kind === 'required',
               acceptedValues: acceptedValuesOf(global.type),

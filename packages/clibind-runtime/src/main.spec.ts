@@ -39,7 +39,14 @@ const CALLS = {
     },
   },
   globals: {
-    account: { kind: 'option', flag: '--account', aliases: [], env: 'CALLS_ACCOUNT', type: 'string', presence: { kind: 'required' } },
+    account: {
+      kind: 'option',
+      flag: '--account',
+      aliases: [],
+      env: ['CALLS_ACCOUNT'],
+      type: 'string',
+      presence: { kind: 'required' },
+    },
   },
   jsonSwitch: { kind: 'absent' },
 } satisfies MainInput<GlobalInputs>
@@ -60,7 +67,7 @@ const CALLS_COMMANDS: readonly CommandArgument<Account>[] = [
         words: ['calls', 'list'],
         input: {
           account: { kind: 'positional', type: 'string', presence: { kind: 'required' } },
-          limit: { kind: 'option', flag: '--limit', aliases: [], type: 'number', presence: { kind: 'required' } },
+          limit: { kind: 'option', flag: '--limit', aliases: [], env: [], type: 'number', presence: { kind: 'required' } },
           missed: { kind: 'switch', flag: '--missed', aliases: [], default: false, negation: { kind: 'none' } },
         },
         output: 'json',
@@ -87,6 +94,7 @@ const CALLS_COMMANDS: readonly CommandArgument<Account>[] = [
             kind: 'option',
             flag: '--state',
             aliases: [],
+            env: [],
             type: { kind: 'choice', values: ['open', 'closed'] },
             presence: { kind: 'required' },
           },
@@ -440,6 +448,7 @@ const INPUT_COMMANDS: readonly CommandArgument<Account>[] = [
             kind: 'option',
             flag: '--state',
             aliases: [],
+            env: [],
             type: { kind: 'choice', values: ['open', 'closed'] },
             presence: { kind: 'required' },
           },
@@ -457,8 +466,8 @@ const INPUT_COMMANDS: readonly CommandArgument<Account>[] = [
       {
         words: ['calls', 'search'],
         input: {
-          since: { kind: 'option', flag: '--since', aliases: [], type: 'string', presence: { kind: 'optional' } },
-          limit: { kind: 'option', flag: '--limit', aliases: [], type: 'number', presence: { kind: 'defaulted', value: 20 } },
+          since: { kind: 'option', flag: '--since', aliases: [], env: [], type: 'string', presence: { kind: 'optional' } },
+          limit: { kind: 'option', flag: '--limit', aliases: [], env: [], type: 'number', presence: { kind: 'defaulted', value: 20 } },
         },
         output: 'json',
         exits: [],
@@ -707,7 +716,7 @@ describe('main passes the inputs of a command to its operation', () => {
 
 const PIN = {
   ...CALLS,
-  globals: { pin: { kind: 'environment', env: 'CALLS_PIN', type: 'number', presence: { kind: 'required' } } },
+  globals: { pin: { kind: 'environment', env: ['CALLS_PIN'], type: 'number', presence: { kind: 'required' } } },
   jsonSwitch: { kind: 'absent' },
 } satisfies MainInput<GlobalInputs>
 
@@ -1573,7 +1582,7 @@ const NOTES_COMMANDS: readonly CommandArgument<object>[] = [
     command(
       {
         words: ['notes', 'add'],
-        input: { text: { kind: 'option', flag: '--text', aliases: [], type: 'string', presence: { kind: 'required' } } },
+        input: { text: { kind: 'option', flag: '--text', aliases: [], env: [], type: 'string', presence: { kind: 'required' } } },
         output: 'json',
         exits: [],
       },
@@ -1702,7 +1711,7 @@ const MOVE_COMMANDS: readonly CommandArgument<Account>[] = [
     command(
       {
         words: ['calls', 'move'],
-        input: { to: { kind: 'option', flag: '--account', aliases: [], type: 'string', presence: { kind: 'required' } } },
+        input: { to: { kind: 'option', flag: '--account', aliases: [], env: [], type: 'string', presence: { kind: 'required' } } },
         output: 'json',
         exits: [],
       },
