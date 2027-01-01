@@ -1990,3 +1990,118 @@ describe('the opencli document of a CLI that closes its sdk', () => {
     expect(process.state().endCodes).toStrictEqual([0])
   })
 })
+
+const counted = createMemoryClock({ now: 0, monotonic: 0 })
+
+const COUNTED_DESK: Desk = { ...DESK, session: { end: Reflect.apply.bind(Reflect, counted.wait, undefined, [durationOf('1000')]) } }
+
+const patient = createMemoryClock({ now: 0, monotonic: 0 })
+
+const PATIENT_DESK: Desk = { ...DESK, session: { end: Reflect.apply.bind(Reflect, patient.wait, undefined, [durationOf('4999')]) } }
+
+describe('a close that takes one second of the clock', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock: counted } }).runCli({ ...INPUT, argv: ['show'] }, DESK_DATA, () => ({
+      ok: true,
+      value: COUNTED_DESK,
+    }))
+  })
+
+  it('a close is called only once', () => {
+    expect(counted.state()).toStrictEqual({ now: 1000, monotonic: 1000 })
+  })
+})
+
+describe('a close that answers just before the limit', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock: patient } }).runCli({ ...INPUT, argv: ['show'] }, DESK_DATA, () => ({
+      ok: true,
+      value: PATIENT_DESK,
+    }))
+  })
+
+  it('a close that answers after 4999 milliseconds is not given up', () => {
+    expect(terminal.state().output).toMatchObject([
+      { text: '"kept"\n' },
+      { text: 'the sdk stopped on an unexpected error while it closed\n' },
+    ])
+  })
+})
+
+describe('a close that reports progress', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
+      { ...INPUT, argv: ['show'] },
+      DESK_DATA,
+      (_config, report) => ({
+        ok: true,
+        value: { ...DESK, session: { end: Reflect.apply.bind(Reflect, report, undefined, ['closing']) } },
+      }),
+    )
+  })
+
+  it('the result is written before the sdk is closed', () => {
+    expect(terminal.state().output).toMatchObject([
+      { text: '"kept"\n' },
+      { text: 'closing\n' },
+      { text: 'the sdk stopped on an unexpected error while it closed\n' },
+    ])
+  })
+})
+
+describe('a config that is refused by a CLI that closes its sdk', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli({ ...INPUT, argv: ['show'] }, DESK_DATA, () => ({
+      ok: false,
+      error: { kind: 'refused', message: 'the desk is not open' },
+    }))
+  })
+
+  it('a create that refuses its config closes no sdk', () => {
+    expect(terminal.state().output).toMatchObject([{ text: 'the desk is not open\n' }])
+  })
+})
+
+interface Scale {
+  readonly weigh: () => { readonly ok: true; readonly value: { readonly done: boolean; readonly size: bigint } }
+}
+
+const SCALE: Scale = { weigh: Object.bind(undefined, { ok: true, value: { done: false, size: 1n } }) }
+
+const SCALE_DATA = {
+  name: 'scale',
+  description: 'Weighs.',
+  commands: {
+    weigh: {
+      weigh: {
+        description: 'Weighs.',
+        output: { 'exit-code': {} },
+        resultExits: { done: { false: { code: 3, description: 'There is work left.' } } },
+        defectExit: 5,
+      },
+    },
+  },
+} as const
+
+describe('a result with its own codes that cannot be written as JSON', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli({ ...INPUT, argv: ['weigh'] }, SCALE_DATA, () => ({
+      ok: true,
+      value: SCALE,
+    }))
+  })
+
+  it('a result whose codes cannot be read exits the defect code', () => {
+    expect(process.state().exitCodes).toStrictEqual([5])
+  })
+})

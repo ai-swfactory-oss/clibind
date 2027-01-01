@@ -145,7 +145,9 @@ const resultExit = (form: OutputForm, exits: readonly CommandExit<string>[], val
 }
 
 export const successEnding = <T>(form: OutputFormOf<T>, printing: Printing, exits: readonly CommandExit<string>[], value: T): Ending => {
-  const text = resultText(printedForm(form, printing), value)
+  const coded = exits.some(exit => 'on' in exit && exit.on === 'result')
+  const data = coded ? jsonValue(value) : ok(null)
+  const text = data.ok ? resultText(printedForm(form, printing), value) : data
   return text.ok
     ? { kind: 'result', text: text.value, exitCode: resultExit(form, exits, value) }
     : failed(printing, defectExitOf(exits), { kind: text.error.kind, message: unprintedMessage(text.error) })

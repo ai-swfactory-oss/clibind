@@ -200,11 +200,15 @@ type CheckedCall<C, A, R, L extends string> = [UnknownIn<InputOf<C>, A>] extends
     : `the input does not fill what ${L} takes`
   : `${L} has no field ${UnknownIn<InputOf<C>, A>}`
 
+type Optional<X> = unknown extends X ? false : undefined extends X ? true : false
+
 type CheckedTree<T, Sdk, P extends string = ''> = {
   readonly [K in keyof T]: K extends keyof Sdk & string
     ? Sdk[K] extends (...args: infer A) => infer R
       ? { readonly [W in keyof T[K]]: CheckedCommand<T[K][W], A, R, `the operation ${P}${K}`> }
-      : CheckedTree<T[K], Sdk[K], `${P}${K}.`>
+      : Optional<Sdk[K]> extends true
+        ? `the sdk can be without ${P}${K}, because it is optional`
+        : CheckedTree<T[K], Sdk[K], `${P}${K}.`>
     : `the sdk has no operation ${P}${K & string}`
 }
 
@@ -220,9 +224,11 @@ type CheckedClose<T, Sdk, P extends string = ''> = {
   readonly [K in keyof T]: K extends keyof Sdk & string
     ? Sdk[K] extends (...args: infer A) => infer R
       ? CheckedClosing<A, R, T[K], `the operation ${P}${K}`>
-      : [Keys<T[K]>] extends [never]
-        ? `the sdk has a group ${P}${K}, not an operation`
-        : CheckedClose<T[K], Sdk[K], `${P}${K}.`>
+      : Optional<Sdk[K]> extends true
+        ? `the sdk can be without ${P}${K}, because it is optional`
+        : [Keys<T[K]>] extends [never]
+          ? `the sdk has a group ${P}${K}, not an operation`
+          : CheckedClose<T[K], Sdk[K], `${P}${K}.`>
     : `the sdk has no operation ${P}${K & string}`
 }
 

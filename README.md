@@ -65,6 +65,8 @@ Three more keys choose exit codes. Every code is an integer from 0 to 125, and 0
 
 An `exit-code` command exits 1 when its result is `false`, and 0 for any other result that `resultExits` does not list.
 
+A result nested thousands of levels deep can be too deep to write as JSON, although an input that deep can be read. The command then exits its `defectExit` with a message on stderr. A `text` form and `resultExits` read the result as JSON too, so they fail in the same way, also for an `exit-code` command.
+
 A command that only makes sense for a person, such as one that opens an editor, can require a terminal:
 
 ```json
@@ -207,11 +209,24 @@ An SDK that holds a browser, a connection or a session can have an operation tha
 { "close": { "session": { "end": {} } } }
 ```
 
-This calls `sdk.session.end()` once after the command, also when the command failed or stopped on an unexpected error. What the command prints is written first. The SDK is not closed when none was created, as with `--help`, `--version`, `--opencli`, a usage error or a config that `create` refuses. The operation takes no input and returns a `Result`, and `tsc` refuses any other.
+This calls `sdk.session.end()` once after the command, also when the command failed or stopped on an unexpected error. What the command prints is written first. The SDK is not closed when none was created, as with `--help`, `--version`, `--opencli`, a usage error or a config that `create` refuses. The operation takes no input and returns a `Result`, and `tsc` refuses any other, also one that is optional in the SDK. An operation that is also a command is called twice when that command runs, once as the command and once to close, so it must be safe to call twice.
 
 Closing fails when the operation returns a failure, rejects, or has not ended after 5 seconds. Its message is then the last line on stderr, as JSON with the JSON switch. The result stays on stdout. A command that would exit 0 with a result exits its `defectExit` instead, and every other exit code stays.
 
 The process then ends, as soon as stdout and stderr are written, also without a `close`. An open timer or socket does not hold it. Work that the SDK left running is cut off and not waited for, such as a request without an answer or a file half written. An SDK that needs such work finished waits for it in its operation, or in the one that `close` names.
+
+Nothing after `await runCli(...)` runs, because the process has ended: not a `finally`, not a later `process.exitCode`, not a second `runCli`, and no `beforeExit` handler. Only `exit` handlers still run. `tsc` gives no warning. Cleanup belongs in the operation that `close` names:
+
+```ts
+// The browser is never closed, because the process ends inside runCli.
+try {
+  await createCliRunner({ ports }).runCli(input, data, create)
+} finally {
+  await browser.close()
+}
+```
+
+The same holds for `main` of `createClibindRuntime`. It has no `close`, so there the cleanup belongs in the operations.
 
 ## A tool as an SDK
 
@@ -261,7 +276,9 @@ The files a run changes are not part of the result.
 ## Moving from 9.0.0
 
 - **The ports of `createCliRunner` and `createClibindRuntime`:** they need `clock`, from `@ai-swfactory-oss/clock` 5.0.0, and the process port of `@ai-swfactory-oss/process` 12.0.0, which can end the process.
-- **The end of a CLI:** the process ends when the output is written. Before, Node waited for the work that the SDK left running. An SDK that needs it finished now waits for it, as [Closing the SDK](#closing-the-sdk) says.
+- **Code after `await runCli(...)`:** it no longer runs, and `tsc` gives no warning. This holds for a `finally`, a later `process.exitCode`, a second `runCli` and a `beforeExit` handler. Move cleanup to the operation that `close` names, as [Closing the SDK](#closing-the-sdk) says. With `main` of `createClibindRuntime`, move it into the operations.
+- **The end of a CLI:** the process ends when the output is written. Before, Node waited for the work that the SDK left running. An SDK that needs it finished now waits for it.
+- **A result with `resultExits` that cannot be written as JSON:** it exits the `defectExit` with a message. Before, an `exit-code` command exited 0.
 - **`CliData`:** it needs `close`.
 
 ## Moving from 8.0.0

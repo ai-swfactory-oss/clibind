@@ -89,6 +89,11 @@ interface Code {
   readonly description: string
 }
 
+interface OptionalSdk {
+  readonly maybe?: () => Result<null, NotFound>
+  readonly extra?: { readonly end: () => Result<null, NotFound> }
+}
+
 type CloseOf<Close> = Checked<{ readonly close: Close; readonly commands: object }, Sdk>['close']
 
 type RunOf<Operation extends keyof Sdk, Command> = Checked<OneCommand<Operation, Command>, Sdk>['commands'][Operation]['run']
@@ -258,6 +263,24 @@ describe('a CLI file that does not match the SDK is refused naming the operation
 
   it('a close that stops at a group', () => {
     expectTypeOf<CloseOf<{ session: object }>>().toEqualTypeOf<{ readonly session: 'the sdk has a group session, not an operation' }>()
+  })
+
+  it('a close that is optional in the SDK', () => {
+    expectTypeOf<Checked<{ readonly close: { maybe: object }; readonly commands: object }, OptionalSdk>['close']>().toEqualTypeOf<{
+      readonly maybe: 'the sdk can be without maybe, because it is optional'
+    }>()
+  })
+
+  it('a close in an optional group of the SDK', () => {
+    expectTypeOf<Checked<{ readonly close: { extra: { end: object } }; readonly commands: object }, OptionalSdk>['close']>().toEqualTypeOf<{
+      readonly extra: 'the sdk can be without extra, because it is optional'
+    }>()
+  })
+
+  it('a command of an optional operation of the SDK', () => {
+    expectTypeOf<Checked<{ readonly commands: { maybe: { go: { description: string } } } }, OptionalSdk>['commands']>().toEqualTypeOf<{
+      readonly maybe: 'the sdk can be without maybe, because it is optional'
+    }>()
   })
 
   it('a close that needs an input', () => {

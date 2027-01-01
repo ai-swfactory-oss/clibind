@@ -41,6 +41,10 @@ describe('each built-in parser reads cli output', () => {
     expect(readOutput('json', { stdout: '[1e999]', exitCode: 0 })).toMatchObject({ success: true })
   })
 
+  it('the json parser keeps a negative zero', () => {
+    expect(readOutput('json', { stdout: '[-0]', exitCode: 0 })).toStrictEqual({ success: true, result: { parser: 'json', value: [-0] } })
+  })
+
   it("the porcelain-v2 parser turns cli output into the operation's typed result", () => {
     expect(readOutput('porcelain-v2', { stdout: PORCELAIN, exitCode: 0 })).toEqual({
       success: true,
