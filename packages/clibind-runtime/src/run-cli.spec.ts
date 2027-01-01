@@ -173,3 +173,101 @@ describe('a file that is not valid', () => {
     expect(terminal.state().output).toHaveLength(1)
   })
 })
+
+interface Offline {
+  readonly kind: 'offline'
+  readonly message: string
+}
+
+type Item = { readonly ok: true; readonly value: string } | { readonly ok: false; readonly error: Offline }
+
+interface Feed {
+  readonly calls: {
+    readonly follow: (items: readonly Item[]) => AsyncIterable<Item>
+    readonly export: (items: readonly Item[]) => AsyncIterable<Item>
+  }
+}
+
+const FEED: Feed = { calls: { follow: ReadableStream.from.bind(ReadableStream), export: ReadableStream.from.bind(ReadableStream) } }
+
+const FEED_DATA = {
+  name: 'calls',
+  description: 'Follows phone calls.',
+  groups: { calls: 'Reads calls.' },
+  commands: {
+    calls: {
+      follow: {
+        'calls follow': {
+          description: 'Prints each call as it arrives.',
+          input: {
+            '0': {
+              constant: {
+                value: [
+                  { ok: true, value: '+15550100' },
+                  { ok: true, value: '+15550101' },
+                  { ok: false, error: { kind: 'offline', message: 'the exchange is offline' } },
+                ],
+              },
+            },
+          },
+          output: { 'line-stream': {} },
+          exits: { offline: 4 },
+        },
+      },
+      export: {
+        'calls export': {
+          description: 'Prints every call as JSON.',
+          input: {
+            '0': {
+              constant: {
+                value: [
+                  { ok: true, value: '+15550100' },
+                  { ok: true, value: '+15550101' },
+                ],
+              },
+            },
+          },
+          output: { 'json-stream': {} },
+        },
+      },
+    },
+  },
+} as const
+
+describe('a stream that ends with a failure', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess({ exitCodes: [] })
+    await createCliRunner({ ports: { terminal, process, files } }).runCli({ ...INPUT, argv: ['calls', 'follow'] }, FEED_DATA, () => ({
+      ok: true,
+      value: FEED,
+    }))
+  })
+
+  it('a line stream writes each item, then the message of the failure that ends it', () => {
+    expect(terminal.state().output).toMatchObject([{ text: '+15550100\n' }, { text: '+15550101\n' }, { text: 'the exchange is offline\n' }])
+  })
+
+  it('a line stream that fails exits the code the file gives that failure', () => {
+    expect(process.state().exitCodes).toStrictEqual([4])
+  })
+})
+
+describe('a stream that ends well', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess({ exitCodes: [] })
+    await createCliRunner({ ports: { terminal, process, files } }).runCli({ ...INPUT, argv: ['calls', 'export'] }, FEED_DATA, () => ({
+      ok: true,
+      value: FEED,
+    }))
+  })
+
+  it('a json stream writes each item as one line of JSON', () => {
+    expect(terminal.state().output).toMatchObject([{ text: '"+15550100"\n' }, { text: '"+15550101"\n' }])
+  })
+
+  it('a json stream that ends well exits 0', () => {
+    expect(process.state().exitCodes).toStrictEqual([0])
+  })
+})
