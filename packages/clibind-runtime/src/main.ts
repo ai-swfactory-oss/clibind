@@ -30,12 +30,11 @@ import type { GivenOrAbsent } from './presence'
 import { createPrinter, type Printer, type PrintOutcome } from './printer'
 import { createProgress, type Report } from './progress'
 import { readArgv } from './read-argv'
-import { isOfRootCommand } from './root-command'
-import { flagNameOf, shownWord } from './shown-word'
+import { flagNameOf } from './shown-word'
 import type { ReadStdin } from './stdin'
 import { createStreamCommand, type DefineStreamCommand } from './stream-command'
 import { createTurns } from './turns'
-import { strayWordError, unknownCommand } from './unmatched'
+import { refusalOf, strayWordError, unknownCommand } from './unmatched'
 import type { CommandUsageError, UsageError } from './usage'
 
 export interface ClibindRuntimePorts {
@@ -130,21 +129,17 @@ const unmatchedEnding = ({ opencli, globals }: MainInput<GlobalInputs>, { printi
 const isMistyped = (command: readonly string[], words: readonly string[]): boolean =>
   command.length === 0 && words.slice(0, 1).some(word => !word.startsWith('-'))
 
-const hasStrayWord = (opencli: OpenCliTemplate, words: readonly string[], error: CommandUsageError): boolean => {
-  const { others } = readArgv({ ...opencli.command, options: opencli.command.options.filter(isOfRootCommand) }, words)
-  const read = error.kind === 'unknown-option' ? others.slice(0, others.map(shownWord).indexOf(error.flag)) : others
-  return error.kind === 'unexpected-arguments' || read.some(word => !word.startsWith('-'))
-}
-
 const isOfWholeCli = ({ kind }: UsageError): boolean => kind === 'unknown-command' || kind === 'option-before-command'
 
 const placed =
   ({ globals, opencli }: MainInput<GlobalInputs>, command: readonly string[], words: readonly string[]) =>
   (error: CommandUsageError): UsageError => {
-    if (command.length === 0 && hasStrayWord(opencli, words, error)) return strayWordError(opencli.command, words)
-    if (error.kind !== 'unknown-option') return error
-    const misplaced = firstOf(words.filter(word => shownWord(word) === error.flag && isGlobalFlag(globals, word)))
-    return misplaced.kind === 'found' ? { kind: 'misplaced-global-option', word: flagNameOf(misplaced.value) } : error
+    const { read, refused } = refusalOf(opencli.command, words, error)
+    const isStray = error.kind === 'unexpected-arguments' || read.some(word => !word.startsWith('-'))
+    if (command.length === 0 && isStray) return strayWordError(opencli.command, words)
+    return refused.kind === 'found' && isGlobalFlag(globals, refused.value)
+      ? { kind: 'misplaced-global-option', word: flagNameOf(refused.value) }
+      : error
   }
 
 const readPrinting = ({ argv, opencli, jsonSwitch }: MainInput<GlobalInputs>): PrintingRead =>

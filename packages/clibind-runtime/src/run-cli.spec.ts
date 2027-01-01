@@ -3372,7 +3372,7 @@ const KEYS_WITH_START = {
           ok: { constant: { value: true as const } },
           value: {
             key: { 'optional-string': { flag: '--key', aliases: ['-k'], description: 'The key.' } },
-            all: { switch: { flag: '--all', negation: '--no-all', description: 'Every key.' } },
+            all: { switch: { flag: '--all', aliases: ['-al'], negation: '--no-all', description: 'Every key.' } },
           },
         },
       },
@@ -3909,6 +3909,106 @@ describe('a word before an unknown option with a value', () => {
 
   it('a word before an unknown option with a value is still the mistake', () => {
     expect(terminal.state().output).toMatchObject([{ text: "no command matches 'zzz'\n" }])
+  })
+
+  it('exits 64', () => {
+    expect(process.state().exitCodes).toStrictEqual([64])
+  })
+})
+
+describe('a switch with a value before a global and its value', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
+      { ...INPUT, argv: ['--all=true', '--token', 'abc'] },
+      KEYS_WITH_START,
+      () => ({ ok: true, value: VAULT }),
+    )
+  })
+
+  it('a global option after a switch with a value is named without its value', () => {
+    expect(terminal.state().output).toMatchObject([{ text: "no command matches '--token'\n" }])
+  })
+
+  it('exits 64', () => {
+    expect(process.state().exitCodes).toStrictEqual([64])
+  })
+})
+
+describe('a switch with a value before a global and another command', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
+      { ...INPUT, argv: ['--all=true', '--token', 'abc', 'build'] },
+      KEYS_WITH_START,
+      () => ({ ok: true, value: VAULT }),
+    )
+  })
+
+  it('a global option between a switch with a value and a command is named without its value', () => {
+    expect(terminal.state().output).toMatchObject([{ text: "no command matches '--token'\n" }])
+  })
+
+  it('exits 64', () => {
+    expect(process.state().exitCodes).toStrictEqual([64])
+  })
+})
+
+describe('a switch with a value before an unknown option and its value', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
+      { ...INPUT, argv: ['--all=true', '--tokn', 'abc'] },
+      KEYS_WITH_START,
+      () => ({ ok: true, value: VAULT }),
+    )
+  })
+
+  it('an unknown option after a switch with a value is named without its value', () => {
+    expect(terminal.state().output).toMatchObject([{ text: "no command matches '--tokn'\n" }])
+  })
+
+  it('exits 64', () => {
+    expect(process.state().exitCodes).toStrictEqual([64])
+  })
+})
+
+describe('a word between two options that start with the same letter', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
+      { ...INPUT, argv: ['-al', 'zzz', '-abc'] },
+      KEYS_WITH_START,
+      () => ({ ok: true, value: VAULT }),
+    )
+  })
+
+  it('a word after an option that starts with the same letter as an unknown one is still the mistake', () => {
+    expect(terminal.state().output).toMatchObject([{ text: "no command matches 'zzz'\n" }])
+  })
+
+  it('exits 64', () => {
+    expect(process.state().exitCodes).toStrictEqual([64])
+  })
+})
+
+describe('an unknown option that starts with the same letter as a global that is read as a value', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
+      { ...INPUT, argv: ['mirror', '--count', '-un', '-uabc'] },
+      KEYS,
+      () => ({ ok: true, value: VAULT }),
+    )
+  })
+
+  it('a global option that is read as a value is not misplaced', () => {
+    expect(terminal.state().output).toMatchObject([{ text: 'the option -u… is unknown\n' }])
   })
 
   it('exits 64', () => {

@@ -164,7 +164,14 @@ A usage error goes to stderr, and so into the logs of a CI job. It does not repe
 - **An argument too many** is counted: `the command 'key set' takes 1 argument, but 2 are given`.
 - **An option of the command with no words that stands before another command** has the kind `option-before-command`: `--key is given before 'build': put the command first, then its own options`.
 
-It does print the first word that matches no command, and the word given for a number or a choice, as in `the option --limit takes a number, not 'five'`. A value that came from a variable is never printed.
+It does print:
+
+- the first word that matches no command;
+- the word given for a number or a choice, as in `the option --limit takes a number, not 'five'`;
+- a word that starts with a dash and a digit, up to the first `=`, because it is read as a number: `-9SECRET` is printed whole;
+- a value joined to a name of two dashes without `=`, because it is read as part of the name: `--toknSECRET` and `--tokn:SECRET` are printed whole.
+
+A value that came from a variable is never printed.
 
 ## Running a CLI
 

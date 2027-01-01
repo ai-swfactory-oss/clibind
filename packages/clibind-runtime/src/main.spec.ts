@@ -2012,6 +2012,22 @@ describe('main with a command that has no words', () => {
     })
   })
 
+  describe('an option of the root command that the OpenCLI document leaves out', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
+        { ...NOTES, env: { CALLS_ACCOUNT: 'acme' }, globals: CALLS.globals, argv: ['--topic', 'x', 'zzz'] },
+        config => ({ ok: true, value: config }),
+        ...TOPIC_COMMANDS,
+      )
+    })
+
+    it('an option that the OpenCLI document leaves out is named without its value', () => {
+      expect(terminal.state().output).toStrictEqual([{ stream: 'stderr', text: "no command matches '--topic'\n" }])
+    })
+  })
+
   describe('an option of the root command before another command with no flag of its own', () => {
     beforeAll(async () => {
       terminal = createMemoryTerminal(OPEN)
