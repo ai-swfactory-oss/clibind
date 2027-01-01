@@ -45,7 +45,7 @@ const ENV = /^[A-Za-z_][A-Za-z0-9_]*$/
 
 const text = z.string().min(1)
 
-const flag = z.string().regex(FLAG)
+export const flag = z.string().regex(FLAG)
 
 const placed = {
   description: text,

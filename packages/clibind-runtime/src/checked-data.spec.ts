@@ -9,6 +9,12 @@ interface NotFound extends CommandFailure {
   readonly kind: 'not-found'
 }
 
+interface Page {
+  readonly lines: readonly string[]
+  readonly total: number
+  readonly calls: readonly { readonly id: string; readonly missed: boolean; readonly caller: { readonly name: string } }[]
+}
+
 interface Sdk {
   readonly list: (request: {
     readonly since: GivenOrAbsent<string>
@@ -18,6 +24,7 @@ interface Sdk {
   readonly find: (request: { readonly labels: readonly string[]; readonly pages: readonly number[] }) => Promise<Result<number, NotFound>>
   readonly names: () => Promise<Result<readonly string[], NotFound>>
   readonly follow: () => AsyncIterable<Result<number, NotFound>>
+  readonly page: () => Promise<Result<Page, NotFound>>
 }
 
 interface Since {
@@ -36,10 +43,11 @@ interface OneCommand<Operation extends string, Command> {
   readonly commands: Readonly<Record<Operation, { readonly run: Command & { readonly description: string } }>>
 }
 
-type RunOf<Operation extends 'list' | 'get' | 'find' | 'names' | 'follow', Command> = Checked<
-  OneCommand<Operation, Command>,
-  Sdk
->['commands'][Operation]['run']
+interface TextOf<Line> {
+  readonly output: { readonly text: { readonly each: { readonly calls: object }; readonly line: readonly Line[] } }
+}
+
+type RunOf<Operation extends keyof Sdk, Command> = Checked<OneCommand<Operation, Command>, Sdk>['commands'][Operation]['run']
 
 describe('a CLI file that matches the SDK', () => {
   it('a command with no words that fills its operation is accepted as it is', () => {
@@ -98,6 +106,42 @@ describe('a CLI file that matches the SDK', () => {
     >()
   })
 
+  it('a text form whose fields are texts, numbers or booleans of the item is accepted as it is', () => {
+    expectTypeOf<
+      RunOf<'page', TextOf<{ field: { id: object } } | { text: string } | { field: { caller: { name: object } } }>>
+    >().toEqualTypeOf<
+      TextOf<{ field: { id: object } } | { text: string } | { field: { caller: { name: object } } }> & { readonly description: string }
+    >()
+  })
+
+  it('the parts of an imported file, which all have the keys of each other, are accepted as they are', () => {
+    expectTypeOf<
+      RunOf<'page', TextOf<{ field: { id: object; missed?: undefined }; text?: undefined } | { text: string; field?: undefined }>>
+    >().toEqualTypeOf<
+      TextOf<{ field: { id: object; missed?: undefined }; text?: undefined } | { text: string; field?: undefined }> & {
+        readonly description: string
+      }
+    >()
+  })
+
+  it('a text form with no list prints the fields of the result', () => {
+    expectTypeOf<RunOf<'page', { output: { text: { line: readonly { field: { total: object } }[] } } }>>().toEqualTypeOf<
+      { output: { text: { line: readonly { field: { total: object } }[] } } } & { readonly description: string }
+    >()
+  })
+
+  it('a text form with no line prints the items of a list of texts', () => {
+    expectTypeOf<RunOf<'names', { output: { text: object } }>>().toEqualTypeOf<
+      { output: { text: object } } & { readonly description: string }
+    >()
+  })
+
+  it('a text form with no line prints the items of a named list of texts', () => {
+    expectTypeOf<RunOf<'page', { output: { text: { each: { lines: object } } } }>>().toEqualTypeOf<
+      { output: { text: { each: { lines: object } } } } & { readonly description: string }
+    >()
+  })
+
   it('the globals are the config, by their fields', () => {
     expectTypeOf<
       ConfigFrom<{ globals: { auth: { token: { string: { description: string } } }; color: { switch: { description: string } } } }>
@@ -153,6 +197,42 @@ describe('a CLI file that does not match the SDK is refused naming the operation
         }
       >
     >().toEqualTypeOf<'the operation get does not return a list of strings'>()
+  })
+
+  it('a text form with a field the item does not have', () => {
+    expectTypeOf<
+      RunOf<'page', TextOf<{ text: string } | { field: { caller: { age: object } } }>>
+    >().toEqualTypeOf<'an item of the operation page has no text, number or boolean at caller.age'>()
+  })
+
+  it('a text form with a field that is an object', () => {
+    expectTypeOf<
+      RunOf<'page', TextOf<{ field: { caller: object } }>>
+    >().toEqualTypeOf<'an item of the operation page has no text, number or boolean at caller'>()
+  })
+
+  it('a text form with no line for a list of objects', () => {
+    expectTypeOf<
+      RunOf<'page', { output: { text: { each: { calls: object } } } }>
+    >().toEqualTypeOf<'an item of the operation page is not a text, a number or a boolean, so the text form needs a line'>()
+  })
+
+  it('a text form with no line for a result that is an object', () => {
+    expectTypeOf<
+      RunOf<'page', { output: { text: object } }>
+    >().toEqualTypeOf<'an item of the operation page is not a text, a number or a boolean, so the text form needs a line'>()
+  })
+
+  it('a text form whose each is not a list', () => {
+    expectTypeOf<
+      RunOf<'page', { output: { text: { each: { total: object }; line: readonly { text: string }[] } } }>
+    >().toEqualTypeOf<'the operation page does not return a list at total'>()
+  })
+
+  it('a text form from an operation that returns a stream', () => {
+    expectTypeOf<
+      RunOf<'follow', { output: { text: { line: readonly { text: string }[] } } }>
+    >().toEqualTypeOf<'the operation follow does not return a result'>()
   })
 
   it('a stream from an operation that returns one result', () => {

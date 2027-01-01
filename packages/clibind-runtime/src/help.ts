@@ -1,6 +1,6 @@
 import type { OpenCliArgument, OpenCliMetadata, OpenCliOption, OpenCliTemplate } from './opencli'
-import { readArgv } from './read-argv'
-import { ROOT_COMMAND } from './root-command'
+import { isOwnFlag, type ReadArgv, readArgv } from './read-argv'
+import { isOfRootCommand } from './root-command'
 
 interface Row {
   readonly label: string
@@ -42,6 +42,9 @@ const optionRow = (option: OpenCliOption): Row => ({
   ),
 })
 
+const placed = (read: ReadArgv, option: OpenCliOption): OpenCliOption =>
+  isOwnFlag(read, option.name) ? { ...option, description: `${option.description} Only before the command words.` } : option
+
 const wordLabel = ({ name, metadata }: OpenCliArgument): string => `${name}${repeatMark(metadata)}`
 
 const argumentRow = (argument: OpenCliArgument): Row => ({
@@ -58,11 +61,10 @@ const section = (title: string, rows: readonly Row[]): readonly string[] => {
   return [[`${title}:`, ...rows.flatMap(row => rowLines(row, width))].join('\n')]
 }
 
-const isOfRootCommand = ({ metadata }: OpenCliOption): boolean => metadata.some(({ name }) => name === ROOT_COMMAND)
-
 export const helpText = (template: OpenCliTemplate, words: readonly string[]): string => {
   const root = template.command
-  const { path, command } = readArgv(root, words)
+  const read = readArgv(root, words)
+  const { path, command } = read
   const isRoot = path.length === 1
   const commands = shown(command.commands)
   const positionals = shown(command.arguments)
@@ -85,7 +87,7 @@ export const helpText = (template: OpenCliTemplate, words: readonly string[]): s
     ),
     ...section('Arguments', positionals.map(argumentRow)),
     ...section('Options', options.map(optionRow)),
-    ...section('Global options', [...globals.map(optionRow), ...RUNTIME_ROWS]),
+    ...section('Global options', [...globals.map(option => optionRow(placed(read, option))), ...RUNTIME_ROWS]),
     ...section(
       'Environment',
       root.metadata.filter(({ name }) => name === 'environment').map(({ value }) => argumentRow(value)),

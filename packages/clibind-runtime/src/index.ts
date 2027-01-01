@@ -17,10 +17,11 @@ export type {
   SwitchInput,
 } from './command'
 export { createTool, type ToolOptions, type ToolPorts, type ToolProgram } from './create-tool'
-export type { CommandFailure, Ending, FailureExit, OutputForm, OutputFormOf, StreamForm } from './ending'
+export type { CommandFailure, Ending, FailureExit, OutputForm, OutputFormOf, Printing, StreamForm } from './ending'
 export { type CheckedFailureCode, type FailureCode, failureCodeOf } from './failure-code'
 export type { ConfigOf, Env, EnvironmentInput, GlobalInput, GlobalInputs, GlobalOptionInput, GlobalSwitchInput } from './globals'
-export type { DataObject, DataValue } from './json-tree'
+export type { JsonSwitch } from './json-switch'
+export type { DataObject, DataValue, FileObject, FileValue } from './json-tree'
 export {
   type ClibindRuntime,
   type ClibindRuntimeOptions,
@@ -68,6 +69,7 @@ export { type CliInput, type CliRunner, createCliRunner } from './run-cli'
 export type { ScalarOf, ScalarType } from './scalar'
 export type { DefineStreamCommand, StreamDefinition, StreamFormOf } from './stream-command'
 export type { Negation, Switch } from './switch-flags'
+export type { LinePart, TextForm } from './text-form'
 export type { Tool } from './tool'
 export type {
   InvalidInput,

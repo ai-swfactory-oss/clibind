@@ -67,6 +67,7 @@ describe('a failure with a declared exit code', () => {
           },
         },
         globals: {},
+        jsonSwitch: { kind: 'absent' },
       },
       config => ({ ok: true, value: config }),
       command =>
@@ -115,6 +116,7 @@ describe('a stream that fails with a declared exit code', () => {
           },
         },
         globals: {},
+        jsonSwitch: { kind: 'absent' },
       },
       config => ({ ok: true, value: config }),
       (_, stream) =>

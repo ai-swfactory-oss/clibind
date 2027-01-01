@@ -3,16 +3,19 @@ import { EXIT_FAILURE, EXIT_SUCCESS, type ExitCode, exitCodeOf } from '@ai-swfac
 
 import type { CheckedFailureCode } from './failure-code'
 import { firstOf } from './found'
-import { jsonLine, type NotJson } from './json'
+import { jsonLine, jsonValue, type NotJson } from './json'
+import { type NotText, type TextForm, textOf } from './text-form'
 
 export interface CommandFailure {
   readonly kind: string
   readonly message: string
 }
 
-export type OutputForm = 'json' | 'lines' | 'exit-code'
+export type OutputForm = 'json' | 'lines' | 'exit-code' | TextForm
 
 export type StreamForm = 'line-stream' | 'json-stream'
+
+export type Printing = 'declared' | 'json'
 
 export type OutputFormOf<T> = unknown extends T ? OutputForm : [T] extends [readonly string[]] ? OutputForm : Exclude<OutputForm, 'lines'>
 
@@ -59,7 +62,13 @@ const linesText = (value: unknown): Result<string, NotLines> => {
   return ok(lines.join(''))
 }
 
-const resultText = (form: OutputForm, value: unknown): Result<string, NotLines | NotJson> => {
+const writtenText = (form: TextForm, value: unknown): Result<string, NotJson | NotText> => {
+  const data = jsonValue(value)
+  return data.ok ? textOf(form, data.value) : data
+}
+
+const resultText = (form: OutputForm, value: unknown): Result<string, NotLines | NotJson | NotText> => {
+  if (typeof form !== 'string') return writtenText(form, value)
   switch (form) {
     case 'json':
       return jsonLine(value)
@@ -70,17 +79,21 @@ const resultText = (form: OutputForm, value: unknown): Result<string, NotLines |
   }
 }
 
-const unprintedMessage = (error: NotLines | NotJson): string => {
+const unprintedMessage = (error: NotLines | NotJson | NotText): string => {
   switch (error.kind) {
     case 'not-lines':
       return 'the lines result is not a list of strings'
     case 'not-json':
-      return 'the json result cannot be written as JSON'
+      return 'the result cannot be written as JSON'
+    case 'not-text':
+      return 'the text result does not have the fields of its lines'
   }
 }
 
-export const successEnding = <T>(form: OutputFormOf<T>, value: T): Ending => {
-  const text = resultText(form, value)
+const printedForm = (form: OutputForm, printing: Printing): OutputForm => (printing === 'json' && form !== 'exit-code' ? 'json' : form)
+
+export const successEnding = <T>(form: OutputFormOf<T>, printing: Printing, value: T): Ending => {
+  const text = resultText(printedForm(form, printing), value)
   return text.ok ? printed(text.value) : failed(unprintedMessage(text.error))
 }
 
@@ -90,13 +103,18 @@ const declaredCode = (exits: readonly FailureExit<string>[], kind: string): Exit
   return exitCodeOr(exit.value.code.failureCode, EXIT_FAILURE)
 }
 
-const failureText = (form: OutputForm | StreamForm, failure: CommandFailure): string => {
+const failureText = (form: OutputForm | StreamForm, printing: Printing, failure: CommandFailure): string => {
   const json = jsonLine({ error: failure })
-  return (form === 'json' || form === 'json-stream') && json.ok ? json.value : `${failure.message}\n`
+  return (printing === 'json' || form === 'json' || form === 'json-stream') && json.ok ? json.value : `${failure.message}\n`
 }
 
-export const failureEnding = (form: OutputForm | StreamForm, exits: readonly FailureExit<string>[], failure: CommandFailure): Ending => ({
+export const failureEnding = (
+  form: OutputForm | StreamForm,
+  printing: Printing,
+  exits: readonly FailureExit<string>[],
+  failure: CommandFailure,
+): Ending => ({
   kind: 'stopped',
-  text: failureText(form, failure),
+  text: failureText(form, printing, failure),
   exitCode: declaredCode(exits, failure.kind),
 })

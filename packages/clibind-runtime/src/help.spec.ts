@@ -549,6 +549,41 @@ const WITH_ROOT_COMMAND: OpenCliTemplate = {
   },
 }
 
+const WITH_JSON: OpenCliTemplate = {
+  opencli: '0.1',
+  info: { title: 'tool' },
+  command: {
+    name: 'tool',
+    description: 'Reads items.',
+    hidden: false,
+    options: [{ name: '--json', aliases: [], description: 'Print JSON.', hidden: false, required: false, arguments: [], metadata: [] }],
+    arguments: [],
+    commands: [
+      {
+        name: 'view',
+        description: 'Prints one item.',
+        hidden: false,
+        options: [
+          {
+            name: '--json',
+            aliases: [],
+            description: 'Which fields.',
+            hidden: false,
+            required: false,
+            arguments: [{ name: 'fields', required: true, acceptedValues: [] }],
+            metadata: [],
+          },
+        ],
+        arguments: [],
+        commands: [],
+        exitCodes: [],
+      },
+    ],
+    exitCodes: [],
+    metadata: [],
+  },
+}
+
 const CHAT_HELP = `Usage: chat [global options] <command> [options]
 
 Talks.
@@ -657,5 +692,39 @@ describe('help', () => {
 
   it('--help of a command leaves out the options of the root command', () => {
     expect(helpText(WITH_ROOT_COMMAND, ['list', '--help'])).toBe(CHAT_LIST_HELP)
+  })
+
+  it('the help of a command with a flag spelled like the json switch says that the switch goes before the command words', () => {
+    expect(helpText(WITH_JSON, ['view', '--help'])).toContain('Print JSON. Only before the command words.')
+  })
+
+  it('the help of the whole cli says that the switch goes before the command words when the root command has a flag spelled like it', () => {
+    expect(
+      helpText(
+        {
+          ...WITH_JSON,
+          command: {
+            ...WITH_JSON.command,
+            options: [
+              {
+                name: '--json',
+                aliases: [],
+                description: 'Which fields.',
+                hidden: false,
+                required: false,
+                arguments: [{ name: 'fields', required: true, acceptedValues: [] }],
+                metadata: [{ name: 'root-command', value: true }],
+              },
+              ...WITH_JSON.command.options,
+            ],
+          },
+        },
+        ['--help'],
+      ),
+    ).toContain('Print JSON. Only before the command words.')
+  })
+
+  it('the help of the whole cli says nothing of the place of the json switch', () => {
+    expect(helpText(WITH_JSON, ['--help'])).toContain('Print JSON.\n')
   })
 })

@@ -169,7 +169,22 @@ const globalOptionOf = (globals: readonly GlobalData[], global: GlobalData): rea
   }
 }
 
-const globalOptionsOf = ({ globals }: CliData): readonly OpenCliOption[] => globals.flatMap(global => globalOptionOf(globals, global))
+const globalOptionsOf = ({ globals, jsonSwitch }: CliData): readonly OpenCliOption[] => [
+  ...globals.flatMap(global => globalOptionOf(globals, global)),
+  ...(jsonSwitch.kind === 'absent'
+    ? []
+    : [
+        {
+          name: jsonSwitch.value.flag,
+          aliases: [],
+          description: jsonSwitch.value.description,
+          hidden: false,
+          required: false,
+          arguments: [],
+          metadata: [],
+        },
+      ]),
+]
 
 const settingsOf = ({ globals }: CliData): readonly OpenCliSetting[] =>
   globals.flatMap(global =>

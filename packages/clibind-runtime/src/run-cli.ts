@@ -8,7 +8,7 @@ import type { CommandFailure, FailureExit } from './ending'
 import { failureCodeOf } from './failure-code'
 import { fieldsOf, type Fill } from './filled'
 import type { ConfigOf, Env, GlobalInputs } from './globals'
-import type { DataObject } from './json-tree'
+import type { FileObject } from './json-tree'
 import { type ClibindRuntimeOptions, type ClibindRuntimePorts, type CommandArgument, createClibindRuntime } from './main'
 import { nameIn } from './name-in'
 import { openCliOf } from './opencli-of'
@@ -24,7 +24,7 @@ export interface CliInput {
 }
 
 export interface CliRunner {
-  readonly runCli: <const D extends DataObject, Sdk, F extends CommandFailure>(
+  readonly runCli: <const D extends FileObject, Sdk, F extends CommandFailure>(
     input: CliInput,
     data: D & Checked<D, Sdk>,
     create: (config: ConfigFrom<D>, report: Report) => Result<Sdk, F>,
@@ -99,7 +99,7 @@ const commandArgument =
     )
   }
 
-const isConfig = <D extends DataObject>(cli: CliData, config: Fields): config is Fields & ConfigFrom<D> =>
+const isConfig = <D extends FileObject>(cli: CliData, config: Fields): config is Fields & ConfigFrom<D> =>
   cli.globals.every(({ field }) => field.slice(0, 1).every(name => Object.hasOwn(config, name)))
 
 const refuse = async ({ terminal, process }: ClibindRuntimePorts, message: string): Promise<void> => {
@@ -108,7 +108,7 @@ const refuse = async ({ terminal, process }: ClibindRuntimePorts, message: strin
 }
 
 export const createCliRunner = ({ ports }: ClibindRuntimeOptions): CliRunner => ({
-  runCli: async <const D extends DataObject, Sdk, F extends CommandFailure>(
+  runCli: async <const D extends FileObject, Sdk, F extends CommandFailure>(
     { argv, env, versionFrom }: CliInput,
     data: D & Checked<D, Sdk>,
     create: (config: ConfigFrom<D>, report: Report) => Result<Sdk, F>,
@@ -118,7 +118,7 @@ export const createCliRunner = ({ ports }: ClibindRuntimeOptions): CliRunner => 
     const cli = read.value
     const globals: GlobalInputs = named(cli.globals)
     await createClibindRuntime({ ports }).main(
-      { argv, env, versionFrom, opencli: openCliOf(cli), globals },
+      { argv, env, versionFrom, opencli: openCliOf(cli), globals, jsonSwitch: cli.jsonSwitch },
       (values, report): Result<Sdk, F | UnfilledConfig> => {
         const config = fieldsOf(fillsOf(cli.globals, values))
         return isConfig<D>(cli, config)

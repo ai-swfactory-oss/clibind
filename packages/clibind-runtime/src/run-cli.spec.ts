@@ -80,6 +80,58 @@ const ECHO: Calls = { calls: { list: structuredClone, get: structuredClone } }
 
 const PING: Ping = { ping: structuredClone }
 
+interface Call {
+  readonly call: (answer: { readonly ok: true; readonly value: { readonly day: string } }) => {
+    readonly ok: true
+    readonly value: { readonly day: string }
+  }
+}
+
+const CALL: Call = { call: structuredClone }
+
+const ITEMS = {
+  name: 'tool',
+  description: 'Reads items.',
+  jsonSwitch: { flag: '--json', description: 'Print JSON.' },
+  groups: { item: 'Reads one item.', items: 'Reads items.' },
+  commands: {
+    view: {
+      'item view': {
+        description: 'Prints one item.',
+        input: {
+          ok: { constant: { value: true as const } },
+          value: {
+            id: { string: { position: 1, description: 'The item.' } },
+            fields: { string: { flag: '--json', description: 'Which fields.', default: 'all' } },
+          },
+        },
+        output: { text: { line: [{ field: { id: {} } }, { text: ' with ' }, { field: { fields: {} } }] } },
+      },
+    },
+    list: {
+      'items list': {
+        description: 'Lists items.',
+        input: { ok: { constant: { value: true as const } }, value: { day: { string: { flag: '--day', description: 'The day.' } } } },
+        output: { text: { line: [{ field: { day: {} } }] } },
+      },
+    },
+  },
+}
+
+interface Answer<T> {
+  readonly ok: true
+  readonly value: T
+}
+
+interface Tool {
+  readonly view: (
+    answer: Answer<{ readonly id: string; readonly fields: string }>,
+  ) => Answer<{ readonly id: string; readonly fields: string }>
+  readonly list: (answer: Answer<{ readonly day: string }>) => Answer<{ readonly day: string }>
+}
+
+const TOOL: Tool = { view: structuredClone, list: structuredClone }
+
 let terminal: MemoryTerminal
 let process: MemoryOwnProcess
 
@@ -103,6 +155,75 @@ describe('a command of a CLI file', () => {
   })
 })
 
+describe('a command of a CLI file with a text form and a json switch', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess({ exitCodes: [] })
+    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+      { ...INPUT, argv: ['call', 'monday', '--json'] },
+      {
+        name: 'calls',
+        description: 'Reads phone calls.',
+        jsonSwitch: { flag: '--json', description: 'Print JSON.' },
+        commands: {
+          call: {
+            call: {
+              description: 'Prints one call.',
+              input: {
+                ok: { constant: { value: true as const } },
+                value: { day: { string: { position: 1, description: 'The day.' } } },
+              },
+              output: { text: { line: [{ text: 'on ' }, { field: { day: {} } }] } },
+            },
+          },
+        },
+      },
+      () => ({ ok: true, value: CALL }),
+    )
+  })
+
+  it('the switch of the file prints JSON', () => {
+    expect(terminal.state().output).toMatchObject([{ text: '{"day":"monday"}\n' }])
+  })
+})
+
+interface Printer {
+  readonly print: (answer: Answer<{ readonly lines: readonly string[] }>) => Answer<{ readonly lines: readonly string[] }>
+}
+
+const PRINTER: Printer = { print: structuredClone }
+
+describe('a command of a CLI file whose result holds its lines', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess({ exitCodes: [] })
+    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+      { ...INPUT, argv: ['print', '--line', '2 items', '--line', 'a', '--line', 'b'] },
+      {
+        name: 'printer',
+        description: 'Prints lines.',
+        commands: {
+          print: {
+            print: {
+              description: 'Prints its lines.',
+              input: {
+                ok: { constant: { value: true as const } },
+                value: { lines: { strings: { flag: '--line', description: 'A line.' } } },
+              },
+              output: { text: { each: { lines: {} } } },
+            },
+          },
+        },
+      },
+      () => ({ ok: true, value: PRINTER }),
+    )
+  })
+
+  it('a text form with no line prints each text of the list', () => {
+    expect(terminal.state().output).toMatchObject([{ text: '2 items\na\nb\n' }])
+  })
+})
+
 describe('an operation that takes two arguments and fails', () => {
   beforeAll(async () => {
     terminal = createMemoryTerminal(OPEN)
@@ -119,6 +240,83 @@ describe('an operation that takes two arguments and fails', () => {
 
   it('exits the code the file gives that failure', () => {
     expect(process.state().exitCodes).toStrictEqual([3])
+  })
+})
+
+describe('an operation that fails with the json switch of the file', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess({ exitCodes: [] })
+    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+      { ...INPUT, argv: ['--json', 'calls', 'get', 'call-9'] },
+      { ...DATA, jsonSwitch: { flag: '--json', description: 'Print JSON.' } },
+      () => ({ ok: true, value: ECHO }),
+    )
+  })
+
+  it('prints the failure as JSON', () => {
+    expect(terminal.state().output).toMatchObject([{ text: '{"error":{"message":"call-9","kind":"lost"}}\n' }])
+  })
+
+  it('with the json switch a failure keeps its exit code', () => {
+    expect(process.state().exitCodes).toStrictEqual([3])
+  })
+})
+
+describe('a command with its own flag spelled like the json switch', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess({ exitCodes: [] })
+    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+      { ...INPUT, argv: ['item', 'view', '7', '--json', 'id,title'] },
+      ITEMS,
+      () => ({
+        ok: true,
+        value: TOOL,
+      }),
+    )
+  })
+
+  it('after the command words the flag is the one of the command', () => {
+    expect(terminal.state().output).toMatchObject([{ text: '7 with id,title\n' }])
+  })
+})
+
+describe('the json switch before a command with its own flag of that spelling', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess({ exitCodes: [] })
+    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+      { ...INPUT, argv: ['--json', 'item', 'view', '7', '--json', 'id,title'] },
+      ITEMS,
+      () => ({
+        ok: true,
+        value: TOOL,
+      }),
+    )
+  })
+
+  it('before the command words the flag is the json switch', () => {
+    expect(terminal.state().output).toMatchObject([{ text: '{"id":"7","fields":"id,title"}\n' }])
+  })
+})
+
+describe('the json switch after a command with no flag of that spelling', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess({ exitCodes: [] })
+    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+      { ...INPUT, argv: ['items', 'list', '--day', 'monday', '--json'] },
+      ITEMS,
+      () => ({
+        ok: true,
+        value: TOOL,
+      }),
+    )
+  })
+
+  it('the json switch works after the command words', () => {
+    expect(terminal.state().output).toMatchObject([{ text: '{"day":"monday"}\n' }])
   })
 })
 
@@ -302,6 +500,26 @@ describe('a CLI file with a command that has no words', () => {
   })
 
   it('a command whose key is empty runs when no word is given', () => {
+    expect(terminal.state().output).toMatchObject([{ text: '{"since":{"kind":"given","value":"monday"},"until":{"kind":"absent"}}\n' }])
+  })
+
+  it('exits 0', () => {
+    expect(process.state().exitCodes).toStrictEqual([0])
+  })
+})
+
+describe('a command that has no words and the json switch', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess({ exitCodes: [] })
+    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+      { ...INPUT, argv: ['--json', '--since', 'monday', '--json'] },
+      { ...SESSION_DATA, jsonSwitch: { flag: '--json', description: 'Print JSON.' } },
+      () => ({ ok: true, value: PING }),
+    )
+  })
+
+  it('a command whose key is empty takes the json switch before and after its own options', () => {
     expect(terminal.state().output).toMatchObject([{ text: '{"since":{"kind":"given","value":"monday"},"until":{"kind":"absent"}}\n' }])
   })
 

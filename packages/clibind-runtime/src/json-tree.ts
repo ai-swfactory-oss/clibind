@@ -4,12 +4,18 @@ export interface DataObject {
   readonly [name: string]: DataValue
 }
 
+export type FileValue = string | number | boolean | null | readonly FileValue[] | FileObject
+
+export interface FileObject {
+  readonly [name: string]: FileValue | undefined
+}
+
 export interface Leaf {
   readonly path: readonly string[]
   readonly value: DataValue
 }
 
-const isList = (value: DataValue): value is readonly DataValue[] => Array.isArray(value)
+export const isList = (value: DataValue): value is readonly DataValue[] => Array.isArray(value)
 
 export const isObject = (value: DataValue): value is DataObject => typeof value === 'object' && value !== null && !isList(value)
 

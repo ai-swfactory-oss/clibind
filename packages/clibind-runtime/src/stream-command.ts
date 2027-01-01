@@ -3,7 +3,16 @@ import { EXIT_FAILURE, EXIT_SUCCESS } from '@ai-swfactory-oss/process'
 import type { Terminal } from '@ai-swfactory-oss/terminal'
 
 import { type Command, type CommandInputs, type InputValues, readInputs } from './command'
-import { type CommandFailure, type Ending, EXIT_BROKEN_PIPE, failed, failureEnding, type FailureExit, type StreamForm } from './ending'
+import {
+  type CommandFailure,
+  type Ending,
+  EXIT_BROKEN_PIPE,
+  failed,
+  failureEnding,
+  type FailureExit,
+  type Printing,
+  type StreamForm,
+} from './ending'
 import { jsonLine, type NotJson } from './json'
 
 export type StreamFormOf<T> = unknown extends T ? StreamForm : [T] extends [string] ? StreamForm : Exclude<StreamForm, 'line-stream'>
@@ -45,12 +54,13 @@ const unprintedMessage = (error: NotALine | NotJson): string => {
 const printItems = async <T, F extends CommandFailure>(
   terminal: Terminal,
   form: StreamForm,
+  printing: Printing,
   exits: readonly FailureExit<string>[],
   items: AsyncIterable<Result<T, F>>,
 ): Promise<Ending> => {
   for await (const item of items) {
-    if (!item.ok) return failureEnding(form, exits, item.error)
-    const text = itemText(form, item.value)
+    if (!item.ok) return failureEnding(form, printing, exits, item.error)
+    const text = itemText(printing === 'json' ? 'json-stream' : form, item.value)
     if (!text.ok) return failed(unprintedMessage(text.error))
     const outcome = await terminal.write('stdout', text.value)
     if (outcome.kind === 'closed') return { kind: 'stopped', text: '', exitCode: EXIT_BROKEN_PIPE }
@@ -66,6 +76,8 @@ export const createStreamCommand =
     prepare: words => {
       const input = readInputs(definition.input, words)
       if (!input.ok) return input
-      return ok((sdk: Sdk) => printItems(terminal, definition.output, definition.exits, run(sdk, input.value)))
+      return ok((sdk: Sdk, printing: Printing) =>
+        printItems(terminal, definition.output, printing, definition.exits, run(sdk, input.value)),
+      )
     },
   })
