@@ -2519,7 +2519,7 @@ describe('an interrupted CLI whose create did not ask for the signal', () => {
 describe('a CLI with nothing to stop or close', () => {
   beforeAll(async () => {
     terminal = createMemoryTerminal(OPEN)
-    process = createMemoryOwnProcess({ ...RUNNING, interrupts: ['SIGINT'] })
+    process = createMemoryOwnProcess({ ...RUNNING, interrupts: [{ kind: 'received', signal: 'SIGINT' }] })
     answer = new Promise(resolve => {
       give = resolve
     })
@@ -2532,14 +2532,14 @@ describe('a CLI with nothing to stop or close', () => {
   })
 
   it('a command with nothing to stop or close does not listen for an interrupt', () => {
-    expect(process.state().interrupts).toStrictEqual(['SIGINT'])
+    expect(process.state().interrupts).toStrictEqual([{ kind: 'received', signal: 'SIGINT' }])
   })
 })
 
 describe('the help of a CLI that stops its sdk', () => {
   beforeAll(async () => {
     terminal = createMemoryTerminal(OPEN)
-    process = createMemoryOwnProcess({ ...RUNNING, interrupts: ['SIGINT'] })
+    process = createMemoryOwnProcess({ ...RUNNING, interrupts: [{ kind: 'received', signal: 'SIGINT' }] })
     answer = new Promise(resolve => {
       give = resolve
     })
@@ -2554,7 +2554,7 @@ describe('the help of a CLI that stops its sdk', () => {
   })
 
   it('the help does not listen for an interrupt', () => {
-    expect(process.state().interrupts).toStrictEqual(['SIGINT'])
+    expect(process.state().interrupts).toStrictEqual([{ kind: 'received', signal: 'SIGINT' }])
   })
 })
 
@@ -2565,7 +2565,7 @@ const IDLE_MILL: Mill = { ...MILL, keep: Reflect.apply.bind(Reflect, idle.wait, 
 describe('an interrupt while stdin is read', () => {
   beforeAll(async () => {
     terminal = createMemoryTerminal(OPEN)
-    process = createMemoryOwnProcess({ ...RUNNING, interrupts: ['SIGINT'] })
+    process = createMemoryOwnProcess({ ...RUNNING, interrupts: [{ kind: 'received', signal: 'SIGINT' }] })
     answer = new Promise(resolve => {
       give = resolve
     })
@@ -2884,5 +2884,79 @@ describe('a second SIGINT while the sdk is closed after a result', () => {
 
   it('a second SIGINT while the sdk is closed after a result ends the process by SIGINT', () => {
     expect(process.state().endSignals).toStrictEqual(['SIGINT'])
+  })
+})
+
+describe('a process port that cannot listen', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess({
+      ...RUNNING,
+      interrupts: [
+        { kind: 'receive-failed', message: 'no signals' },
+        { kind: 'received', signal: 'SIGINT' },
+      ],
+    })
+    answer = new Promise(resolve => {
+      give = resolve
+    })
+    const running = createCliRunner({ ports: { terminal, process, files, clock: time } }).runCli(
+      { ...INPUT, argv: ['grind'] },
+      MILL_DATA,
+      (_config, report, stopSignal) => {
+        stopSignal().addEventListener('abort', report.bind(undefined, 'told to stop'))
+        return { ok: true, value: { ...MILL, grind: answer.finally.bind(answer) } }
+      },
+    )
+    await TURNS.reduce(async turn => turn, DONE)
+    give({ ok: true, value: 'late' })
+    await running
+  })
+
+  it('a command goes on when the process port cannot listen for an interrupt', () => {
+    expect(terminal.state().output).toMatchObject([{ text: '"late"\n' }, { text: 'the session is busy\n' }])
+  })
+
+  it('a process port that cannot listen is not asked again', () => {
+    expect(process.state().interrupts).toStrictEqual([{ kind: 'received', signal: 'SIGINT' }])
+  })
+})
+
+describe('a process port that cannot listen after the first signal', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess({
+      ...RUNNING,
+      interrupts: [
+        { kind: 'received', signal: 'SIGINT' },
+        { kind: 'receive-failed', message: 'no signals' },
+        { kind: 'received', signal: 'SIGINT' },
+      ],
+    })
+    answer = new Promise(resolve => {
+      give = resolve
+    })
+    const running = createCliRunner({ ports: { terminal, process, files, clock: time } }).runCli(
+      { ...INPUT, argv: ['grind'] },
+      MILL_DATA,
+      (_config, report, stopSignal) => {
+        stopSignal().addEventListener('abort', report.bind(undefined, 'told to stop'))
+        stopSignal().addEventListener('abort', give.bind(undefined, { ok: true, value: 'late' }))
+        return { ok: true, value: { ...MILL, grind: answer.finally.bind(answer) } }
+      },
+    )
+    await running
+  })
+
+  it('an interrupted command is closed when the process port cannot listen again', () => {
+    expect(terminal.state().output).toMatchObject([{ text: 'told to stop\n' }, { text: 'the session is busy\n' }])
+  })
+
+  it('an interrupted command ends by the first signal when the process port cannot listen again', () => {
+    expect(process.state().endSignals).toStrictEqual(['SIGINT'])
+  })
+
+  it('a process port that cannot listen after the first signal is not asked a third time', () => {
+    expect(process.state().interrupts).toStrictEqual([{ kind: 'received', signal: 'SIGINT' }])
   })
 })

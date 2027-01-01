@@ -302,7 +302,7 @@ The files a run changes are not part of the result.
 
 ## Moving from 10.0.0
 
-- **The process port of `createCliRunner` and `createClibindRuntime`:** it must be that of `@ai-swfactory-oss/process` 12.1.0 or later, which answers a signal at once.
+- **The process port of `createCliRunner` and `createClibindRuntime`:** it must be that of `@ai-swfactory-oss/process` 13.0.0 or later, which answers a signal at once.
 - **Ctrl-C and SIGTERM:** a CLI with a `close`, or whose `create` asks for the stop signal, stops as [Stopping on Ctrl-C](#stopping-on-ctrl-c) says. Before, a signal ended it at once.
 - **Exit codes:** `--help` and the OpenCLI document also list 130 and 143.
 

@@ -33,7 +33,7 @@
     "@ai-swfactory-oss/clock": "6.0.0",
     "@ai-swfactory-oss/files": "8.0.1",
     "@ai-swfactory-oss/fp": "2.0.0",
-    "@ai-swfactory-oss/process": "12.1.0",
+    "@ai-swfactory-oss/process": "13.0.0",
     "@ai-swfactory-oss/terminal": "3.0.0",
     "zod": "4.6.7"
   }
