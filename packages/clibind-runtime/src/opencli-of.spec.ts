@@ -576,6 +576,17 @@ describe('the OpenCLI document of a CLI', () => {
     })
   })
 
+  it('the json switch is listed after the global options', () => {
+    expect(openCliOf({ ...CALLS, jsonSwitch: { kind: 'given', value: { flag: '--json', description: 'Print JSON.' } } })).toMatchObject({
+      command: {
+        options: [
+          { name: '--account' },
+          { name: '--json', aliases: [], description: 'Print JSON.', hidden: false, required: false, arguments: [], metadata: [] },
+        ],
+      },
+    })
+  })
+
   it('a global switch lists its variable and its negation', () => {
     expect(
       openCliOf({
@@ -780,7 +791,11 @@ describe('the OpenCLI document of a CLI', () => {
         commands: [
           {
             commands: [
-              { options: [{ name: '--region', description: 'The region. Read from CALLS_REGION when absent.', required: false }] },
+              {
+                options: [
+                  { name: '--region', aliases: [], description: 'The region. Read from CALLS_REGION when absent.', required: false },
+                ],
+              },
             ],
           },
         ],

@@ -515,6 +515,41 @@ Global options:
   --opencli              Print the OpenCLI document.
 `
 
+const WITH_JSON: OpenCliTemplate = {
+  opencli: '0.1',
+  info: { title: 'tool' },
+  command: {
+    name: 'tool',
+    description: 'Reads items.',
+    hidden: false,
+    options: [{ name: '--json', aliases: [], description: 'Print JSON.', hidden: false, required: false, arguments: [], metadata: [] }],
+    arguments: [],
+    commands: [
+      {
+        name: 'view',
+        description: 'Prints one item.',
+        hidden: false,
+        options: [
+          {
+            name: '--json',
+            aliases: [],
+            description: 'Which fields.',
+            hidden: false,
+            required: false,
+            arguments: [{ name: 'fields', required: true, acceptedValues: [] }],
+            metadata: [],
+          },
+        ],
+        arguments: [],
+        commands: [],
+        exitCodes: [],
+      },
+    ],
+    exitCodes: [],
+    metadata: [],
+  },
+}
+
 describe('help', () => {
   it('--help shows an input that may be left out in square brackets and shows a default', () => {
     expect(helpText(OPENCLI, ['calls', 'get', '--help'])).toBe(GET_HELP)
@@ -585,5 +620,13 @@ describe('help', () => {
 
   it('--help with no command prints the help of the whole cli', () => {
     expect(helpText(OPENCLI, ['--help'])).toBe(ROOT_HELP)
+  })
+
+  it('the help of a command with a flag spelled like the json switch says that the switch goes before the command words', () => {
+    expect(helpText(WITH_JSON, ['view', '--help'])).toContain('Print JSON. Only before the command words.')
+  })
+
+  it('the help of the whole cli says nothing of the place of the json switch', () => {
+    expect(helpText(WITH_JSON, ['--help'])).toContain('Print JSON.\n')
   })
 })

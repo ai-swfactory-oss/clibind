@@ -4,13 +4,15 @@ import { EXIT_FAILURE, type ExitCode, type OwnProcess } from '@ai-swfactory-oss/
 import type { Terminal, TerminalStream } from '@ai-swfactory-oss/terminal'
 
 import { type Command, commandFor, createCommand, type DefineCommand } from './command'
-import { type CommandFailure, type Ending, EXIT_BROKEN_PIPE, failed, printed, usageEnding, usageHelp } from './ending'
+import { type CommandFailure, type Ending, EXIT_BROKEN_PIPE, failed, printed, type Printing, usageEnding, usageHelp } from './ending'
 import { firstOf, type Found } from './found'
 import { type ConfigOf, type GlobalInputs, isGlobalFlag, readGlobals } from './globals'
 import { helpText } from './help'
 import type { Env } from './input-source'
+import { type JsonSwitch, readJsonSwitch } from './json-switch'
 import { type OpenCliTemplate, openCliText } from './opencli'
 import { createOwnVersionReader, type OwnVersion, type OwnVersionRequest } from './own-version'
+import type { GivenOrAbsent } from './presence'
 import { createProgress, type Report } from './progress'
 import { readArgv } from './read-argv'
 import { createStreamCommand, type DefineStreamCommand } from './stream-command'
@@ -32,6 +34,7 @@ export interface MainInput<G extends GlobalInputs> {
   readonly versionFrom: OwnVersionRequest
   readonly opencli: OpenCliTemplate
   readonly globals: G
+  readonly jsonSwitch: GivenOrAbsent<JsonSwitch>
 }
 
 export type CreateSdk<G extends GlobalInputs, Sdk, F extends CommandFailure> = (config: ConfigOf<G>, report: Report) => Result<Sdk, F>
@@ -44,6 +47,11 @@ export interface ClibindRuntime {
     createSdk: CreateSdk<G, Sdk, F>,
     ...commands: readonly CommandArgument<Sdk>[]
   ) => Promise<void>
+}
+
+interface PrintingRead {
+  readonly printing: Printing
+  readonly words: readonly string[]
 }
 
 interface Defect {
@@ -87,6 +95,9 @@ const placed =
   (error: CommandUsageError): UsageError =>
     error.kind === 'unknown-option' && isGlobalFlag(globals, error.flag) ? { kind: 'misplaced-global-option', word: error.flag } : error
 
+const readPrinting = ({ argv, opencli, jsonSwitch }: MainInput<GlobalInputs>): PrintingRead =>
+  jsonSwitch.kind === 'absent' ? { printing: 'declared', words: argv } : readJsonSwitch(opencli.command, jsonSwitch.value.flag, argv)
+
 const run = async <G extends GlobalInputs, Sdk, F extends CommandFailure>(
   { files, terminal }: ClibindRuntimePorts,
   input: MainInput<G>,
@@ -96,7 +107,8 @@ const run = async <G extends GlobalInputs, Sdk, F extends CommandFailure>(
 ): Promise<Ending> => {
   const answered = await runtimeEnding(files, input.argv, input.versionFrom, input.opencli)
   if (answered.kind === 'found') return answered.value
-  const { config, rest } = readGlobals(input.globals, input.argv, input.env)
+  const { printing, words } = readPrinting(input)
+  const { config, rest } = readGlobals(input.globals, words, input.env)
   const stream = createStreamCommand<Sdk>(terminal)
   const matched = commandFor(
     commands.map(define => define(createCommand, stream)),
@@ -107,7 +119,7 @@ const run = async <G extends GlobalInputs, Sdk, F extends CommandFailure>(
   if (!call.ok) return usageEnding(usageMessage(call.error))
   if (!config.ok) return usageEnding(usageMessage(config.error))
   const sdk = createSdk(config.value, report)
-  return sdk.ok ? call.value(sdk.value) : usageEnding(sdk.error.message)
+  return sdk.ok ? call.value(sdk.value, printing) : usageEnding(sdk.error.message)
 }
 
 const streamOf = (ending: Ending): TerminalStream => (ending.kind === 'result' ? 'stdout' : 'stderr')

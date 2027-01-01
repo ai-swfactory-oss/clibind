@@ -36,6 +36,19 @@ The keys above a command are the path of its operation in the SDK, here `calls.l
 
 `output` says how the result is printed: `json`, which is the default, `lines` (a list of strings, one per line) or `exit-code`, which prints nothing. With `json-stream` or `line-stream`, the operation returns `AsyncIterable<Result<T, F>>` instead, and each item is one line, written as it arrives. The first failure ends the stream and gives the exit code. When stdout is closed, no more items are read.
 
+`text` describes short text for a person. `each` is the path to a list in the result, and `line` is the parts of the line that each item gives: a field of the item or fixed text, with nothing between them. Without `each`, the result itself is printed, one line per item when it is a list. A field must be a string, a number or a boolean. Without `line`, each item is printed as it is, so the items must be strings, numbers or booleans. An empty list prints nothing.
+
+```json
+{
+  "text": {
+    "each": { "calls": {} },
+    "line": [{ "field": { "id": {} } }, { "text": "  " }, { "field": { "state": {} } }]
+  }
+}
+```
+
+There are no conditions. Text that depends on the result, such as a heading, comes from the SDK as finished lines. For `{"items":["a","b"],"lines":["2 items","a","b"]}`, the form `{ "text": { "each": { "lines": {} } } }` prints the three lines, and the JSON switch prints the whole result.
+
 `groups` describes each group of commands. A CLI called with no command, or with only the words of a group, writes the help of that level to stderr and exits 64.
 
 ## Inputs
@@ -68,7 +81,19 @@ A command or an input with `"hidden": true` still works, but `--help` leaves it 
 
 ## Globals
 
-`globals` fills the config of the SDK. Global options are read only before the command words, as in `calls --account acme calls list`, and every flag after the first command word belongs to the command. A command can therefore have a flag spelled like a global one. `--help`, `--version` and `--opencli` work in both places. Each one has an `env`, its environment variable. One with a `flag` too is read from the flag, then from the variable, and only then from its default. One without a flag, such as a token, is read only from its variable. The variable of a switch holds `1`, `true`, `0` or `false`.
+`globals` fills the config of the SDK. Global options are read only before the command words, as in `calls --account acme calls list`, and every flag after the first command word belongs to the command. Only the JSON switch, described below, also works after them. A command can therefore have a flag spelled like a global one. `--help`, `--version` and `--opencli` work in both places. Each one has an `env`, its environment variable. One with a `flag` too is read from the flag, then from the variable, and only then from its default. One without a flag, such as a token, is read only from its variable. The variable of a switch holds `1`, `true`, `0` or `false`.
+
+## The JSON switch
+
+A CLI can serve both a person and a script. `jsonSwitch`, beside `globals`, declares one switch that prints JSON whatever the command's form is:
+
+```json
+{ "jsonSwitch": { "flag": "--json", "description": "Print JSON." } }
+```
+
+With the switch, a result is one line of JSON on stdout, and so is each item of a stream. An `exit-code` command still prints nothing. A failure is `{"error": …}` on stderr. The exit code does not change. The word is not the switch after `--` or as the value of an option.
+
+The switch is read before the command words and after them. A command may have a flag of its own with the same spelling. After the words of that command the flag is the command's, and before them it is the switch. So `tool --json item view 7` prints JSON, and `tool item view 7 --json id,title` gives `id,title` to the command.
 
 ## Running a CLI
 
@@ -104,7 +129,7 @@ config => createCalls({ config, ports: { http: createNodeHttp(), random: createS
 
 `tsc` refuses a `create` that leaves out a port. `create` returns a `Result`, so an SDK can refuse its config. Its second argument reports progress, which is written to stderr.
 
-`tsc` checks the file against the SDK that `create` returns. It refuses an operation, a field, an input type, a choice word or a failure that the SDK does not have, and a required field with no value. The error names the operation, such as `the operation calls.list has no field filter.from`. What a type cannot see, such as a flag declared twice, is checked when the CLI starts: an invalid file is refused on stderr with exit code 1, before any command runs.
+`tsc` checks the file against the SDK that `create` returns. It refuses an operation, a field, an input type, a choice word, a field of a text form or a failure that the SDK does not have, and a required field with no value. The error names the operation, such as `the operation calls.list has no field filter.from`. What a type cannot see, such as a flag declared twice, is checked when the CLI starts: an invalid file is refused on stderr with exit code 1, before any command runs.
 
 ## A tool as an SDK
 

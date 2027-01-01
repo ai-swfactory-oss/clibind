@@ -50,7 +50,7 @@ describe('the input of a command', () => {
               description: 'How many calls.',
               hidden: true,
             },
-            { kind: 'repeated-option', flag: '--label', field: ['labels'] },
+            { kind: 'repeated-option', flag: '--label', aliases: [], field: ['labels'] },
             {
               kind: 'switch',
               flag: '--missed',

@@ -42,11 +42,12 @@ const clashes = (flags: readonly OwnedFlag[]): readonly string[] =>
 
 const flagIssues = (cli: CliData): readonly string[] => {
   const globals = ownedFlags(cli.globals, 'the global')
+  const shared = [...globals, ...(cli.jsonSwitch.kind === 'absent' ? [] : [{ flag: cli.jsonSwitch.value.flag, owner: 'the json switch' }])]
   const commands = cli.commands.map(command => ({ label: labelOf(command), flags: ownedFlags(command.input, 'the input') }))
-  const all = [...new Set([...globals, ...commands.flatMap(({ flags }) => flags)].map(({ flag }) => flag))]
+  const all = [...new Set([...shared, ...commands.flatMap(({ flags }) => flags)].map(({ flag }) => flag))]
   return [
     ...all.filter(flag => RUNTIME_FLAGS.includes(flag)).map(flag => `the flag ${flag} belongs to the runtime`),
-    ...clashes(globals).map(clash => `the globals use ${clash}`),
+    ...clashes(shared).map(clash => `the globals use ${clash}`),
     ...commands.flatMap(({ label, flags }) => clashes(flags).map(clash => `${label} uses ${clash}`)),
   ]
 }

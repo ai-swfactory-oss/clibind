@@ -3,16 +3,16 @@ Checked: type Checked<D, Sdk> = unknown extends Sdk ? D : D extends { readonly c
 CheckedFailureCode: type CheckedFailureCode = { readonly failureCode: FailureCode; readonly kind: 'failure-code'; } | { readonly kind: 'invalid-failure-code'; readonly value: number; };
 ChoiceInput: interface ChoiceInput { readonly type: ChoiceType; readonly presence: Presence<string>; }
 ChoiceType: interface ChoiceType { readonly kind: 'choice'; readonly values: readonly string[]; }
-CliData: interface CliData { readonly name: string; readonly description: string; readonly globals: readonly GlobalData[]; readonly groups: Readonly<Record<string, string>>; readonly commands: readonly CommandData[]; }
+CliData: interface CliData { readonly name: string; readonly description: string; readonly globals: readonly GlobalData[]; readonly jsonSwitch: GivenOrAbsent<JsonSwitch>; readonly groups: Readonly<Record<string, string>>; readonly commands: readonly CommandData[]; }
 CliInput: interface CliInput { readonly argv: readonly string[]; readonly env: Env; readonly versionFrom: OwnVersionRequest; }
 CliOutput: interface CliOutput { readonly stdout: string; readonly exitCode: number; }
-CliRunner: interface CliRunner { readonly runCli: <const D extends DataObject, Sdk, F extends CommandFailure>(input: CliInput, data: D & Checked<D, Sdk>, create: (config: ConfigFrom<D>, report: Report) => Result<Sdk, F>) => Promise<void>; }
+CliRunner: interface CliRunner { readonly runCli: <const D extends FileObject, Sdk, F extends CommandFailure>(input: CliInput, data: D & Checked<D, Sdk>, create: (config: ConfigFrom<D>, report: Report) => Result<Sdk, F>) => Promise<void>; }
 ClibindRuntime: interface ClibindRuntime { readonly main: <const G extends GlobalInputs, Sdk, F extends CommandFailure>(input: MainInput<G>, createSdk: CreateSdk<G, Sdk, F>, ...commands: readonly CommandArgument<Sdk>[]) => Promise<void>; }
 ClibindRuntimeOptions: interface ClibindRuntimeOptions { readonly ports: ClibindRuntimePorts; }
 ClibindRuntimePorts: interface ClibindRuntimePorts { readonly terminal: Terminal; readonly process: OwnProcess; readonly files: Files; }
 Command: interface Command<Sdk> { readonly words: readonly string[]; readonly prepare: (words: readonly string[], env: Env) => Result<CommandCall<Sdk>, CommandUsageError>; }
 CommandArgument: type CommandArgument<Sdk> = (command: DefineCommand<Sdk>, stream: DefineStreamCommand<Sdk>) => Command<Sdk>;
-CommandCall: type CommandCall<Sdk> = (sdk: Sdk) => Promise<Ending>;
+CommandCall: type CommandCall<Sdk> = (sdk: Sdk, printing: Printing) => Promise<Ending>;
 CommandData: interface CommandData { readonly words: readonly string[]; readonly operation: readonly string[]; readonly arguments: readonly string[]; readonly description: string; readonly hidden: boolean; readonly input: readonly InputData[]; readonly constants: readonly ConstantData[]; readonly output: OutputForm | StreamForm; readonly exits: Readonly<Record<string, number>>; }
 CommandDefinition: interface CommandDefinition<I extends CommandInputs, T, F extends CommandFailure> { readonly words: readonly string[]; readonly input: I; readonly output: OutputFormOf<T>; readonly exits: readonly FailureExit<F['kind']>[]; }
 CommandFailure: interface CommandFailure { readonly kind: string; readonly message: string; }
@@ -33,6 +33,8 @@ EnvironmentInput: type EnvironmentInput = TypedInput & { readonly env: readonly 
 ExitCodeResult: interface ExitCodeResult { readonly parser: 'exit-code'; readonly value: boolean; }
 FailureCode: type FailureCode = number & { readonly __brand: 'FailureCode'; };
 FailureExit: interface FailureExit<K extends string> { readonly kind: K; readonly code: CheckedFailureCode; }
+FileObject: interface FileObject { readonly [name: string]: FileValue | undefined; }
+FileValue: type FileValue = string | number | boolean | null | readonly FileValue[] | FileObject;
 Given: interface Given<T> { readonly kind: 'given'; readonly value: T; }
 GivenOrAbsent: type GivenOrAbsent<T> = Given<T> | Absent;
 GlobalData: type GlobalData = (GlobalOptionInput | GlobalSwitchInput | EnvironmentInput) & Described;
@@ -48,10 +50,12 @@ InvalidCli: interface InvalidCli { readonly kind: 'invalid-cli'; readonly issues
 InvalidInput: interface InvalidInput { readonly kind: 'invalid-input'; readonly message: string; }
 InvalidTool: interface InvalidTool { readonly kind: 'invalid-tool'; readonly issues: readonly string[]; readonly message: string; }
 JsonResult: interface JsonResult { readonly parser: 'json'; readonly value: DataValue; }
+JsonSwitch: interface JsonSwitch { readonly flag: string; readonly description: string; }
+LinePart: type LinePart = { readonly kind: 'text'; readonly text: string; } | { readonly field: readonly string[]; readonly kind: 'field'; };
 LinesResult: interface LinesResult { readonly parser: 'lines'; readonly value: readonly string[]; }
 ListInput: interface ListInput { readonly type: InputType; readonly presence: ListPresence; }
 ListPresence: type ListPresence = { readonly kind: 'required'; } | { readonly kind: 'optional'; };
-MainInput: interface MainInput<G extends GlobalInputs> { readonly argv: readonly string[]; readonly env: Env; readonly versionFrom: OwnVersionRequest; readonly opencli: OpenCliTemplate; readonly globals: G; }
+MainInput: interface MainInput<G extends GlobalInputs> { readonly argv: readonly string[]; readonly env: Env; readonly versionFrom: OwnVersionRequest; readonly opencli: OpenCliTemplate; readonly globals: G; readonly jsonSwitch: GivenOrAbsent<JsonSwitch>; }
 NamedExit: interface NamedExit<K extends string> { readonly kind: 'named-exit'; readonly name: K; readonly message: string; readonly exitCode: number; }
 Negation: type Negation = { readonly kind: 'none'; } | { readonly flag: string; readonly kind: 'flag'; };
 NumberInput: interface NumberInput { readonly type: 'number'; readonly presence: Presence<number>; }
@@ -67,7 +71,7 @@ OpenCliTemplate: interface OpenCliTemplate { readonly opencli: string; readonly 
 OperationResult: type OperationResult = LinesResult | JsonResult | PorcelainResult | ExitCodeResult;
 OptionInput: type OptionInput = TypedInput & Flagged & { readonly env: readonly string[]; readonly kind: 'option'; };
 OutputFailed: interface OutputFailed { readonly success: false; readonly category: 'failed' | 'unreadable-output'; readonly message: string; }
-OutputForm: type OutputForm = 'json' | 'lines' | 'exit-code';
+OutputForm: type OutputForm = 'json' | 'lines' | 'exit-code' | TextForm;
 OutputFormOf: type OutputFormOf<T> = unknown extends T ? OutputForm : [ T ] extends [ readonly string[] ] ? OutputForm : Exclude<OutputForm, 'lines'>;
 OutputRead: interface OutputRead { readonly success: true; readonly result: OperationResult; }
 OwnToolFailure: type OwnToolFailure = UnnamedExit | UnreadableOutput | InvalidInput | ToolNotStarted | ToolTimedOut | ToolSignalled | ToolRunFailed;
@@ -81,6 +85,7 @@ PorcelainRenamed: interface PorcelainRenamed { readonly kind: 'renamed'; readonl
 PorcelainResult: interface PorcelainResult { readonly parser: 'porcelain-v2'; readonly value: readonly PorcelainEntry[]; }
 PositionalInput: type PositionalInput = TypedInput & { readonly kind: 'positional'; };
 Presence: type Presence<T> = { readonly kind: 'required'; } | { readonly kind: 'defaulted'; readonly value: T; } | { readonly kind: 'optional'; };
+Printing: type Printing = 'declared' | 'json';
 RepeatedOptionInput: type RepeatedOptionInput = ListInput & Flagged & { readonly kind: 'repeated-option'; };
 RepeatedPositionalInput: type RepeatedPositionalInput = ListInput & { readonly kind: 'repeated-positional'; };
 Report: type Report = (message: string) => void;
@@ -92,6 +97,7 @@ StreamFormOf: type StreamFormOf<T> = unknown extends T ? StreamForm : [ T ] exte
 StringInput: interface StringInput { readonly type: 'string'; readonly presence: Presence<string>; }
 Switch: interface Switch extends Flagged { readonly default: boolean; readonly negation: Negation; }
 SwitchInput: interface SwitchInput extends Switch { readonly kind: 'switch'; }
+TextForm: interface TextForm { readonly kind: 'text'; readonly each: readonly string[]; readonly line: readonly LinePart[]; }
 Tool: type Tool<D> = D extends { readonly operations: infer O; } ? { readonly [K in keyof O]: OperationOf<O[K]>; } : never;
 ToolFailure: type ToolFailure<K extends string> = NamedExit<K> | OwnToolFailure;
 ToolNotStarted: interface ToolNotStarted { readonly kind: 'not-started'; readonly message: string; }
@@ -111,5 +117,5 @@ createClibindRuntime: const createClibindRuntime: ({ ports }: ClibindRuntimeOpti
 createTool: const createTool: <const D extends DataObject>(data: D, options: ToolOptions) => Result<Tool<D>, InvalidTool>
 failureCodeOf: const failureCodeOf: (value: number) => CheckedFailureCode
 openCliOf: const openCliOf: (cli: CliData) => OpenCliTemplate
-readCli: const readCli: (data: DataValue) => Result<CliData, InvalidCli>
+readCli: const readCli: (data: FileValue) => Result<CliData, InvalidCli>
 readOutput: const readOutput: (parser: Parser, output: CliOutput) => OutputRead | OutputFailed
