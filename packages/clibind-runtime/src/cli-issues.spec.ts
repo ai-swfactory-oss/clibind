@@ -96,7 +96,7 @@ describe('a CLI whose parts do not fit together', () => {
     ).toStrictEqual(["the command 'calls list' uses the flag --plain for both the input color and the input plain"])
   })
 
-  it('an alias of an input spelled like the flag of a global is refused naming both', () => {
+  it('a command flag spelled like a global option is accepted', () => {
     expect(
       cliIssues({
         ...CALLS,
@@ -106,8 +106,8 @@ describe('a CLI whose parts do not fit together', () => {
             input: [
               {
                 kind: 'option',
-                flag: '--owner',
-                aliases: ['--account'],
+                flag: '--account',
+                aliases: [],
                 field: ['filter', 'owner'],
                 type: 'string',
                 presence: { kind: 'optional' },
@@ -118,7 +118,42 @@ describe('a CLI whose parts do not fit together', () => {
           },
         ],
       }),
-    ).toStrictEqual(["the command 'calls list' uses the flag --account for both the global account and the input filter.owner"])
+    ).toStrictEqual([])
+  })
+
+  it('an alias spelled like another flag of the same command is refused naming both inputs', () => {
+    expect(
+      cliIssues({
+        ...CALLS,
+        commands: [
+          {
+            ...LIST,
+            input: [
+              {
+                kind: 'option',
+                flag: '--owner',
+                aliases: [],
+                field: ['filter', 'owner'],
+                type: 'string',
+                presence: { kind: 'optional' },
+                description: 'Whose calls.',
+                hidden: false,
+              },
+              {
+                kind: 'option',
+                flag: '--user',
+                aliases: ['--owner'],
+                field: ['filter', 'user'],
+                type: 'string',
+                presence: { kind: 'optional' },
+                description: 'Whose calls.',
+                hidden: false,
+              },
+            ],
+          },
+        ],
+      }),
+    ).toStrictEqual(["the command 'calls list' uses the flag --owner for both the input filter.owner and the input filter.user"])
   })
 
   it('a flag used by two globals is refused naming both', () => {

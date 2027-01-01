@@ -311,7 +311,7 @@ describe('main', () => {
       terminal = createMemoryTerminal(OPEN)
       process = createMemoryOwnProcess({ exitCodes: [] })
       await createClibindRuntime({ ports: { terminal, process, files } }).main(
-        { ...CALLS, argv: ['calls', 'list', 'acme', '--limit', 'five', '--account', 'closed'] },
+        { ...CALLS, argv: ['--account', 'closed', 'calls', 'list', 'acme', '--limit', 'five'] },
         () => ({ ok: false, error: { kind: 'created', message: 'the sdk was created' } }),
         ...CALLS_COMMANDS,
       )
@@ -331,7 +331,7 @@ describe('main', () => {
       terminal = createMemoryTerminal(OPEN)
       process = createMemoryOwnProcess({ exitCodes: [] })
       await createClibindRuntime({ ports: { terminal, process, files } }).main(
-        { ...CALLS, argv: ['calls', 'sort', '--state', 'Open', '--account', 'closed'] },
+        { ...CALLS, argv: ['--account', 'closed', 'calls', 'sort', '--state', 'Open'] },
         () => ({ ok: false, error: { kind: 'created', message: 'the sdk was created' } }),
         ...CALLS_COMMANDS,
       )
@@ -353,7 +353,7 @@ describe('main', () => {
       terminal = createMemoryTerminal(OPEN)
       process = createMemoryOwnProcess({ exitCodes: [] })
       await createClibindRuntime({ ports: { terminal, process, files } }).main(
-        { ...CALLS, argv: ['numbers', 'delete', '--account', 'closed'] },
+        { ...CALLS, argv: ['--account', 'closed', 'numbers', 'delete'] },
         () => ({ ok: false, error: { kind: 'created', message: 'the sdk was created' } }),
         ...CALLS_COMMANDS,
       )
@@ -373,7 +373,7 @@ describe('main', () => {
       terminal = createMemoryTerminal(OPEN)
       process = createMemoryOwnProcess({ exitCodes: [] })
       await createClibindRuntime({ ports: { terminal, process, files } }).main(
-        { ...CALLS, argv: ['calls', '--account', 'closed'] },
+        { ...CALLS, argv: ['--account', 'closed', 'calls'] },
         config => ({ ok: false, error: { kind: 'bad-account', message: `the account ${config.account} cannot be used` } }),
         ...CALLS_COMMANDS,
       )
@@ -1498,6 +1498,118 @@ describe('main with no version to print', () => {
 
     it('exits 1', () => {
       expect(process.state().exitCodes).toStrictEqual([1])
+    })
+  })
+})
+
+const ADD_HELP = `Usage: notes notes add [options]
+
+Adds a note.
+
+Options:
+  --text <text>  The note.
+
+Global options:
+  -h, --help  Print this help.
+  --version   Print the version.
+  --opencli   Print the OpenCLI document.
+`
+
+const MOVE_COMMANDS: readonly CommandArgument<Account>[] = [
+  command =>
+    command(
+      {
+        words: ['calls', 'move'],
+        input: { to: { kind: 'option', flag: '--account', aliases: [], type: 'string', presence: { kind: 'required' } } },
+        output: 'json',
+        exits: [],
+      },
+      (sdk, input) => Promise.resolve({ ok: true, value: { from: sdk.account, to: input.to } }),
+    ),
+]
+
+describe('main reads global options only before the command', () => {
+  describe('a flag that is both global and of the command', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...CALLS, argv: ['--account', 'north', 'calls', 'move', '--account', 'south'] },
+        config => ({ ok: true, value: config }),
+        ...MOVE_COMMANDS,
+      )
+    })
+
+    it('a flag before the command words fills the global option and the same flag after them fills the option of the command', () => {
+      expect(terminal.state().output).toStrictEqual([{ stream: 'stdout', text: '{"from":"north","to":"south"}\n' }])
+    })
+
+    it('exits 0', () => {
+      expect(process.state().exitCodes).toStrictEqual([0])
+    })
+  })
+
+  describe('a global option after the command words, missing from the environment', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...CALLS, argv: ['calls', 'get', 'call-1', '--account', 'north'], env: {} },
+        config => ({ ok: true, value: config }),
+        ...CALLS_COMMANDS,
+      )
+    })
+
+    it('a global option after the command words writes a message that says where to put it', () => {
+      expect(terminal.state().output).toStrictEqual([
+        { stream: 'stderr', text: '--account is a global option: put it before the command\n' },
+      ])
+    })
+
+    it('exits 64', () => {
+      expect(process.state().exitCodes).toStrictEqual([64])
+    })
+  })
+
+  describe('a global option between the words of a command', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...NOTES, argv: ['notes', '--account', 'north', 'add', '--text', 'hello'], globals: CALLS.globals },
+        config => ({ ok: true, value: config }),
+        ...NOTES_COMMANDS,
+      )
+    })
+
+    it('a global option between the words of a command writes the same message', () => {
+      expect(terminal.state().output).toStrictEqual([
+        { stream: 'stderr', text: '--account is a global option: put it before the command\n' },
+      ])
+    })
+
+    it('exits 64', () => {
+      expect(process.state().exitCodes).toStrictEqual([64])
+    })
+  })
+
+  describe('--help after the command words', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...NOTES, argv: ['notes', 'add', '--text', 'hello', '--help'] },
+        config => ({ ok: true, value: config }),
+        ...NOTES_COMMANDS,
+      )
+    })
+
+    it('--help after the command words prints the help of that command', () => {
+      expect(terminal.state().output).toStrictEqual([{ stream: 'stdout', text: ADD_HELP }])
+    })
+
+    it('exits 0', () => {
+      expect(process.state().exitCodes).toStrictEqual([0])
     })
   })
 })

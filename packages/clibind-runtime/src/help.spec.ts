@@ -283,7 +283,7 @@ const WITH_ALIASES: OpenCliTemplate = {
   },
 }
 
-const ALIASES_HELP = `Usage: print all [options]
+const ALIASES_HELP = `Usage: print [global options] all [options]
 
 Prints them all.
 
@@ -362,7 +362,7 @@ Exit codes:
   141  broken-pipe
 `
 
-const SWITCH_HELP = `Usage: calls [options]
+const SWITCH_HELP = `Usage: calls [global options] [options]
 
 Reads phone calls.
 
@@ -387,7 +387,7 @@ Environment:
   [CALLS_REGION]  The region. One of: north, south. Default: north.
 `
 
-const LIST_HELP = `Usage: calls calls list [options] <account>
+const LIST_HELP = `Usage: calls [global options] calls list [options] <account>
 
 Lists calls.
 
@@ -405,7 +405,7 @@ Global options:
   --opencli              Print the OpenCLI document.
 `
 
-const GET_HELP = `Usage: calls calls get [options] <id> [page]
+const GET_HELP = `Usage: calls [global options] calls get [options] <id> [page]
 
 Prints one call.
 
@@ -423,7 +423,7 @@ Global options:
   --opencli              Print the OpenCLI document.
 `
 
-const SORT_HELP = `Usage: calls calls sort [options] <order>
+const SORT_HELP = `Usage: calls [global options] calls sort [options] <order>
 
 Sorts calls.
 
@@ -440,7 +440,7 @@ Global options:
   --opencli              Print the OpenCLI document.
 `
 
-const ROOT_HELP = `Usage: calls <command> [options]
+const ROOT_HELP = `Usage: calls [global options] <command> [options]
 
 Reads phone calls.
 
@@ -492,6 +492,10 @@ const WITH_JSON: OpenCliTemplate = {
 describe('help', () => {
   it('--help shows an input that may be left out in square brackets and shows a default', () => {
     expect(helpText(OPENCLI, ['calls', 'get', '--help'])).toBe(GET_HELP)
+  })
+
+  it('the usage line shows the global options before the command', () => {
+    expect(helpText(OPENCLI, ['calls', 'list', '--help'])).toContain('Usage: calls [global options] calls list [options] <account>\n')
   })
 
   it('--help lists the accepted words of a choice', () => {

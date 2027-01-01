@@ -30,9 +30,10 @@ const inputFlags = (input: InputData | GlobalData): readonly string[] => {
 const ownedFlags = (inputs: readonly (InputData | GlobalData)[], kind: string): readonly OwnedFlag[] =>
   inputs.flatMap(input => inputFlags(input).map(flag => ({ flag, owner: `${kind} ${input.field.join('.')}` })))
 
-const clashes = (taken: readonly OwnedFlag[], added: readonly OwnedFlag[]): readonly string[] =>
-  added.flatMap(({ flag, owner }, index) =>
-    [...taken, ...added.slice(0, index)]
+const clashes = (flags: readonly OwnedFlag[]): readonly string[] =>
+  flags.flatMap(({ flag, owner }, index) =>
+    flags
+      .slice(0, index)
       .filter(earlier => earlier.flag === flag)
       .slice(0, 1)
       .map(earlier => `the flag ${flag} for both ${earlier.owner} and ${owner}`),
@@ -45,8 +46,8 @@ const flagIssues = (cli: CliData): readonly string[] => {
   const all = [...new Set([...shared, ...commands.flatMap(({ flags }) => flags)].map(({ flag }) => flag))]
   return [
     ...all.filter(flag => RUNTIME_FLAGS.includes(flag)).map(flag => `the flag ${flag} belongs to the runtime`),
-    ...clashes([], shared).map(clash => `the globals use ${clash}`),
-    ...commands.flatMap(({ label, flags }) => clashes(globals, flags).map(clash => `${label} uses ${clash}`)),
+    ...clashes(shared).map(clash => `the globals use ${clash}`),
+    ...commands.flatMap(({ label, flags }) => clashes(flags).map(clash => `${label} uses ${clash}`)),
   ]
 }
 

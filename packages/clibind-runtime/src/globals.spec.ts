@@ -52,7 +52,7 @@ const ENV = { CALLS_ACCOUNT: 'from-env', CALLS_TIMEOUT: '30' }
 
 describe('the global options', () => {
   it('a global option is read from its flag before the environment', () => {
-    expect(readGlobals(GLOBALS, ['numbers', '--account', 'from-flag', 'list'], ENV)).toStrictEqual({
+    expect(readGlobals(GLOBALS, ['--account', 'from-flag', 'numbers', 'list'], ENV)).toStrictEqual({
       config: { ok: true, value: { account: 'from-flag', timeout: 30 } },
       rest: ['numbers', 'list'],
     })
@@ -62,6 +62,20 @@ describe('the global options', () => {
     expect(readGlobals(GLOBALS, ['numbers', 'list'], ENV)).toStrictEqual({
       config: { ok: true, value: { account: 'from-env', timeout: 30 } },
       rest: ['numbers', 'list'],
+    })
+  })
+
+  it('a global flag after the first command word is left to the command', () => {
+    expect(readGlobals(GLOBALS, ['--timeout', '5', 'numbers', '--account', 'acme', 'list'], ENV)).toStrictEqual({
+      config: { ok: true, value: { account: 'from-env', timeout: 5 } },
+      rest: ['numbers', '--account', 'acme', 'list'],
+    })
+  })
+
+  it('a word that is no global flag ends the global options', () => {
+    expect(readGlobals(GLOBALS, ['--unknown', '--account', 'acme'], ENV)).toStrictEqual({
+      config: { ok: true, value: { account: 'from-env', timeout: 30 } },
+      rest: ['--unknown', '--account', 'acme'],
     })
   })
 
@@ -87,9 +101,9 @@ describe('the global options', () => {
   })
 
   it('a global option at the end of the words is refused as without a value', () => {
-    expect(readGlobals(GLOBALS, ['calls', '--account'], ENV)).toStrictEqual({
+    expect(readGlobals(GLOBALS, ['--account'], ENV)).toStrictEqual({
       config: { ok: false, error: { kind: 'global-option-without-value', flag: '--account' } },
-      rest: ['calls'],
+      rest: [],
     })
   })
 })
@@ -231,7 +245,7 @@ describe('the flags of a global', () => {
   })
 
   it('a global option given twice is refused naming its flag', () => {
-    expect(readGlobals(SHORT, ['--region', 'north', 'calls', '-r=north'], {})).toStrictEqual({
+    expect(readGlobals(SHORT, ['--region', 'north', '-r=north', 'calls'], {})).toStrictEqual({
       config: { ok: false, error: { kind: 'global-option-given-twice', flag: '--region' } },
       rest: ['calls'],
     })
