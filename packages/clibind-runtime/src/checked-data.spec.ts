@@ -14,6 +14,15 @@ interface Verdict {
   readonly report: { readonly state: 'clean' | 'blocked' }
 }
 
+interface Audit {
+  readonly findings: readonly string[]
+  readonly title: string
+  readonly range: readonly [number, number]
+  readonly owner: { readonly length: 1 | 2 } | readonly string[]
+  readonly rows: readonly ({ readonly length: number } | readonly string[])[]
+  readonly pages: readonly [readonly string[], readonly string[]]
+}
+
 interface Page {
   readonly lines: readonly string[]
   readonly total: number
@@ -31,6 +40,7 @@ interface Sdk {
   readonly follow: () => AsyncIterable<Result<number, NotFound>>
   readonly page: () => Promise<Result<Page, NotFound>>
   readonly verify: () => Promise<Result<Verdict, NotFound>>
+  readonly audit: () => Promise<Result<Audit, NotFound>>
   readonly isOpen: () => Promise<Result<boolean, NotFound>>
 }
 
@@ -172,6 +182,12 @@ describe('a CLI file that matches the SDK', () => {
     >()
   })
 
+  it('result codes of a field that is an object or a list are accepted as they are', () => {
+    expectTypeOf<RunOf<'audit', { resultExits: { owner: { length: { '2': Code } } } }>>().toEqualTypeOf<
+      { resultExits: { owner: { length: { '2': Code } } } } & { readonly description: string }
+    >()
+  })
+
   it('result codes of a result that is true or false are accepted as they are', () => {
     expectTypeOf<RunOf<'isOpen', { resultExits: { false: Code } }>>().toEqualTypeOf<
       { resultExits: { false: Code } } & { readonly description: string }
@@ -269,6 +285,60 @@ describe('a CLI file that does not match the SDK is refused naming the operation
     expectTypeOf<
       RunOf<'verify', { resultExits: { report: { state: { blocked: Code; lost: Code } } } }>
     >().toEqualTypeOf<'the field report.state of the operation verify cannot be lost'>()
+  })
+
+  it('a result code of the length of a list', () => {
+    expectTypeOf<
+      RunOf<'audit', { resultExits: { findings: { length: { '1': Code } } } }>
+    >().toEqualTypeOf<'the field findings of the operation audit has no field length'>()
+  })
+
+  it('a result code of the length of a text', () => {
+    expectTypeOf<
+      RunOf<'audit', { resultExits: { title: { length: { '1': Code } } } }>
+    >().toEqualTypeOf<'the field title of the operation audit has no field length'>()
+  })
+
+  it('a result code of a place in a list', () => {
+    expectTypeOf<
+      RunOf<'audit', { resultExits: { range: { '0': { '1': Code } } } }>
+    >().toEqualTypeOf<'the field range of the operation audit has no field 0'>()
+  })
+
+  it('a result code of the length of a result that is a list', () => {
+    expectTypeOf<
+      RunOf<'names', { resultExits: { length: { '1': Code } } }>
+    >().toEqualTypeOf<'the result of the operation names has no field length'>()
+  })
+
+  it('a result code of a member of a number', () => {
+    expectTypeOf<
+      RunOf<'page', { resultExits: { total: { toFixed: { length: { '1': Code } } } } }>
+    >().toEqualTypeOf<'the field total of the operation page has no field toFixed'>()
+  })
+
+  it('a text form with the length of a list', () => {
+    expectTypeOf<
+      RunOf<'audit', { output: { text: { line: readonly { field: { findings: { length: object } } }[] } } }>
+    >().toEqualTypeOf<'an item of the operation audit has no text, number or boolean at findings.length'>()
+  })
+
+  it('a text form with the length of a text', () => {
+    expectTypeOf<
+      RunOf<'audit', { output: { text: { line: readonly { field: { title: { length: object } } }[] } } }>
+    >().toEqualTypeOf<'an item of the operation audit has no text, number or boolean at title.length'>()
+  })
+
+  it('a text form with a field of an item that can also be a list', () => {
+    expectTypeOf<
+      RunOf<'audit', { output: { text: { each: { rows: object }; line: readonly { field: { length: object } }[] } } }>
+    >().toEqualTypeOf<'an item of the operation audit has no text, number or boolean at length'>()
+  })
+
+  it('a text form whose each is a place in a list', () => {
+    expectTypeOf<
+      RunOf<'audit', { output: { text: { each: { pages: { '0': object } } } } }>
+    >().toEqualTypeOf<'the operation audit does not return a list at pages.0'>()
   })
 
   it('a terminal with another key than required is refused naming the operation', () => {

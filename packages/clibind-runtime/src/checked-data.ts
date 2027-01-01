@@ -9,6 +9,10 @@ interface Described {
 
 export type Keys<T> = T extends unknown ? Extract<keyof T, string> : never
 
+type Memberless = string | number | boolean | Iterable<unknown> | ((...args: never) => unknown)
+
+type Fielded<T> = T extends Memberless ? object : T
+
 type Under<T, K> = T extends unknown ? (K extends keyof T ? NonNullable<T[K]> : never) : never
 
 type Kind<T> = T extends { readonly 'optional-string': Described }
@@ -95,8 +99,8 @@ interface NoValue {
 
 type At<T, P> = [LiveKeys<P>] extends [never]
   ? T
-  : [LiveKeys<P>] extends [keyof T]
-    ? At<T[LiveKeys<P> & keyof T], Under<P, LiveKeys<P>>>
+  : [LiveKeys<P>] extends [keyof Fielded<T>]
+    ? At<Fielded<T>[LiveKeys<P> & keyof Fielded<T>], Under<P, LiveKeys<P>>>
     : NoValue
 
 type PartRefusal<I, R, L extends string> = R extends { readonly field: infer P extends object }
@@ -138,8 +142,8 @@ type ResultCodeRefusal<E, T, L extends string, P extends string = ''> = {
     ? K extends WordOf<T>
       ? never
       : `${FieldOf<P, L>} cannot be ${K}`
-    : K extends Keys<T>
-      ? ResultCodeRefusal<E[K & keyof E], Under<T, K>, L, P extends '' ? K : `${P}.${K}`>
+    : K extends Keys<Fielded<T>>
+      ? ResultCodeRefusal<E[K & keyof E], Under<Fielded<T>, K>, L, P extends '' ? K : `${P}.${K}`>
       : `${FieldOf<P, L>} has no field ${K}`
 }[Keys<E>]
 
