@@ -195,15 +195,26 @@ const SHORT: GlobalInputs = {
 }
 
 describe('the flags of a global', () => {
-  it.each([{ words: ['--region', 'north'] }, { words: ['-r', 'north'] }, { words: ['--region=north'] }, { words: ['-r=north'] }])(
-    'a global option is read from $words',
-    ({ words }) => {
-      expect(readGlobals(SHORT, [...words, 'calls'], {})).toStrictEqual({
-        config: { ok: true, value: { region: 'north' } },
-        rest: ['calls'],
-      })
-    },
-  )
+  it('a global option is read from its alias', () => {
+    expect(readGlobals(SHORT, ['-r', 'north', 'calls'], {})).toStrictEqual({
+      config: { ok: true, value: { region: 'north' } },
+      rest: ['calls'],
+    })
+  })
+
+  it('a global option is read from the value after an equals sign', () => {
+    expect(readGlobals(SHORT, ['--region=north', 'calls'], {})).toStrictEqual({
+      config: { ok: true, value: { region: 'north' } },
+      rest: ['calls'],
+    })
+  })
+
+  it('a global option is read from the value after an equals sign of its alias', () => {
+    expect(readGlobals(SHORT, ['-r=north', 'calls'], {})).toStrictEqual({
+      config: { ok: true, value: { region: 'north' } },
+      rest: ['calls'],
+    })
+  })
 
   it('a global option with nothing after its equals sign holds the empty string', () => {
     expect(readGlobals(SHORT, ['--region='], { CALLS_REGION: 'south' })).toStrictEqual({
@@ -216,6 +227,13 @@ describe('the flags of a global', () => {
     expect(readGlobals(SHORT, ['--', '--region=north'], { CALLS_REGION: 'south' })).toStrictEqual({
       config: { ok: true, value: { region: 'south' } },
       rest: ['--', '--region=north'],
+    })
+  })
+
+  it('a global option given twice is refused naming its flag', () => {
+    expect(readGlobals(SHORT, ['--region', 'north', 'calls', '-r=north'], {})).toStrictEqual({
+      config: { ok: false, error: { kind: 'global-option-given-twice', flag: '--region' } },
+      rest: ['calls'],
     })
   })
 

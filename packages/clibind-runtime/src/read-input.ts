@@ -1,5 +1,5 @@
 import type { ConstantData, GlobalData, InputData } from './cli-data'
-import { type Field, readField, type SwitchField, type TypedField } from './field-schema'
+import { type Field, type ListField, readField, type SwitchField, type TypedField } from './field-schema'
 import { isField } from './is-field'
 import { type DataObject, type Leaf, leavesOf } from './json-tree'
 import { checked, joined, type Read } from './read-issues'
@@ -25,7 +25,7 @@ export interface ReadInput {
 
 const keyOf = (path: readonly string[]): string => path.slice(0, 1).join('')
 
-const hasOnlyAliases = ({ flag, aliases }: TypedField | SwitchField): boolean => flag === '' && aliases.length > 0
+const hasOnlyAliases = ({ flag, aliases }: TypedField | ListField | SwitchField): boolean => flag === '' && aliases.length > 0
 
 const placeIssues = (path: readonly string[], isArgument: boolean, field: Field): readonly string[] =>
   field.kind === 'constant'
@@ -35,15 +35,17 @@ const placeIssues = (path: readonly string[], isArgument: boolean, field: Field)
         [field.env !== '', 'An input of a command is not read from the environment'],
         [(field.flag === '') === (field.position === 0), 'An input has either a flag or a position'],
         [field.kind === 'switch' && field.position !== 0, 'A switch has a flag'],
+        [field.kind === 'list' && field.position !== 0, 'A list has a flag'],
         [isArgument && field.name === '', 'An input that is a whole argument needs a name'],
         [!isArgument && field.name !== '', 'Only an input that is a whole argument has a name'],
       ])
 
-const inputOf = (path: readonly string[], field: TypedField | SwitchField): PlacedInput => {
+const inputOf = (path: readonly string[], field: TypedField | ListField | SwitchField): PlacedInput => {
   const { flag, aliases, position, description, hidden } = field
   const described = { field: path, description, hidden }
   if (field.kind === 'switch')
     return { position, input: { kind: 'switch', flag, aliases, default: field.default, negation: field.negation, ...described } }
+  if (field.kind === 'list') return { position, input: { kind: 'repeated-option', flag, aliases, ...field.input, ...described } }
   return position === 0
     ? { position, input: { kind: 'option', flag, aliases, ...field.input, ...described } }
     : { position, input: { kind: 'positional', ...field.input, ...described } }
@@ -96,6 +98,7 @@ export const readInput = (path: readonly string[], input: DataObject): Read<Read
 
 const globalOf = (path: readonly string[], field: Field): Read<GlobalData> => {
   if (field.kind === 'constant') return { items: [], issues: checked(path, [[true, 'A global is not a constant']]) }
+  if (field.kind === 'list') return { items: [], issues: checked(path, [[true, 'A global is not a list']]) }
   const { flag, aliases, env, description } = field
   const described = { env, field: path.slice(1), description }
   const issues = checked(path, [

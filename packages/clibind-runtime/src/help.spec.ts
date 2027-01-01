@@ -266,6 +266,15 @@ const WITH_ALIASES: OpenCliTemplate = {
         arguments: [],
         metadata: [{ name: 'negation', value: '--no-color' }],
       },
+      {
+        name: '--label',
+        aliases: [],
+        description: 'A label.',
+        hidden: false,
+        required: false,
+        arguments: [{ name: 'labels', required: true, acceptedValues: ['new', 'old'] }],
+        metadata: [{ name: 'repeatable', value: true }],
+      },
     ],
     arguments: [],
     commands: [{ name: 'all', description: 'Prints them all.', hidden: false, options: [], arguments: [], commands: [], exitCodes: [] }],
@@ -281,6 +290,7 @@ Prints them all.
 Global options:
   [--output, -o, --out <output>]  The file to write.
   [--color, -c | --no-color]      Use colours.
+  [--label <labels>]...           A label. One of: new, old.
   -h, --help                      Print this help.
   --version                       Print the version.
   --opencli                       Print the OpenCLI document.
@@ -488,12 +498,17 @@ describe('help', () => {
     expect(helpText(NOTES, ['add', '--help'])).toContain(ARGUMENTS_AND_OPTIONS)
   })
 
-  it.each([{ words: ['-o', 'out.txt', 'all', '--help'] }, { words: ['--output=out.txt', 'all', '--help'] }])(
-    '--help lists every flag of an option, for the words $words',
-    ({ words }) => {
-      expect(helpText(WITH_ALIASES, words)).toBe(ALIASES_HELP)
-    },
-  )
+  it('--help marks an option that may be repeated with three dots', () => {
+    expect(helpText(WITH_ALIASES, ['all', '--help'])).toContain('  [--label <labels>]...           A label. One of: new, old.\n')
+  })
+
+  it('--help lists every flag of an option, after one of its aliases', () => {
+    expect(helpText(WITH_ALIASES, ['-o', 'out.txt', 'all', '--help'])).toBe(ALIASES_HELP)
+  })
+
+  it('--help finds the command after a value with an equals sign', () => {
+    expect(helpText(WITH_ALIASES, ['--output=out.txt', 'all', '--help'])).toBe(ALIASES_HELP)
+  })
 
   it('--help with no command prints the help of the whole cli', () => {
     expect(helpText(OPENCLI, ['--help'])).toBe(ROOT_HELP)

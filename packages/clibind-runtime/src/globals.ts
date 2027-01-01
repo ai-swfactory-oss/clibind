@@ -131,6 +131,8 @@ const readConfig = <G extends GlobalInputs>(globals: G, split: SplitWords, env: 
   if (split.pending.kind === 'global') return err({ kind: 'global-option-without-value', flag: split.pending.flag })
   const valued = firstOf(split.valued)
   if (valued.kind === 'found') return err({ kind: 'global-switch-with-value', flag: valued.value })
+  const repeated = firstOf(split.given.filter(({ flag }, index) => split.given.slice(0, index).some(earlier => earlier.flag === flag)))
+  if (repeated.kind === 'found') return err({ kind: 'global-option-given-twice', flag: repeated.value.flag })
   const values: Record<string, GlobalValue> = {}
   for (const [name, global] of Object.entries(globals)) {
     const value = readGlobal(global, split, env)

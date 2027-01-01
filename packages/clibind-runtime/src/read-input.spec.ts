@@ -11,6 +11,7 @@ describe('the input of a command', () => {
           state: { choice: { flag: '--state', values: { open: {}, closed: {} }, default: 'open', description: 'Which calls.' } },
         },
         limit: { number: { flag: '--limit', default: 20, hidden: true, description: 'How many calls.' } },
+        labels: { strings: { flag: '--label', description: 'The labels.' } },
         missed: { switch: { flag: '--missed', description: 'Only missed calls.' } },
         details: { constant: { value: false } },
         order: { 'constant-word': { newest: {} } },
@@ -46,6 +47,7 @@ describe('the input of a command', () => {
               description: 'How many calls.',
               hidden: true,
             },
+            { kind: 'repeated-option', flag: '--label', field: ['labels'] },
             {
               kind: 'switch',
               flag: '--missed',
