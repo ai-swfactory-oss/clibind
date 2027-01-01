@@ -67,6 +67,16 @@ An `exit-code` command exits 1 when its result is `false`, and 0 for any other r
 
 `groups` describes each group of commands. A CLI called with no command, or with only the words of a group, writes the help of that level to stderr and exits 64.
 
+One command can have no words, and its key is the empty string. The CLI runs it when it is called with no command:
+
+```json
+{ "start": { "": { "description": "Starts a session." } } }
+```
+
+It can have options but no positional, because a mistyped command would fill it, and none of its flags can be spelled like a global one. Global options stand before its own options. A word that matches no command is still a usage error.
+
+The JSON switch, described below, works before and after its options. One of its flags may be spelled like the switch: the flag is its own when the CLI is called with no command, and the switch when a command follows.
+
 ## Inputs
 
 The keys above an input are its field in what the operation takes. Below them, one key says the type:

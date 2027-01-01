@@ -71,6 +71,13 @@ describe('a CLI file that is valid', () => {
     })
   })
 
+  it('a command whose key is empty has no words', () => {
+    expect(readCli({ ...FILE, commands: { start: { '': { description: 'Starts a session.' } } } })).toMatchObject({
+      ok: true,
+      value: { commands: [{ words: [], operation: ['start'], description: 'Starts a session.' }] },
+    })
+  })
+
   it('a text form with no line is a line of the item itself', () => {
     expect(
       readCli({

@@ -1,5 +1,6 @@
 import { firstOf } from './found'
 import type { OpenCliCommand, OpenCliOption } from './opencli'
+import { isOfRootCommand } from './root-command'
 import { END_OF_OPTIONS } from './scalar'
 
 export interface ReadArgv {
@@ -42,4 +43,4 @@ const flagsIn = ({ name, aliases, metadata }: OpenCliOption): readonly string[] 
 ]
 
 export const isOwnFlag = ({ path, command }: ReadArgv, flag: string): boolean =>
-  path.length > 1 && command.options.some(option => flagsIn(option).includes(flag))
+  command.options.some(option => (path.length > 1 || isOfRootCommand(option)) && flagsIn(option).includes(flag))

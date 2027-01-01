@@ -515,6 +515,40 @@ Global options:
   --opencli              Print the OpenCLI document.
 `
 
+const WITH_ROOT_COMMAND: OpenCliTemplate = {
+  opencli: '0.1',
+  info: { title: 'chat' },
+  command: {
+    name: 'chat',
+    description: 'Talks.\n\nWith no command: Starts a session.',
+    hidden: false,
+    options: [
+      {
+        name: '--topic',
+        aliases: [],
+        description: 'What to talk about.',
+        hidden: false,
+        required: false,
+        arguments: [{ name: 'topic', required: true, acceptedValues: [] }],
+        metadata: [{ name: 'root-command', value: true }],
+      },
+      {
+        name: '--account',
+        aliases: [],
+        description: 'The account.',
+        hidden: false,
+        required: false,
+        arguments: [{ name: 'account', required: true, acceptedValues: [] }],
+        metadata: [],
+      },
+    ],
+    arguments: [],
+    commands: [{ name: 'list', description: 'Lists sessions.', hidden: false, options: [], arguments: [], commands: [], exitCodes: [] }],
+    exitCodes: [],
+    metadata: [],
+  },
+}
+
 const WITH_JSON: OpenCliTemplate = {
   opencli: '0.1',
   info: { title: 'tool' },
@@ -549,6 +583,36 @@ const WITH_JSON: OpenCliTemplate = {
     metadata: [],
   },
 }
+
+const CHAT_HELP = `Usage: chat [global options] <command> [options]
+
+Talks.
+
+With no command: Starts a session.
+
+Commands:
+  list  Lists sessions.
+
+Options:
+  [--topic <topic>]  What to talk about.
+
+Global options:
+  [--account <account>]  The account.
+  -h, --help             Print this help.
+  --version              Print the version.
+  --opencli              Print the OpenCLI document.
+`
+
+const CHAT_LIST_HELP = `Usage: chat [global options] list [options]
+
+Lists sessions.
+
+Global options:
+  [--account <account>]  The account.
+  -h, --help             Print this help.
+  --version              Print the version.
+  --opencli              Print the OpenCLI document.
+`
 
 describe('help', () => {
   it('--help shows an input that may be left out in square brackets and shows a default', () => {
@@ -622,8 +686,42 @@ describe('help', () => {
     expect(helpText(OPENCLI, ['--help'])).toBe(ROOT_HELP)
   })
 
+  it('--help with no command lists the options of the root command', () => {
+    expect(helpText(WITH_ROOT_COMMAND, ['--topic', 'list', '--help'])).toBe(CHAT_HELP)
+  })
+
+  it('--help of a command leaves out the options of the root command', () => {
+    expect(helpText(WITH_ROOT_COMMAND, ['list', '--help'])).toBe(CHAT_LIST_HELP)
+  })
+
   it('the help of a command with a flag spelled like the json switch says that the switch goes before the command words', () => {
     expect(helpText(WITH_JSON, ['view', '--help'])).toContain('Print JSON. Only before the command words.')
+  })
+
+  it('the help of the whole cli says that the switch goes before the command words when the root command has a flag spelled like it', () => {
+    expect(
+      helpText(
+        {
+          ...WITH_JSON,
+          command: {
+            ...WITH_JSON.command,
+            options: [
+              {
+                name: '--json',
+                aliases: [],
+                description: 'Which fields.',
+                hidden: false,
+                required: false,
+                arguments: [{ name: 'fields', required: true, acceptedValues: [] }],
+                metadata: [{ name: 'root-command', value: true }],
+              },
+              ...WITH_JSON.command.options,
+            ],
+          },
+        },
+        ['--help'],
+      ),
+    ).toContain('Print JSON. Only before the command words.')
   })
 
   it('the help of the whole cli says nothing of the place of the json switch', () => {

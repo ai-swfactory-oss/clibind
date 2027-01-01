@@ -62,6 +62,23 @@ interface Code {
 type RunOf<Operation extends keyof Sdk, Command> = Checked<OneCommand<Operation, Command>, Sdk>['commands'][Operation]['run']
 
 describe('a CLI file that matches the SDK', () => {
+  it('a command with no words that fills its operation is accepted as it is', () => {
+    expectTypeOf<
+      Checked<{ readonly commands: { readonly names: { readonly '': { readonly description: string } } } }, Sdk>['commands']['names']['']
+    >().toEqualTypeOf<{ readonly description: string }>()
+  })
+
+  it('a command with no words whose field the operation does not take is refused naming it', () => {
+    expectTypeOf<
+      Checked<
+        {
+          readonly commands: { readonly list: { readonly '': { readonly description: string; readonly input: { readonly from: Since } } } }
+        },
+        Sdk
+      >['commands']['list']['']
+    >().toEqualTypeOf<'the operation list has no field from'>()
+  })
+
   it('a command that fills its operation is accepted as it is', () => {
     expectTypeOf<RunOf<'list', { input: { since: Since; state: State }; exits: { 'not-found': number } }>>().toEqualTypeOf<
       { input: { since: Since; state: State }; exits: { 'not-found': number } } & { readonly description: string }

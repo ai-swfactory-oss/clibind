@@ -283,4 +283,100 @@ describe('a CLI whose parts do not fit together', () => {
       "the command 'calls list' names the argument id twice",
     ])
   })
+
+  it('two commands with no words are refused', () => {
+    expect(
+      cliIssues({ ...CALLS, commands: [...CALLS.commands, { ...LIST, words: [], input: [] }, { ...LIST, words: [], input: [] }] }),
+    ).toStrictEqual(['the command with no words is declared twice'])
+  })
+
+  it('a command with no words and a positional is refused naming the positional', () => {
+    expect(
+      cliIssues({
+        ...CALLS,
+        commands: [
+          ...CALLS.commands,
+          {
+            ...LIST,
+            words: [],
+            input: [
+              {
+                kind: 'positional',
+
+                field: ['id'],
+                type: 'string',
+                presence: { kind: 'optional' },
+                description: 'The call.',
+                hidden: false,
+              },
+            ],
+          },
+        ],
+      }),
+    ).toStrictEqual(['the command with no words takes the positional id, which a mistyped command would fill'])
+  })
+
+  it('a command with no words and a positional that takes the remaining words is refused naming it', () => {
+    expect(
+      cliIssues({
+        ...CALLS,
+        commands: [
+          ...CALLS.commands,
+          {
+            ...LIST,
+            words: [],
+            input: [
+              {
+                kind: 'repeated-positional',
+                field: ['files'],
+                type: 'string',
+                presence: { kind: 'optional' },
+                description: 'The files.',
+                hidden: false,
+              },
+            ],
+          },
+        ],
+      }),
+    ).toStrictEqual(['the command with no words takes the positional files, which a mistyped command would fill'])
+  })
+
+  it('a command with no words and a flag spelled like the json switch is accepted', () => {
+    expect(
+      cliIssues({
+        ...CALLS,
+        commands: [{ ...LIST, words: [] }],
+        groups: {},
+        jsonSwitch: { kind: 'given', value: { flag: '--since', description: 'Print JSON.' } },
+      }),
+    ).toStrictEqual([])
+  })
+
+  it('a command with no words and a flag of a global is refused naming both', () => {
+    expect(
+      cliIssues({
+        ...CALLS,
+        commands: [
+          ...CALLS.commands,
+          {
+            ...LIST,
+            words: [],
+            input: [
+              {
+                kind: 'option',
+                flag: '--account',
+                aliases: [],
+                env: [],
+                field: ['owner'],
+                type: 'string',
+                presence: { kind: 'optional' },
+                description: 'Whose calls.',
+                hidden: false,
+              },
+            ],
+          },
+        ],
+      }),
+    ).toStrictEqual(['the command with no words uses the flag --account for both the global account and the input owner'])
+  })
 })

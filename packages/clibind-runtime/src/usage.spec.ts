@@ -43,7 +43,7 @@ describe('the message of a usage error', () => {
 
   it('the message for a global option after the command says where to put it', () => {
     expect(usageMessage({ kind: 'misplaced-global-option', word: '--account' })).toBe(
-      '--account is a global option: put it before the command',
+      '--account is a global option: put it before the command and its options',
     )
   })
 

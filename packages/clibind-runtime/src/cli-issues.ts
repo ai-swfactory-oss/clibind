@@ -3,7 +3,10 @@ import { flagsOf, switchFlagsOf } from './switch-flags'
 
 const RUNTIME_FLAGS: readonly string[] = ['--help', '-h', '--version', '--opencli']
 
-const labelOf = (command: CommandData): string => `the command '${command.words.join(' ')}'`
+const isRoot = ({ words }: CommandData): boolean => words.length === 0
+
+const labelOf = (command: CommandData): string =>
+  isRoot(command) ? 'the command with no words' : `the command '${command.words.join(' ')}'`
 
 const repeated = (values: readonly string[]): readonly string[] => [
   ...new Set(values.filter((value, index) => values.indexOf(value) !== index)),
@@ -43,7 +46,10 @@ const clashes = (flags: readonly OwnedFlag[]): readonly string[] =>
 const flagIssues = (cli: CliData): readonly string[] => {
   const globals = ownedFlags(cli.globals, 'the global')
   const shared = [...globals, ...(cli.jsonSwitch.kind === 'absent' ? [] : [{ flag: cli.jsonSwitch.value.flag, owner: 'the json switch' }])]
-  const commands = cli.commands.map(command => ({ label: labelOf(command), flags: ownedFlags(command.input, 'the input') }))
+  const commands = cli.commands.map(command => ({
+    label: labelOf(command),
+    flags: [...(isRoot(command) ? globals : []), ...ownedFlags(command.input, 'the input')],
+  }))
   const all = [...new Set([...shared, ...commands.flatMap(({ flags }) => flags)].map(({ flag }) => flag))]
   return [
     ...all.filter(flag => RUNTIME_FLAGS.includes(flag)).map(flag => `the flag ${flag} belongs to the runtime`),
@@ -73,6 +79,11 @@ const orderIssues = (command: CommandData): readonly string[] => {
   return [...listIssues, ...skipIssues]
 }
 
+const positionalIssues = (command: CommandData): readonly string[] =>
+  command.input
+    .filter(({ kind }) => isRoot(command) && (kind === 'positional' || kind === 'repeated-positional'))
+    .map(({ field }) => `${labelOf(command)} takes the positional ${field.join('.')}, which a mistyped command would fill`)
+
 const groupsAbove = (command: CommandData): readonly string[] =>
   command.words.slice(1).map((_, index) => command.words.slice(0, index + 1).join(' '))
 
@@ -81,7 +92,7 @@ const groupIssues = (cli: CliData): readonly string[] => {
   const needed = [...new Set(cli.commands.flatMap(groupsAbove))].filter(group => !commands.includes(group))
   const described = Object.keys(cli.groups)
   return [
-    ...repeated(commands).map(words => `the command '${words}' is declared twice`),
+    ...repeated(cli.commands.map(labelOf)).map(label => `${label} is declared twice`),
     ...needed.filter(group => !described.includes(group)).map(group => `the group '${group}' has no description`),
     ...described.filter(group => !needed.includes(group)).map(group => `the group '${group}' holds no command`),
   ]
@@ -90,5 +101,5 @@ const groupIssues = (cli: CliData): readonly string[] => {
 export const cliIssues = (cli: CliData): readonly string[] => [
   ...flagIssues(cli),
   ...groupIssues(cli),
-  ...cli.commands.flatMap(command => [...argumentIssues(command), ...orderIssues(command)]),
+  ...cli.commands.flatMap(command => [...argumentIssues(command), ...orderIssues(command), ...positionalIssues(command)]),
 ]

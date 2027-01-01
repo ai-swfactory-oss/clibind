@@ -57,7 +57,7 @@ export const usageMessage = (error: UsageError): string => {
     case 'unlisted-global-option':
       return `the global option ${error.flag} takes one of ${listed(error.values)}, not '${error.text}'`
     case 'misplaced-global-option':
-      return `${error.word} is a global option: put it before the command`
+      return `${error.word} is a global option: put it before the command and its options`
     case 'missing-variable':
       return `the environment variable ${either(error.env)} is not set`
     case 'mistyped-variable':

@@ -393,6 +393,50 @@ describe('an argv that matches no command', () => {
   })
 })
 
+const WORDLESS = {
+  name: 'tool',
+  description: 'Parses texts.',
+  commands: {
+    parse: {
+      '': {
+        description: 'Parses a text.',
+        input: { '0': { string: { flag: '--text', name: 'text', description: 'The text.' } } },
+        usageExit: 2,
+      },
+    },
+  },
+}
+
+describe('a word after the options of a command with no words', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess({ exitCodes: [] })
+    await createCliRunner({ ports: { terminal, process, files } }).runCli({ ...INPUT, argv: ['--text', '{}', 'delete'] }, WORDLESS, () => ({
+      ok: true,
+      value: VERIFIER,
+    }))
+  })
+
+  it('a word that matches no command after the options of a command with no words exits 64', () => {
+    expect(process.state().exitCodes).toStrictEqual([64])
+  })
+})
+
+describe('an unknown option of a command with no words', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess({ exitCodes: [] })
+    await createCliRunner({ ports: { terminal, process, files } }).runCli({ ...INPUT, argv: ['--all'] }, WORDLESS, () => ({
+      ok: true,
+      value: VERIFIER,
+    }))
+  })
+
+  it('an unknown option of a command with no words exits its usage code', () => {
+    expect(process.state().exitCodes).toStrictEqual([2])
+  })
+})
+
 describe('an operation that takes two arguments and fails', () => {
   beforeAll(async () => {
     terminal = createMemoryTerminal(OPEN)
@@ -687,5 +731,63 @@ describe('an option that is left out and has two variables', () => {
 
   it('reaches the operation with the value of the variable that is set', () => {
     expect(terminal.state().output).toMatchObject([{ text: '{"since":{"kind":"given","value":"monday"},"until":{"kind":"absent"}}\n' }])
+  })
+})
+
+const SESSION_DATA = {
+  name: 'chat',
+  description: 'Talks.',
+  commands: {
+    ping: {
+      '': {
+        description: 'Starts a session.',
+        input: {
+          ok: { constant: { value: true as const } },
+          value: {
+            since: { 'optional-string': { flag: '--since', description: 'First day.' } },
+            until: { 'optional-string': { flag: '--until', description: 'Last day.' } },
+          },
+        },
+      },
+    },
+  },
+}
+
+describe('a CLI file with a command that has no words', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess({ exitCodes: [] })
+    await createCliRunner({ ports: { terminal, process, files } }).runCli({ ...INPUT, argv: ['--since', 'monday'] }, SESSION_DATA, () => ({
+      ok: true,
+      value: PING,
+    }))
+  })
+
+  it('a command whose key is empty runs when no word is given', () => {
+    expect(terminal.state().output).toMatchObject([{ text: '{"since":{"kind":"given","value":"monday"},"until":{"kind":"absent"}}\n' }])
+  })
+
+  it('exits 0', () => {
+    expect(process.state().exitCodes).toStrictEqual([0])
+  })
+})
+
+describe('a command that has no words and the json switch', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess({ exitCodes: [] })
+    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+      { ...INPUT, argv: ['--json', '--since', 'monday', '--json'] },
+      { ...SESSION_DATA, jsonSwitch: { flag: '--json', description: 'Print JSON.' } },
+      () => ({ ok: true, value: PING }),
+    )
+  })
+
+  it('a command whose key is empty takes the json switch before and after its own options', () => {
+    expect(terminal.state().output).toMatchObject([{ text: '{"since":{"kind":"given","value":"monday"},"until":{"kind":"absent"}}\n' }])
+  })
+
+  it('exits 0', () => {
+    expect(process.state().exitCodes).toStrictEqual([0])
   })
 })

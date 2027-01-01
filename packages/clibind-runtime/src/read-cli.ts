@@ -20,7 +20,7 @@ export interface InvalidCli {
 
 const WORD = /^[A-Za-z0-9][-A-Za-z0-9_]*$/
 
-const WORDS = /^[A-Za-z0-9][-A-Za-z0-9_]*(?: [A-Za-z0-9][-A-Za-z0-9_]*)*$/
+const WORDS = /^(?:[A-Za-z0-9][-A-Za-z0-9_]*(?: [A-Za-z0-9][-A-Za-z0-9_]*)*)?$/
 
 const LOWEST_CODE = 0
 
@@ -123,7 +123,14 @@ const readCommand = (leaf: Leaf): Read<CommandData> => {
   const { items, issues } = readInput([...path, 'input'], input)
   return {
     items: items.flatMap(values =>
-      output.map(form => ({ ...rest, ...values, resultExits: results.items, words: words.split(' '), operation, output: form })),
+      output.map(form => ({
+        ...rest,
+        ...values,
+        resultExits: results.items,
+        words: words === '' ? [] : words.split(' '),
+        operation,
+        output: form,
+      })),
     ),
     issues: [
       ...checked(path, [

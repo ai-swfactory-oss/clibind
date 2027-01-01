@@ -1783,7 +1783,7 @@ describe('main reads global options only before the command', () => {
 
     it('a global option after the command words writes a message that says where to put it', () => {
       expect(terminal.state().output).toStrictEqual([
-        { stream: 'stderr', text: '--account is a global option: put it before the command\n' },
+        { stream: 'stderr', text: '--account is a global option: put it before the command and its options\n' },
       ])
     })
 
@@ -1805,7 +1805,7 @@ describe('main reads global options only before the command', () => {
 
     it('a global option between the words of a command writes the same message', () => {
       expect(terminal.state().output).toStrictEqual([
-        { stream: 'stderr', text: '--account is a global option: put it before the command\n' },
+        { stream: 'stderr', text: '--account is a global option: put it before the command and its options\n' },
       ])
     })
 
@@ -1827,6 +1827,214 @@ describe('main reads global options only before the command', () => {
 
     it('--help after the command words prints the help of that command', () => {
       expect(terminal.state().output).toStrictEqual([{ stream: 'stdout', text: ADD_HELP }])
+    })
+
+    it('exits 0', () => {
+      expect(process.state().exitCodes).toStrictEqual([0])
+    })
+  })
+})
+
+const ROOT_COMMANDS: readonly CommandArgument<Account>[] = [
+  command =>
+    command(
+      {
+        words: ['notes', 'add'],
+        input: { text: { kind: 'option', flag: '--text', aliases: [], env: [], type: 'string', presence: { kind: 'required' } } },
+        output: 'json',
+        exits: [],
+      },
+      (_, input) => Promise.resolve({ ok: true, value: input.text }),
+    ),
+  command =>
+    command(
+      {
+        words: [],
+        input: {
+          topic: { kind: 'option', flag: '--topic', aliases: [], env: ['NOTES_TOPIC'], type: 'string', presence: { kind: 'optional' } },
+        },
+        output: 'json',
+        exits: [],
+      },
+      (sdk, input) => Promise.resolve({ ok: true, value: { account: sdk.account, topic: input.topic } }),
+    ),
+]
+
+describe('main with a command that has no words', () => {
+  describe('an argv with no command words', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...NOTES, globals: CALLS.globals, argv: ['--account', 'acme', '--topic', 'notes'] },
+        config => ({ ok: true, value: config }),
+        ...ROOT_COMMANDS,
+      )
+    })
+
+    it('an argv with no command words runs the root command with its option and a global option', () => {
+      expect(terminal.state().output).toStrictEqual([
+        { stream: 'stdout', text: '{"account":"acme","topic":{"kind":"given","value":"notes"}}\n' },
+      ])
+    })
+
+    it('exits 0', () => {
+      expect(process.state().exitCodes).toStrictEqual([0])
+    })
+  })
+
+  describe('an option of the root command that is given by its variable', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...NOTES, globals: CALLS.globals, argv: ['--account', 'acme'], env: { NOTES_TOPIC: 'music' } },
+        config => ({ ok: true, value: config }),
+        ...ROOT_COMMANDS,
+      )
+    })
+
+    it('an option of the root command that is absent is read from its variable', () => {
+      expect(terminal.state().output).toStrictEqual([
+        { stream: 'stdout', text: '{"account":"acme","topic":{"kind":"given","value":"music"}}\n' },
+      ])
+    })
+
+    it('exits 0', () => {
+      expect(process.state().exitCodes).toStrictEqual([0])
+    })
+  })
+
+  describe('a word that matches no command, with a root command', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...NOTES, globals: CALLS.globals, argv: ['--account', 'acme', 'nots', '--topic', 'x'] },
+        config => ({ ok: true, value: config }),
+        ...ROOT_COMMANDS,
+      )
+    })
+
+    it('a word that matches no command writes that no command matches and does not call the root command', () => {
+      expect(terminal.state().output).toStrictEqual([{ stream: 'stderr', text: "no command matches 'nots --topic x'\n" }])
+    })
+
+    it('exits 64', () => {
+      expect(process.state().exitCodes).toStrictEqual([64])
+    })
+  })
+
+  describe('a word that matches no command, with a root command and the json switch', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        {
+          ...NOTES,
+          globals: CALLS.globals,
+          jsonSwitch: { kind: 'given', value: { flag: '--json', description: 'Print JSON.' } },
+          opencli: {
+            ...NOTES.opencli,
+            command: {
+              ...NOTES.opencli.command,
+              options: [
+                ...NOTES.opencli.command.options,
+                { name: '--json', aliases: [], description: 'Print JSON.', hidden: false, required: false, arguments: [], metadata: [] },
+              ],
+            },
+          },
+          argv: ['--account', 'acme', 'nots', '--json'],
+        },
+        config => ({ ok: true, value: config }),
+        ...ROOT_COMMANDS,
+      )
+    })
+
+    it('a word that matches no command is a json error with the switch and does not call the root command', () => {
+      expect(terminal.state().output).toStrictEqual([
+        { stream: 'stderr', text: '{"error":{"kind":"unknown-command","message":"no command matches \'nots\'"}}\n' },
+      ])
+    })
+
+    it('exits 64', () => {
+      expect(process.state().exitCodes).toStrictEqual([64])
+    })
+  })
+
+  describe('a word after an option of the root command', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...NOTES, globals: CALLS.globals, argv: ['--account', 'acme', '--topic', 'x', 'nots'] },
+        config => ({ ok: true, value: config }),
+        ...ROOT_COMMANDS,
+      )
+    })
+
+    it('a word after an option of the root command writes that no command matches', () => {
+      expect(terminal.state().output).toStrictEqual([{ stream: 'stderr', text: "no command matches '--topic x nots'\n" }])
+    })
+
+    it('exits 64', () => {
+      expect(process.state().exitCodes).toStrictEqual([64])
+    })
+  })
+
+  describe('an unknown flag with no command words', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...NOTES, globals: CALLS.globals, argv: ['--account', 'acme', '--bogus'] },
+        config => ({ ok: true, value: config }),
+        ...ROOT_COMMANDS,
+      )
+    })
+
+    it('an unknown flag with no command words is refused naming the flag', () => {
+      expect(terminal.state().output).toStrictEqual([{ stream: 'stderr', text: 'the option --bogus is unknown\n' }])
+    })
+
+    it('exits 64', () => {
+      expect(process.state().exitCodes).toStrictEqual([64])
+    })
+  })
+
+  describe('the words of a group, with a root command', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...NOTES, globals: CALLS.globals, argv: ['--account', 'acme', 'notes'] },
+        config => ({ ok: true, value: config }),
+        ...ROOT_COMMANDS,
+      )
+    })
+
+    it('the words of a group print its help and do not call the root command', () => {
+      expect(terminal.state().output).toStrictEqual([{ stream: 'stderr', text: GROUP_HELP }])
+    })
+
+    it('exits 64', () => {
+      expect(process.state().exitCodes).toStrictEqual([64])
+    })
+  })
+
+  describe('the words of a command, with a root command', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...NOTES, globals: CALLS.globals, argv: ['--account', 'acme', 'notes', 'add', '--text', 'hello'] },
+        config => ({ ok: true, value: config }),
+        ...ROOT_COMMANDS,
+      )
+    })
+
+    it('the words of a command run that command and not the root command', () => {
+      expect(terminal.state().output).toStrictEqual([{ stream: 'stdout', text: '"hello"\n' }])
     })
 
     it('exits 0', () => {
