@@ -4597,3 +4597,323 @@ describe('a mistyped variable', () => {
     expect(process.state().exitCodes).toStrictEqual([64])
   })
 })
+
+interface ProbeConfig {
+  readonly settings: string
+  readonly level: 'low' | 'high'
+  readonly color: boolean
+}
+
+interface AccountConfig {
+  readonly account: string
+}
+
+interface Shown<Config> {
+  readonly ok: true
+  readonly value: Config
+}
+
+const SHOW_CONFIG: (answer: Shown<ProbeConfig>) => Shown<ProbeConfig> = structuredClone
+
+const SHOW_ACCOUNT: (answer: Shown<AccountConfig>) => Shown<AccountConfig> = structuredClone
+
+const PROBE_DATA = {
+  name: 'probe',
+  description: 'Shows its config.',
+  globals: {
+    settings: { string: { flag: '--settings', description: 'The settings of this run.' } },
+    level: { choice: { flag: '--level', description: 'How much to say.', values: { low: {}, high: {} }, default: 'low' as const } },
+    color: { switch: { flag: '--color', description: 'Use colours.', negation: '--no-color', default: true as const } },
+  },
+  commands: { show: { show: { description: 'Shows the config.', input: {} } } },
+}
+
+const ACCOUNT_DATA = {
+  name: 'probe',
+  description: 'Shows its config.',
+  globals: { account: { string: { flag: '--account', env: 'PROBE_ACCOUNT', description: 'The account.' } } },
+  commands: { show: { show: { description: 'Shows the config.', input: {} } } },
+}
+
+describe('a global with only a flag that is given', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
+      { ...INPUT, argv: ['--settings', '{"limit":5}', '--level', 'high', 'show'] },
+      PROBE_DATA,
+      config => ({ ok: true, value: { show: SHOW_CONFIG.bind(undefined, { ok: true, value: config }) } }),
+    )
+  })
+
+  it('a global with only a flag is read from the flag', () => {
+    expect(terminal.state().output).toMatchObject([{ text: '{"settings":"{\\"limit\\":5}","level":"high","color":true}\n' }])
+  })
+})
+
+describe('a global with only a flag that is left out and has a default', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
+      { ...INPUT, env: { level: 'high', LEVEL: 'high' }, argv: ['--settings', 'a', 'show'] },
+      PROBE_DATA,
+      config => ({ ok: true, value: { show: SHOW_CONFIG.bind(undefined, { ok: true, value: config }) } }),
+    )
+  })
+
+  it('a global with only a flag takes its default when the flag is absent', () => {
+    expect(terminal.state().output).toMatchObject([{ text: '{"settings":"a","level":"low","color":true}\n' }])
+  })
+})
+
+describe('the negation of a global switch with only a flag', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
+      { ...INPUT, argv: ['--settings', 'a', '--no-color', 'show'] },
+      PROBE_DATA,
+      config => ({ ok: true, value: { show: SHOW_CONFIG.bind(undefined, { ok: true, value: config }) } }),
+    )
+  })
+
+  it('a global switch with only a flag is turned off by its negation', () => {
+    expect(terminal.state().output).toMatchObject([{ text: '{"settings":"a","level":"low","color":false}\n' }])
+  })
+})
+
+describe('a required global with only a flag that is left out', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
+      { ...INPUT, env: { settings: 'a', SETTINGS: 'a' }, argv: ['show'] },
+      PROBE_DATA,
+      config => ({ ok: true, value: { show: SHOW_CONFIG.bind(undefined, { ok: true, value: config }) } }),
+    )
+  })
+
+  it('a missing global with only a flag is refused without naming a variable', () => {
+    expect(terminal.state().output).toMatchObject([{ text: 'the global option --settings is missing\n' }])
+  })
+})
+
+describe('a required global with only a flag that is left out, with the json switch', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
+      { ...INPUT, argv: ['--json', 'show'] },
+      { ...PROBE_DATA, jsonSwitch: { flag: '--json', description: 'Print JSON.' } },
+      config => ({ ok: true, value: { show: SHOW_CONFIG.bind(undefined, { ok: true, value: config }) } }),
+    )
+  })
+
+  it('with the json switch a missing global with only a flag names no variable', () => {
+    expect(terminal.state().output).toMatchObject([
+      { text: '{"error":{"kind":"missing-global-option","message":"the global option --settings is missing"}}\n' },
+    ])
+  })
+})
+
+describe('a required global with a flag and a variable that is left out', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli({ ...INPUT, argv: ['show'] }, ACCOUNT_DATA, config => ({
+      ok: true,
+      value: { show: SHOW_ACCOUNT.bind(undefined, { ok: true, value: config }) },
+    }))
+  })
+
+  it('a missing global with a flag and a variable names both', () => {
+    expect(terminal.state().output).toMatchObject([
+      { text: 'the global option --account is missing: pass --account or set PROBE_ACCOUNT\n' },
+    ])
+  })
+})
+
+describe('a global with only a flag that is given an empty value', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
+      { ...INPUT, argv: ['--settings', '', 'show'] },
+      PROBE_DATA,
+      config => ({ ok: true, value: { show: SHOW_CONFIG.bind(undefined, { ok: true, value: config }) } }),
+    )
+  })
+
+  it('an empty value of a global with only a flag reaches the SDK', () => {
+    expect(terminal.state().output).toMatchObject([{ text: '{"settings":"","level":"low","color":true}\n' }])
+  })
+})
+
+const BOTH_DATA = {
+  ...ACCOUNT_DATA,
+  globals: { settings: PROBE_DATA.globals.settings, account: ACCOUNT_DATA.globals.account },
+}
+
+interface BothConfig {
+  readonly settings: string
+  readonly account: string
+}
+
+const SHOW_BOTH: (answer: Shown<BothConfig>) => Shown<BothConfig> = structuredClone
+
+const BOTH_HELP = `Usage: probe [global options] <command> [options]
+
+Shows its config.
+
+Commands:
+  show  Shows the config.
+
+Global options:
+  --settings <settings>  The settings of this run.
+  [--account <account>]  The account. Read from PROBE_ACCOUNT when absent.
+  -h, --help             Print this help.
+  --version              Print the version.
+  --opencli              Print the OpenCLI document.
+`
+
+const BOTH_OPENCLI = `{
+  "opencli": "0.1",
+  "info": {
+    "title": "probe",
+    "version": "1.2.3"
+  },
+  "command": {
+    "name": "probe",
+    "description": "Shows its config.",
+    "hidden": false,
+    "options": [
+      {
+        "name": "--settings",
+        "aliases": [],
+        "description": "The settings of this run.",
+        "hidden": false,
+        "required": true,
+        "arguments": [
+          {
+            "name": "settings",
+            "required": true,
+            "acceptedValues": []
+          }
+        ],
+        "metadata": []
+      },
+      {
+        "name": "--account",
+        "aliases": [],
+        "description": "The account. Read from PROBE_ACCOUNT when absent.",
+        "hidden": false,
+        "required": false,
+        "arguments": [
+          {
+            "name": "account",
+            "required": true,
+            "acceptedValues": []
+          }
+        ],
+        "metadata": []
+      }
+    ],
+    "arguments": [],
+    "commands": [
+      {
+        "name": "show",
+        "description": "Shows the config.",
+        "hidden": false,
+        "options": [],
+        "arguments": [],
+        "commands": [],
+        "exitCodes": [
+          {
+            "code": 0,
+            "description": "success"
+          },
+          {
+            "code": 1,
+            "description": "failed"
+          },
+          {
+            "code": 64,
+            "description": "usage"
+          },
+          {
+            "code": 130,
+            "description": "interrupted"
+          },
+          {
+            "code": 141,
+            "description": "broken-pipe"
+          },
+          {
+            "code": 143,
+            "description": "terminated"
+          }
+        ]
+      }
+    ],
+    "exitCodes": [
+      {
+        "code": 0,
+        "description": "success"
+      },
+      {
+        "code": 1,
+        "description": "failed"
+      },
+      {
+        "code": 64,
+        "description": "usage"
+      },
+      {
+        "code": 130,
+        "description": "interrupted"
+      },
+      {
+        "code": 141,
+        "description": "broken-pipe"
+      },
+      {
+        "code": 143,
+        "description": "terminated"
+      }
+    ],
+    "metadata": []
+  }
+}
+`
+
+describe('the OpenCLI document of a CLI with a global that has only a flag', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files: deskFiles, clock } }).runCli(
+      { ...INPUT, argv: ['--opencli'], versionFrom: { packageName: 'desk', fromPath: 'desk/dist/cli.js' } },
+      BOTH_DATA,
+      config => ({ ok: true, value: { show: SHOW_BOTH.bind(undefined, { ok: true, value: config }) } }),
+    )
+  })
+
+  it('the OpenCLI document requires a required global that has only a flag', () => {
+    expect(terminal.state().output).toMatchObject([{ text: BOTH_OPENCLI }])
+  })
+})
+
+describe('the help of a CLI with a global that has only a flag', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli({ ...INPUT, argv: ['--help'] }, BOTH_DATA, config => ({
+      ok: true,
+      value: { show: SHOW_BOTH.bind(undefined, { ok: true, value: config }) },
+    }))
+  })
+
+  it('the help shows a required global that has only a flag without brackets', () => {
+    expect(terminal.state().output).toMatchObject([{ text: BOTH_HELP }])
+  })
+})

@@ -137,7 +137,13 @@ A command or an input with `"hidden": true` still works, but `--help` leaves it 
 
 ## Globals
 
-`globals` fills the config of the SDK. Global options are read only before the command words, as in `calls --account acme calls list`, and every flag after the first command word belongs to the command. Only the JSON switch, described below, also works after them. A command can therefore have a flag spelled like a global one. `--help`, `--version` and `--opencli` work in both places. Each one has an `env`, its environment variable. One with a `flag` too is read from the flag, then from the variable, and only then from its default. One without a flag, such as a token, is read only from its variable. The variable of a switch holds `1`, `true`, `0` or `false`.
+`globals` fills the config of the SDK. Global options are read only before the command words, as in `calls --account acme calls list`, and every flag after the first command word belongs to the command. Only the JSON switch, described below, also works after them. A command can therefore have a flag spelled like a global one. `--help`, `--version` and `--opencli` work in both places. The variable of a switch holds `1`, `true`, `0` or `false`.
+
+Each global has a `flag`, an `env` (its environment variable) or both, and a switch always has a `flag`:
+
+- **Both:** it is read from the flag, then from the variable, and only then from its default.
+- **Only an `env`:** it is read from its variable, then from its default. Use this for a secret, such as a token. Other programs can see a command line, and a shell can keep it in its history.
+- **Only a `flag`:** it is read from the flag, then from its default. Leave out the `env` for a value of one run, because a variable that stays set changes every later run without a word. When a global has only a flag, an empty value such as `--settings ''` is a value, and no message or help names a variable.
 
 ## The JSON switch
 

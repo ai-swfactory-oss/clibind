@@ -184,7 +184,7 @@ const globalOptionOf = (globals: readonly GlobalData[], global: GlobalData): rea
           aliases: global.aliases,
           description: readFrom(global),
           hidden: false,
-          required: false,
+          required: global.presence.kind === 'required' && global.env.length === 0,
           arguments: [{ name: nameIn(globals, global.field), required: true, acceptedValues: acceptedValuesOf(global.type) }],
           metadata: metadataOf(global.presence),
         },

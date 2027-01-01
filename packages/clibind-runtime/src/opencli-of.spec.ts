@@ -705,6 +705,43 @@ describe('the OpenCLI document of a CLI', () => {
     })
   })
 
+  it('a global with only a flag and a default, and an optional one, are not required', () => {
+    expect(
+      openCliOf({
+        ...CALLS,
+        globals: [
+          {
+            kind: 'option',
+            flag: '--limit',
+            aliases: [],
+            env: [],
+            field: ['limit'],
+            type: 'number',
+            presence: { kind: 'defaulted', value: 5 },
+            description: 'How many calls.',
+          },
+          {
+            kind: 'option',
+            flag: '--settings',
+            aliases: [],
+            env: [],
+            field: ['settings'],
+            type: 'string',
+            presence: { kind: 'optional' },
+            description: 'The settings.',
+          },
+        ],
+      }),
+    ).toMatchObject({
+      command: {
+        options: [
+          { name: '--limit', description: 'How many calls.', required: false },
+          { name: '--settings', description: 'The settings.', required: false },
+        ],
+      },
+    })
+  })
+
   it('a global switch lists its variable and its negation', () => {
     expect(
       openCliOf({
