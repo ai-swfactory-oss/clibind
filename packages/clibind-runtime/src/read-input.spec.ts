@@ -7,7 +7,7 @@ describe('the input of a command', () => {
     expect(
       readInput(['input'], {
         filter: {
-          since: { 'optional-string': { flag: '--since', description: 'First day.' } },
+          since: { 'optional-string': { flag: '--since', aliases: ['-s'], description: 'First day.' } },
           state: { choice: { flag: '--state', values: { open: {}, closed: {} }, default: 'open', description: 'Which calls.' } },
         },
         limit: { number: { flag: '--limit', default: 20, hidden: true, description: 'How many calls.' } },
@@ -23,6 +23,7 @@ describe('the input of a command', () => {
             {
               kind: 'option',
               flag: '--since',
+              aliases: ['-s'],
               field: ['filter', 'since'],
               description: 'First day.',
               hidden: false,
@@ -30,6 +31,7 @@ describe('the input of a command', () => {
             {
               kind: 'option',
               flag: '--state',
+              aliases: [],
               presence: { value: 'open' },
               field: ['filter', 'state'],
               description: 'Which calls.',
@@ -38,6 +40,7 @@ describe('the input of a command', () => {
             {
               kind: 'option',
               flag: '--limit',
+              aliases: [],
               presence: { value: 20 },
               field: ['limit'],
               description: 'How many calls.',
@@ -46,6 +49,7 @@ describe('the input of a command', () => {
             {
               kind: 'switch',
               flag: '--missed',
+              aliases: [],
               default: false,
               field: ['missed'],
               description: 'Only missed calls.',
@@ -67,7 +71,7 @@ describe('the globals of a CLI', () => {
   it('one with a flag is an option or a switch, and one with only a variable is a setting', () => {
     expect(
       readGlobals({
-        account: { string: { flag: '--account', env: 'CALLS_ACCOUNT', description: 'The account to read.' } },
+        account: { string: { flag: '--account', aliases: ['-a'], env: 'CALLS_ACCOUNT', description: 'The account to read.' } },
         auth: { token: { string: { env: 'CALLS_TOKEN', description: 'The token.' } } },
         color: { switch: { flag: '--color', env: 'CALLS_COLOR', default: true, negation: '--no-color', description: 'Use colours.' } },
       }),
@@ -76,6 +80,7 @@ describe('the globals of a CLI', () => {
         {
           kind: 'option',
           flag: '--account',
+          aliases: ['-a'],
           env: 'CALLS_ACCOUNT',
           field: ['account'],
           description: 'The account to read.',
@@ -89,6 +94,7 @@ describe('the globals of a CLI', () => {
         {
           kind: 'switch',
           flag: '--color',
+          aliases: [],
           env: 'CALLS_COLOR',
           field: ['color'],
           default: true,

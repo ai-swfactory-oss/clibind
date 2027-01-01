@@ -339,6 +339,35 @@ describe('a CLI file that is not valid is refused naming the place', () => {
     })
   })
 
+  it('aliases of an input and of a global that have no flag, and an alias that is not a flag', () => {
+    expect(
+      readCli({
+        ...FILE,
+        globals: { token: { string: { env: 'CALLS_TOKEN', aliases: ['-t'], description: 'The token.' } } },
+        commands: {
+          get: {
+            get: {
+              description: 'Prints one call.',
+              input: {
+                id: { string: { position: 1, aliases: ['-i'], description: 'The call.' } },
+                page: { number: { flag: '--page', aliases: ['p'], description: 'The page.' } },
+              },
+            },
+          },
+        },
+      }),
+    ).toMatchObject({
+      ok: false,
+      error: {
+        issues: [
+          'globals.token: Only a global with a flag has aliases',
+          'commands.get.get.input.id: Only an input with a flag has aliases',
+          'commands.get.get.input.page.number.aliases.0: Invalid string: must match pattern /^--?[A-Za-z0-9][-A-Za-z0-9]*$/',
+        ],
+      },
+    })
+  })
+
   it('positions with a gap', () => {
     expect(
       readCli({

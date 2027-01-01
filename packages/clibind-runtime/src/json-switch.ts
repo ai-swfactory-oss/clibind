@@ -1,6 +1,6 @@
 import type { Printing } from './ending'
 import type { OpenCliCommand } from './opencli'
-import { readArgv } from './read-argv'
+import { isOwnFlag, readArgv } from './read-argv'
 
 export interface JsonSwitch {
   readonly flag: string
@@ -13,7 +13,11 @@ interface JsonSwitchRead {
 }
 
 export const readJsonSwitch = (root: OpenCliCommand, flag: string, argv: readonly string[]): JsonSwitchRead => {
-  const othersUpTo = (end: number): number => readArgv(root, argv.slice(0, end)).others.length
-  const words = argv.filter((word, index) => word !== flag || othersUpTo(index + 1) === othersUpTo(index))
+  const isSwitch = (word: string, index: number): boolean => {
+    if (word !== flag) return false
+    const before = readArgv(root, argv.slice(0, index))
+    return !isOwnFlag(before, flag) && readArgv(root, argv.slice(0, index + 1)).others.length > before.others.length
+  }
+  const words = argv.filter((word, index) => !isSwitch(word, index))
   return { printing: words.length < argv.length ? 'json' : 'declared', words }
 }

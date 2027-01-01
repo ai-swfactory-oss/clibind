@@ -89,6 +89,49 @@ interface Call {
 
 const CALL: Call = { call: structuredClone }
 
+const ITEMS = {
+  name: 'tool',
+  description: 'Reads items.',
+  jsonSwitch: { flag: '--json', description: 'Print JSON.' },
+  groups: { item: 'Reads one item.', items: 'Reads items.' },
+  commands: {
+    view: {
+      'item view': {
+        description: 'Prints one item.',
+        input: {
+          ok: { constant: { value: true as const } },
+          value: {
+            id: { string: { position: 1, description: 'The item.' } },
+            fields: { string: { flag: '--json', description: 'Which fields.', default: 'all' } },
+          },
+        },
+        output: { text: { line: [{ field: { id: {} } }, { text: ' with ' }, { field: { fields: {} } }] } },
+      },
+    },
+    list: {
+      'items list': {
+        description: 'Lists items.',
+        input: { ok: { constant: { value: true as const } }, value: { day: { string: { flag: '--day', description: 'The day.' } } } },
+        output: { text: { line: [{ field: { day: {} } }] } },
+      },
+    },
+  },
+}
+
+interface Answer<T> {
+  readonly ok: true
+  readonly value: T
+}
+
+interface Tool {
+  readonly view: (
+    answer: Answer<{ readonly id: string; readonly fields: string }>,
+  ) => Answer<{ readonly id: string; readonly fields: string }>
+  readonly list: (answer: Answer<{ readonly day: string }>) => Answer<{ readonly day: string }>
+}
+
+const TOOL: Tool = { view: structuredClone, list: structuredClone }
+
 let terminal: MemoryTerminal
 let process: MemoryOwnProcess
 
@@ -183,6 +226,63 @@ describe('an operation that fails with the json switch of the file', () => {
   })
 })
 
+describe('a command with its own flag spelled like the json switch', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess({ exitCodes: [] })
+    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+      { ...INPUT, argv: ['item', 'view', '7', '--json', 'id,title'] },
+      ITEMS,
+      () => ({
+        ok: true,
+        value: TOOL,
+      }),
+    )
+  })
+
+  it('after the command words the flag is the one of the command', () => {
+    expect(terminal.state().output).toMatchObject([{ text: '7 with id,title\n' }])
+  })
+})
+
+describe('the json switch before a command with its own flag of that spelling', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess({ exitCodes: [] })
+    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+      { ...INPUT, argv: ['--json', 'item', 'view', '7', '--json', 'id,title'] },
+      ITEMS,
+      () => ({
+        ok: true,
+        value: TOOL,
+      }),
+    )
+  })
+
+  it('before the command words the flag is the json switch', () => {
+    expect(terminal.state().output).toMatchObject([{ text: '{"id":"7","fields":"id,title"}\n' }])
+  })
+})
+
+describe('the json switch after a command with no flag of that spelling', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess({ exitCodes: [] })
+    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+      { ...INPUT, argv: ['items', 'list', '--day', 'monday', '--json'] },
+      ITEMS,
+      () => ({
+        ok: true,
+        value: TOOL,
+      }),
+    )
+  })
+
+  it('the json switch works after the command words', () => {
+    expect(terminal.state().output).toMatchObject([{ text: '{"day":"monday"}\n' }])
+  })
+})
+
 describe('an SDK that refuses its config', () => {
   beforeAll(async () => {
     terminal = createMemoryTerminal(OPEN)
@@ -232,5 +332,103 @@ describe('a file that is not valid', () => {
 
   it('says why once', () => {
     expect(terminal.state().output).toHaveLength(1)
+  })
+})
+
+interface Offline {
+  readonly kind: 'offline'
+  readonly message: string
+}
+
+type Item = { readonly ok: true; readonly value: string } | { readonly ok: false; readonly error: Offline }
+
+interface Feed {
+  readonly calls: {
+    readonly follow: (items: readonly Item[]) => AsyncIterable<Item>
+    readonly export: (items: readonly Item[]) => AsyncIterable<Item>
+  }
+}
+
+const FEED: Feed = { calls: { follow: ReadableStream.from.bind(ReadableStream), export: ReadableStream.from.bind(ReadableStream) } }
+
+const FEED_DATA = {
+  name: 'calls',
+  description: 'Follows phone calls.',
+  groups: { calls: 'Reads calls.' },
+  commands: {
+    calls: {
+      follow: {
+        'calls follow': {
+          description: 'Prints each call as it arrives.',
+          input: {
+            '0': {
+              constant: {
+                value: [
+                  { ok: true, value: '+15550100' },
+                  { ok: true, value: '+15550101' },
+                  { ok: false, error: { kind: 'offline', message: 'the exchange is offline' } },
+                ],
+              },
+            },
+          },
+          output: { 'line-stream': {} },
+          exits: { offline: 4 },
+        },
+      },
+      export: {
+        'calls export': {
+          description: 'Prints every call as JSON.',
+          input: {
+            '0': {
+              constant: {
+                value: [
+                  { ok: true, value: '+15550100' },
+                  { ok: true, value: '+15550101' },
+                ],
+              },
+            },
+          },
+          output: { 'json-stream': {} },
+        },
+      },
+    },
+  },
+} as const
+
+describe('a stream that ends with a failure', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess({ exitCodes: [] })
+    await createCliRunner({ ports: { terminal, process, files } }).runCli({ ...INPUT, argv: ['calls', 'follow'] }, FEED_DATA, () => ({
+      ok: true,
+      value: FEED,
+    }))
+  })
+
+  it('a line stream writes each item, then the message of the failure that ends it', () => {
+    expect(terminal.state().output).toMatchObject([{ text: '+15550100\n' }, { text: '+15550101\n' }, { text: 'the exchange is offline\n' }])
+  })
+
+  it('a line stream that fails exits the code the file gives that failure', () => {
+    expect(process.state().exitCodes).toStrictEqual([4])
+  })
+})
+
+describe('a stream that ends well', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess({ exitCodes: [] })
+    await createCliRunner({ ports: { terminal, process, files } }).runCli({ ...INPUT, argv: ['calls', 'export'] }, FEED_DATA, () => ({
+      ok: true,
+      value: FEED,
+    }))
+  })
+
+  it('a json stream writes each item as one line of JSON', () => {
+    expect(terminal.state().output).toMatchObject([{ text: '"+15550100"\n' }, { text: '"+15550101"\n' }])
+  })
+
+  it('a json stream that ends well exits 0', () => {
+    expect(process.state().exitCodes).toStrictEqual([0])
   })
 })

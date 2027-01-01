@@ -17,11 +17,50 @@ const CALLS: OpenCliCommand = {
       options: [
         {
           name: '--since',
+          aliases: [],
           description: 'First day.',
           hidden: false,
           required: false,
           arguments: [{ name: 'since', required: true, acceptedValues: [] }],
           metadata: [],
+        },
+      ],
+      arguments: [],
+      commands: [],
+      exitCodes: [],
+    },
+    {
+      name: 'view',
+      description: 'Prints one call.',
+      hidden: false,
+      options: [
+        {
+          name: '--fields',
+          aliases: ['--json'],
+          description: 'Which fields.',
+          hidden: false,
+          required: false,
+          arguments: [{ name: 'fields', required: true, acceptedValues: [] }],
+          metadata: [],
+        },
+      ],
+      arguments: [],
+      commands: [],
+      exitCodes: [],
+    },
+    {
+      name: 'watch',
+      description: 'Watches calls.',
+      hidden: false,
+      options: [
+        {
+          name: '--text',
+          aliases: [],
+          description: 'Print text.',
+          hidden: false,
+          required: false,
+          arguments: [],
+          metadata: [{ name: 'negation', value: '--json' }],
         },
       ],
       arguments: [],
@@ -56,5 +95,16 @@ describe('the json switch', () => {
       printing: 'declared',
       words: ['list', '--', '--json'],
     })
+  })
+
+  it('before the command words it is the switch, and after them the flag of a command that has it', () => {
+    expect(readJsonSwitch(CALLS, '--json', ['--json', 'view', '--json', 'id,title'])).toStrictEqual({
+      printing: 'json',
+      words: ['view', '--json', 'id,title'],
+    })
+  })
+
+  it('a negation of a switch of the command is a flag of the command', () => {
+    expect(readJsonSwitch(CALLS, '--json', ['watch', '--json'])).toStrictEqual({ printing: 'declared', words: ['watch', '--json'] })
   })
 })

@@ -10,6 +10,7 @@ interface Placed {
   readonly description: string
   readonly name: string
   readonly flag: string
+  readonly aliases: readonly string[]
   readonly position: number
   readonly env: string
   readonly hidden: boolean
@@ -45,6 +46,7 @@ const placed = {
   description: text,
   name: text.default(''),
   flag: flag.default(''),
+  aliases: z.array(flag).default([]),
   position: z.int().min(1).default(0),
   env: z.string().regex(ENV).default(''),
   hidden: z.boolean().default(false),

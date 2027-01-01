@@ -3,22 +3,30 @@ import { describe, expect, it } from 'vitest'
 import { type GlobalInputs, readGlobals } from './globals'
 
 const GLOBALS: GlobalInputs = {
-  account: { kind: 'option', flag: '--account', env: 'CALLS_ACCOUNT', type: 'string', presence: { kind: 'required' } },
-  timeout: { kind: 'option', flag: '--timeout', env: 'CALLS_TIMEOUT', type: 'number', presence: { kind: 'required' } },
+  account: { kind: 'option', flag: '--account', aliases: [], env: 'CALLS_ACCOUNT', type: 'string', presence: { kind: 'required' } },
+  timeout: { kind: 'option', flag: '--timeout', aliases: [], env: 'CALLS_TIMEOUT', type: 'number', presence: { kind: 'required' } },
 }
 
 const DEFAULTED: GlobalInputs = {
-  timeout: { kind: 'option', flag: '--timeout', env: 'CALLS_TIMEOUT', type: 'number', presence: { kind: 'defaulted', value: 60 } },
+  timeout: {
+    kind: 'option',
+    flag: '--timeout',
+    aliases: [],
+    env: 'CALLS_TIMEOUT',
+    type: 'number',
+    presence: { kind: 'defaulted', value: 60 },
+  },
 }
 
 const OPTIONAL: GlobalInputs = {
-  region: { kind: 'option', flag: '--region', env: 'CALLS_REGION', type: 'string', presence: { kind: 'optional' } },
+  region: { kind: 'option', flag: '--region', aliases: [], env: 'CALLS_REGION', type: 'string', presence: { kind: 'optional' } },
 }
 
 const CHOICE: GlobalInputs = {
   region: {
     kind: 'option',
     flag: '--region',
+    aliases: [],
     env: 'CALLS_REGION',
     type: { kind: 'choice', values: ['north', 'south'] },
     presence: { kind: 'required' },
@@ -33,6 +41,7 @@ const SWITCHES: GlobalInputs = {
   verbose: {
     kind: 'switch',
     flag: '--verbose',
+    aliases: [],
     env: 'CALLS_VERBOSE',
     default: false,
     negation: { kind: 'flag', flag: '--quiet' },
@@ -177,6 +186,43 @@ describe('a setting that is read only from the environment', () => {
     expect(readGlobals(ENVIRONMENT, ['calls', '--token', 'typed'], { CALLS_TOKEN: 'from-env' })).toStrictEqual({
       config: { ok: true, value: { token: 'from-env' } },
       rest: ['calls', '--token', 'typed'],
+    })
+  })
+})
+
+const SHORT: GlobalInputs = {
+  region: { kind: 'option', flag: '--region', aliases: ['-r'], env: 'CALLS_REGION', type: 'string', presence: { kind: 'required' } },
+}
+
+describe('the flags of a global', () => {
+  it.each([{ words: ['--region', 'north'] }, { words: ['-r', 'north'] }, { words: ['--region=north'] }, { words: ['-r=north'] }])(
+    'a global option is read from $words',
+    ({ words }) => {
+      expect(readGlobals(SHORT, [...words, 'calls'], {})).toStrictEqual({
+        config: { ok: true, value: { region: 'north' } },
+        rest: ['calls'],
+      })
+    },
+  )
+
+  it('a global option with nothing after its equals sign holds the empty string', () => {
+    expect(readGlobals(SHORT, ['--region='], { CALLS_REGION: 'south' })).toStrictEqual({
+      config: { ok: true, value: { region: '' } },
+      rest: [],
+    })
+  })
+
+  it('after a double dash a global flag with an equals sign is left to the command', () => {
+    expect(readGlobals(SHORT, ['--', '--region=north'], { CALLS_REGION: 'south' })).toStrictEqual({
+      config: { ok: true, value: { region: 'south' } },
+      rest: ['--', '--region=north'],
+    })
+  })
+
+  it('a global switch given a value is refused naming the switch', () => {
+    expect(readGlobals(SWITCHES, ['--quiet=1', 'calls'], {})).toStrictEqual({
+      config: { ok: false, error: { kind: 'global-switch-with-value', flag: '--verbose' } },
+      rest: ['calls'],
     })
   })
 })

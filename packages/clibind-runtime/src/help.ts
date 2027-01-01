@@ -1,5 +1,5 @@
 import type { OpenCliArgument, OpenCliMetadata, OpenCliOption, OpenCliTemplate } from './opencli'
-import { readArgv } from './read-argv'
+import { isOwnFlag, type ReadArgv, readArgv } from './read-argv'
 
 interface Row {
   readonly label: string
@@ -27,8 +27,8 @@ const described = (description: string, acceptedValues: readonly string[], metad
     ...metadata.filter(({ name }) => name === 'default').map(({ value }) => `Default: ${String(value)}.`),
   ].join(' ')
 
-const flagsText = ({ name, metadata }: OpenCliOption): string =>
-  [name, ...metadata.filter(entry => entry.name === 'negation').map(({ value }) => String(value))].join(' | ')
+const flagsText = ({ name, aliases, metadata }: OpenCliOption): string =>
+  [[name, ...aliases].join(', '), ...metadata.filter(entry => entry.name === 'negation').map(({ value }) => String(value))].join(' | ')
 
 const optionRow = (option: OpenCliOption): Row => ({
   label: bracketed([flagsText(option), ...option.arguments.map(value => `<${value.name}>`)].join(' '), option.required),
@@ -38,6 +38,9 @@ const optionRow = (option: OpenCliOption): Row => ({
     option.metadata,
   ),
 })
+
+const placed = (read: ReadArgv, option: OpenCliOption): OpenCliOption =>
+  isOwnFlag(read, option.name) ? { ...option, description: `${option.description} Only before the command words.` } : option
 
 const argumentRow = (argument: OpenCliArgument): Row => ({
   label: bracketed(argument.name, argument.required),
@@ -55,7 +58,8 @@ const section = (title: string, rows: readonly Row[]): readonly string[] => {
 
 export const helpText = (template: OpenCliTemplate, words: readonly string[]): string => {
   const root = template.command
-  const { path, command } = readArgv(root, words)
+  const read = readArgv(root, words)
+  const { path, command } = read
   const isRoot = path.length === 1
   const commands = shown(command.commands)
   const positionals = shown(command.arguments)
@@ -74,7 +78,7 @@ export const helpText = (template: OpenCliTemplate, words: readonly string[]): s
     ),
     ...section('Arguments', positionals.map(argumentRow)),
     ...section('Options', isRoot ? [] : shown(command.options).map(optionRow)),
-    ...section('Global options', [...shown(root.options).map(optionRow), ...RUNTIME_ROWS]),
+    ...section('Global options', [...shown(root.options).map(option => optionRow(placed(read, option))), ...RUNTIME_ROWS]),
     ...section(
       'Environment',
       root.metadata.filter(({ name }) => name === 'environment').map(({ value }) => argumentRow(value)),

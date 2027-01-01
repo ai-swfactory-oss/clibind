@@ -1,5 +1,5 @@
 import { firstOf } from './found'
-import type { OpenCliCommand } from './opencli'
+import type { OpenCliCommand, OpenCliOption } from './opencli'
 import { END_OF_OPTIONS } from './scalar'
 
 export interface ReadArgv {
@@ -9,7 +9,7 @@ export interface ReadArgv {
 }
 
 const takesValue = ({ options }: OpenCliCommand, word: string): boolean =>
-  options.some(option => option.name === word && option.arguments.length > 0)
+  options.some(option => [option.name, ...option.aliases].includes(word) && option.arguments.length > 0)
 
 export const readArgv = (root: OpenCliCommand, words: readonly string[]): ReadArgv => {
   const others: string[] = []
@@ -34,3 +34,12 @@ export const readArgv = (root: OpenCliCommand, words: readonly string[]): ReadAr
   }
   return { path, command, others }
 }
+
+const flagsIn = ({ name, aliases, metadata }: OpenCliOption): readonly string[] => [
+  name,
+  ...aliases,
+  ...metadata.filter(entry => entry.name === 'negation').map(({ value }) => String(value)),
+]
+
+export const isOwnFlag = ({ path, command }: ReadArgv, flag: string): boolean =>
+  path.length > 1 && command.options.some(option => flagsIn(option).includes(flag))

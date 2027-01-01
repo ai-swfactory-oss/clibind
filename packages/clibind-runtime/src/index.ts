@@ -19,7 +19,7 @@ export type { CommandFailure, Ending, FailureExit, OutputForm, OutputFormOf, Pri
 export { type CheckedFailureCode, type FailureCode, failureCodeOf } from './failure-code'
 export type { ConfigOf, Env, EnvironmentInput, GlobalInput, GlobalInputs, GlobalOptionInput, GlobalSwitchInput } from './globals'
 export type { JsonSwitch } from './json-switch'
-export type { DataObject, DataValue } from './json-tree'
+export type { DataObject, DataValue, FileObject, FileValue } from './json-tree'
 export {
   type ClibindRuntime,
   type ClibindRuntimeOptions,

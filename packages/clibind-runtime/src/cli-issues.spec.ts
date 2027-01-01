@@ -24,6 +24,7 @@ describe('a CLI whose parts do not fit together', () => {
               {
                 kind: 'option',
                 flag,
+                aliases: [],
                 field: ['filter', 'since'],
                 type: 'string',
                 presence: { kind: 'required' },
@@ -45,13 +46,13 @@ describe('a CLI whose parts do not fit together', () => {
         groups: {},
         jsonSwitch: { kind: 'given', value: { flag: '--account', description: 'Print JSON.' } },
       }),
-    ).toStrictEqual(['the global option --account is declared twice'])
+    ).toStrictEqual(['the globals use the flag --account for both the global account and the json switch'])
   })
 
-  it('a json switch spelled like a flag of a command is refused naming the flag', () => {
+  it('a json switch spelled like a flag of a command is accepted', () => {
     expect(
       cliIssues({ ...CALLS, commands: [LIST], jsonSwitch: { kind: 'given', value: { flag: '--since', description: 'Print JSON.' } } }),
-    ).toStrictEqual(["the command 'calls list' declares the flag --since, which is taken"])
+    ).toStrictEqual([])
   })
 
   it('a json switch spelled like a flag of the runtime is refused naming the flag', () => {
@@ -60,7 +61,7 @@ describe('a CLI whose parts do not fit together', () => {
     ])
   })
 
-  it('a negation spelled like another flag of the command is refused naming the flag', () => {
+  it('a negation spelled like another flag of the command is refused naming both inputs', () => {
     expect(
       cliIssues({
         ...CALLS,
@@ -71,6 +72,7 @@ describe('a CLI whose parts do not fit together', () => {
               {
                 kind: 'switch',
                 flag: '--color',
+                aliases: [],
                 field: ['color'],
                 default: true,
                 negation: { kind: 'flag', flag: '--plain' },
@@ -80,6 +82,7 @@ describe('a CLI whose parts do not fit together', () => {
               {
                 kind: 'switch',
                 flag: '--plain',
+                aliases: [],
                 field: ['plain'],
                 default: false,
                 negation: { kind: 'none' },
@@ -90,7 +93,53 @@ describe('a CLI whose parts do not fit together', () => {
           },
         ],
       }),
-    ).toStrictEqual(["the command 'calls list' declares the flag --plain, which is taken"])
+    ).toStrictEqual(["the command 'calls list' uses the flag --plain for both the input color and the input plain"])
+  })
+
+  it('an alias of an input spelled like the flag of a global is refused naming both', () => {
+    expect(
+      cliIssues({
+        ...CALLS,
+        commands: [
+          {
+            ...LIST,
+            input: [
+              {
+                kind: 'option',
+                flag: '--owner',
+                aliases: ['--account'],
+                field: ['filter', 'owner'],
+                type: 'string',
+                presence: { kind: 'optional' },
+                description: 'Whose calls.',
+                hidden: false,
+              },
+            ],
+          },
+        ],
+      }),
+    ).toStrictEqual(["the command 'calls list' uses the flag --account for both the global account and the input filter.owner"])
+  })
+
+  it('a flag used by two globals is refused naming both', () => {
+    expect(
+      cliIssues({
+        ...CALLS,
+        globals: [
+          ...CALLS.globals,
+          {
+            kind: 'option',
+            flag: '--region',
+            aliases: ['--account'],
+            env: 'CALLS_REGION',
+            field: ['region'],
+            type: 'string',
+            presence: { kind: 'optional' },
+            description: 'The region.',
+          },
+        ],
+      }),
+    ).toStrictEqual(['the globals use the flag --account for both the global account and the global region'])
   })
 
   it('a required positional after an optional or a defaulted one is refused naming both', () => {

@@ -54,6 +54,16 @@ describe('a CLI file that matches the SDK', () => {
     >()
   })
 
+  it('an input with more than one flag is accepted as it is', () => {
+    expectTypeOf<
+      RunOf<'list', { input: { since: { 'optional-string': { flag: string; aliases: string[]; description: string } }; state: State } }>
+    >().toEqualTypeOf<
+      { input: { since: { 'optional-string': { flag: string; aliases: string[]; description: string } }; state: State } } & {
+        readonly description: string
+      }
+    >()
+  })
+
   it('a command that fills two arguments is accepted as it is', () => {
     expectTypeOf<
       RunOf<'get', { input: { '0': { string: { description: string } }; '1': { details: { constant: { value: boolean } } } } }>

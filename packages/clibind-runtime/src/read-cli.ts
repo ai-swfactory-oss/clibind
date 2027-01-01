@@ -6,7 +6,7 @@ import { cliIssues } from './cli-issues'
 import type { OutputForm, StreamForm } from './ending'
 import { flag } from './field-schema'
 import type { JsonSwitch } from './json-switch'
-import { type DataObject, type DataValue, isObject, type Leaf, leavesOf } from './json-tree'
+import { type DataObject, type DataValue, type FileValue, isObject, type Leaf, leavesOf } from './json-tree'
 import type { GivenOrAbsent } from './presence'
 import { readGlobals, readInput } from './read-input'
 import { checked, joined, type Read, zodIssues } from './read-issues'
@@ -109,7 +109,7 @@ const readCommand = (leaf: Leaf): Read<CommandData> => {
 const invalid = (issues: readonly string[]): Result<never, InvalidCli> =>
   err({ kind: 'invalid-cli', issues, message: `the CLI file is not valid:\n${issues.join('\n')}` })
 
-export const readCli = (data: DataValue): Result<CliData, InvalidCli> => {
+export const readCli = (data: FileValue): Result<CliData, InvalidCli> => {
   const read = cliSchema.safeParse(data)
   if (!read.success) return invalid(zodIssues([], read.error))
   const { name, description, groups, jsonSwitch } = read.data

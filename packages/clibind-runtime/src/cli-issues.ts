@@ -1,5 +1,5 @@
 import type { CliData, CommandData, GlobalData, InputData } from './cli-data'
-import { switchFlagsOf } from './switch-flags'
+import { flagsOf, switchFlagsOf } from './switch-flags'
 
 const RUNTIME_FLAGS: readonly string[] = ['--help', '-h', '--version', '--opencli']
 
@@ -9,29 +9,43 @@ const repeated = (values: readonly string[]): readonly string[] => [
   ...new Set(values.filter((value, index) => values.indexOf(value) !== index)),
 ]
 
-const flagsOf = (input: InputData | GlobalData): readonly string[] => {
+interface OwnedFlag {
+  readonly flag: string
+  readonly owner: string
+}
+
+const inputFlags = (input: InputData | GlobalData): readonly string[] => {
   switch (input.kind) {
     case 'positional':
     case 'environment':
       return []
     case 'option':
-      return [input.flag]
+      return flagsOf(input)
     case 'switch':
       return switchFlagsOf(input)
   }
 }
 
+const ownedFlags = (inputs: readonly (InputData | GlobalData)[], kind: string): readonly OwnedFlag[] =>
+  inputs.flatMap(input => inputFlags(input).map(flag => ({ flag, owner: `${kind} ${input.field.join('.')}` })))
+
+const clashes = (taken: readonly OwnedFlag[], added: readonly OwnedFlag[]): readonly string[] =>
+  added.flatMap(({ flag, owner }, index) =>
+    [...taken, ...added.slice(0, index)]
+      .filter(earlier => earlier.flag === flag)
+      .slice(0, 1)
+      .map(earlier => `the flag ${flag} for both ${earlier.owner} and ${owner}`),
+  )
+
 const flagIssues = (cli: CliData): readonly string[] => {
-  const globals = [...cli.globals.flatMap(flagsOf), ...(cli.jsonSwitch.kind === 'absent' ? [] : [cli.jsonSwitch.value.flag])]
-  const all = [...new Set([...globals, ...cli.commands.flatMap(command => command.input.flatMap(flagsOf))])]
+  const globals = ownedFlags(cli.globals, 'the global')
+  const shared = [...globals, ...(cli.jsonSwitch.kind === 'absent' ? [] : [{ flag: cli.jsonSwitch.value.flag, owner: 'the json switch' }])]
+  const commands = cli.commands.map(command => ({ label: labelOf(command), flags: ownedFlags(command.input, 'the input') }))
+  const all = [...new Set([...shared, ...commands.flatMap(({ flags }) => flags)].map(({ flag }) => flag))]
   return [
     ...all.filter(flag => RUNTIME_FLAGS.includes(flag)).map(flag => `the flag ${flag} belongs to the runtime`),
-    ...repeated(globals).map(flag => `the global option ${flag} is declared twice`),
-    ...cli.commands.flatMap(command =>
-      repeated([...new Set(globals), ...command.input.flatMap(flagsOf)]).map(
-        flag => `${labelOf(command)} declares the flag ${flag}, which is taken`,
-      ),
-    ),
+    ...clashes([], shared).map(clash => `the globals use ${clash}`),
+    ...commands.flatMap(({ label, flags }) => clashes(globals, flags).map(clash => `${label} uses ${clash}`)),
   ]
 }
 

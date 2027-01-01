@@ -13,6 +13,7 @@ const OPENCLI: OpenCliTemplate = {
     options: [
       {
         name: '--account',
+        aliases: [],
         description: 'The account to read.',
         hidden: false,
         required: false,
@@ -36,13 +37,22 @@ const OPENCLI: OpenCliTemplate = {
             options: [
               {
                 name: '--limit',
+                aliases: [],
                 description: 'How many calls.',
                 hidden: false,
                 required: true,
                 arguments: [{ name: 'limit', required: true, acceptedValues: [] }],
                 metadata: [],
               },
-              { name: '--missed', description: 'Only missed calls.', hidden: false, required: false, arguments: [], metadata: [] },
+              {
+                name: '--missed',
+                aliases: [],
+                description: 'Only missed calls.',
+                hidden: false,
+                required: false,
+                arguments: [],
+                metadata: [],
+              },
             ],
             arguments: [{ name: 'account', description: 'Whose calls.', hidden: false, required: true, acceptedValues: [], metadata: [] }],
             commands: [],
@@ -55,6 +65,7 @@ const OPENCLI: OpenCliTemplate = {
             options: [
               {
                 name: '--state',
+                aliases: [],
                 description: 'Which calls.',
                 hidden: false,
                 required: false,
@@ -75,6 +86,7 @@ const OPENCLI: OpenCliTemplate = {
             options: [
               {
                 name: '--lines',
+                aliases: [],
                 description: 'How many lines.',
                 hidden: false,
                 required: false,
@@ -139,6 +151,7 @@ const WITH_SWITCH: OpenCliTemplate = {
     options: [
       {
         name: '--color',
+        aliases: [],
         description: 'Use colours.',
         hidden: false,
         required: false,
@@ -173,6 +186,7 @@ const NOTES: OpenCliTemplate = {
         options: [
           {
             name: '--tag',
+            aliases: [],
             description: 'The tag.\n\nA tag is one word.',
             hidden: false,
             required: false,
@@ -209,8 +223,8 @@ const WITH_HIDDEN: OpenCliTemplate = {
         description: 'Stores a file.',
         hidden: false,
         options: [
-          { name: '--force', description: 'Replace the file.', hidden: false, required: false, arguments: [], metadata: [] },
-          { name: '--trace', description: 'Print every step.', hidden: true, required: false, arguments: [], metadata: [] },
+          { name: '--force', aliases: [], description: 'Replace the file.', hidden: false, required: false, arguments: [], metadata: [] },
+          { name: '--trace', aliases: [], description: 'Print every step.', hidden: true, required: false, arguments: [], metadata: [] },
         ],
         arguments: [
           { name: 'file', description: 'The file.', hidden: false, required: true, acceptedValues: [], metadata: [] },
@@ -225,6 +239,52 @@ const WITH_HIDDEN: OpenCliTemplate = {
     metadata: [],
   },
 }
+
+const WITH_ALIASES: OpenCliTemplate = {
+  opencli: '0.1',
+  info: { title: 'print' },
+  command: {
+    name: 'print',
+    description: 'Prints calls.',
+    hidden: false,
+    options: [
+      {
+        name: '--output',
+        aliases: ['-o', '--out'],
+        description: 'The file to write.',
+        hidden: false,
+        required: false,
+        arguments: [{ name: 'output', required: true, acceptedValues: [] }],
+        metadata: [],
+      },
+      {
+        name: '--color',
+        aliases: ['-c'],
+        description: 'Use colours.',
+        hidden: false,
+        required: false,
+        arguments: [],
+        metadata: [{ name: 'negation', value: '--no-color' }],
+      },
+    ],
+    arguments: [],
+    commands: [{ name: 'all', description: 'Prints them all.', hidden: false, options: [], arguments: [], commands: [], exitCodes: [] }],
+    exitCodes: [],
+    metadata: [],
+  },
+}
+
+const ALIASES_HELP = `Usage: print all [options]
+
+Prints them all.
+
+Global options:
+  [--output, -o, --out <output>]  The file to write.
+  [--color, -c | --no-color]      Use colours.
+  -h, --help                      Print this help.
+  --version                       Print the version.
+  --opencli                       Print the OpenCLI document.
+`
 
 const STORE_HELP = `Usage: store <command> [options]
 
@@ -384,6 +444,41 @@ Global options:
   --opencli              Print the OpenCLI document.
 `
 
+const WITH_JSON: OpenCliTemplate = {
+  opencli: '0.1',
+  info: { title: 'tool' },
+  command: {
+    name: 'tool',
+    description: 'Reads items.',
+    hidden: false,
+    options: [{ name: '--json', aliases: [], description: 'Print JSON.', hidden: false, required: false, arguments: [], metadata: [] }],
+    arguments: [],
+    commands: [
+      {
+        name: 'view',
+        description: 'Prints one item.',
+        hidden: false,
+        options: [
+          {
+            name: '--json',
+            aliases: [],
+            description: 'Which fields.',
+            hidden: false,
+            required: false,
+            arguments: [{ name: 'fields', required: true, acceptedValues: [] }],
+            metadata: [],
+          },
+        ],
+        arguments: [],
+        commands: [],
+        exitCodes: [],
+      },
+    ],
+    exitCodes: [],
+    metadata: [],
+  },
+}
+
 describe('help', () => {
   it('--help shows an input that may be left out in square brackets and shows a default', () => {
     expect(helpText(OPENCLI, ['calls', 'get', '--help'])).toBe(GET_HELP)
@@ -428,7 +523,22 @@ describe('help', () => {
     expect(helpText(NOTES, ['add', '--help'])).toContain(ARGUMENTS_AND_OPTIONS)
   })
 
+  it.each([{ words: ['-o', 'out.txt', 'all', '--help'] }, { words: ['--output=out.txt', 'all', '--help'] }])(
+    '--help lists every flag of an option, for the words $words',
+    ({ words }) => {
+      expect(helpText(WITH_ALIASES, words)).toBe(ALIASES_HELP)
+    },
+  )
+
   it('--help with no command prints the help of the whole cli', () => {
     expect(helpText(OPENCLI, ['--help'])).toBe(ROOT_HELP)
+  })
+
+  it('the help of a command with a flag spelled like the json switch says that the switch goes before the command words', () => {
+    expect(helpText(WITH_JSON, ['view', '--help'])).toContain('Print JSON. Only before the command words.')
+  })
+
+  it('the help of the whole cli says nothing of the place of the json switch', () => {
+    expect(helpText(WITH_JSON, ['--help'])).toContain('Print JSON.\n')
   })
 })

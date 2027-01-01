@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 
-import { type Command, createCommand } from './command'
+import { type Command, type CommandInputs, createCommand, readInputs } from './command'
 
 describe('a command', () => {
   let list: Command<string>
@@ -11,8 +11,8 @@ describe('a command', () => {
         words: ['calls', 'list'],
         input: {
           account: { kind: 'positional', type: 'string', presence: { kind: 'required' } },
-          limit: { kind: 'option', flag: '--limit', type: 'number', presence: { kind: 'required' } },
-          missed: { kind: 'switch', flag: '--missed', default: false, negation: { kind: 'none' } },
+          limit: { kind: 'option', flag: '--limit', aliases: [], type: 'number', presence: { kind: 'required' } },
+          missed: { kind: 'switch', flag: '--missed', aliases: [], default: false, negation: { kind: 'none' } },
         },
         output: 'json',
         exits: [],
@@ -64,7 +64,13 @@ describe('a command whose inputs take one of a list of words', () => {
         words: ['calls', 'sort'],
         input: {
           order: { kind: 'positional', type: { kind: 'choice', values: ['up', 'down'] }, presence: { kind: 'required' } },
-          state: { kind: 'option', flag: '--state', type: { kind: 'choice', values: ['open', 'closed'] }, presence: { kind: 'required' } },
+          state: {
+            kind: 'option',
+            flag: '--state',
+            aliases: [],
+            type: { kind: 'choice', values: ['open', 'closed'] },
+            presence: { kind: 'required' },
+          },
         },
         output: 'json',
         exits: [],
@@ -99,8 +105,8 @@ describe('a command whose options may be left out', () => {
       {
         words: ['calls', 'search'],
         input: {
-          since: { kind: 'option', flag: '--since', type: 'string', presence: { kind: 'optional' } },
-          limit: { kind: 'option', flag: '--limit', type: 'number', presence: { kind: 'defaulted', value: 20 } },
+          since: { kind: 'option', flag: '--since', aliases: [], type: 'string', presence: { kind: 'optional' } },
+          limit: { kind: 'option', flag: '--limit', aliases: [], type: 'number', presence: { kind: 'defaulted', value: 20 } },
         },
         output: 'json',
         exits: [],
@@ -137,5 +143,57 @@ describe('a command whose last positional may be left out', () => {
 
   it('a word after an optional positional is refused as unexpected', () => {
     expect(get.prepare(['call-1', '2', 'extra'])).toStrictEqual({ ok: false, error: { kind: 'unexpected-arguments', words: ['extra'] } })
+  })
+})
+
+const FLAGS: CommandInputs = {
+  output: { kind: 'option', flag: '--output', aliases: ['-o', '--out'], type: 'string', presence: { kind: 'required' } },
+  color: {
+    kind: 'switch',
+    flag: '--color',
+    aliases: ['-c'],
+    default: false,
+    negation: { kind: 'flag', flag: '--no-color' },
+  },
+}
+
+describe('the flags of a command', () => {
+  it.each(['--output', '-o', '--out'])('the flag %s of an option sets its field', flag => {
+    expect(readInputs(FLAGS, [flag, 'out.txt'])).toStrictEqual({ ok: true, value: { output: 'out.txt', color: false } })
+  })
+
+  it.each(['--color', '-c'])('the flag %s of a switch turns it on', flag => {
+    expect(readInputs(FLAGS, ['--output', 'out.txt', '--no-color', flag])).toStrictEqual({
+      ok: true,
+      value: { output: 'out.txt', color: true },
+    })
+  })
+
+  it.each([
+    { word: '--output=out.txt', output: 'out.txt' },
+    { word: '--output=', output: '' },
+    { word: '--output=-1=2', output: '-1=2' },
+    { word: '-o=out.txt', output: 'out.txt' },
+  ])('an option takes the value after an equals sign: $word', ({ word, output }) => {
+    expect(readInputs(FLAGS, [word])).toStrictEqual({ ok: true, value: { output, color: false } })
+  })
+
+  it.each(['--color=true', '-c=true', '--no-color='])('a switch written %s is refused naming the switch', word => {
+    expect(readInputs(FLAGS, [word])).toStrictEqual({ ok: false, error: { kind: 'switch-with-value', flag: '--color' } })
+  })
+
+  it('a message names the main flag when another one was given', () => {
+    expect(readInputs(FLAGS, ['-o'])).toStrictEqual({ ok: false, error: { kind: 'option-without-value', flag: '--output' } })
+  })
+
+  it('joined short flags are refused as unknown', () => {
+    expect(readInputs(FLAGS, ['-co', 'out.txt'])).toStrictEqual({ ok: false, error: { kind: 'unknown-option', flag: '-co' } })
+  })
+
+  it('after a double dash a flag with an equals sign is a word', () => {
+    expect(readInputs(FLAGS, ['--', '--output=out.txt'])).toStrictEqual({
+      ok: false,
+      error: { kind: 'unexpected-arguments', words: ['--output=out.txt'] },
+    })
   })
 })

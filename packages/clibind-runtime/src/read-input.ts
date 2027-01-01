@@ -25,10 +25,13 @@ export interface ReadInput {
 
 const keyOf = (path: readonly string[]): string => path.slice(0, 1).join('')
 
+const hasOnlyAliases = ({ flag, aliases }: TypedField | SwitchField): boolean => flag === '' && aliases.length > 0
+
 const placeIssues = (path: readonly string[], isArgument: boolean, field: Field): readonly string[] =>
   field.kind === 'constant'
     ? []
     : checked(path, [
+        [hasOnlyAliases(field), 'Only an input with a flag has aliases'],
         [field.env !== '', 'An input of a command is not read from the environment'],
         [(field.flag === '') === (field.position === 0), 'An input has either a flag or a position'],
         [field.kind === 'switch' && field.position !== 0, 'A switch has a flag'],
@@ -37,12 +40,12 @@ const placeIssues = (path: readonly string[], isArgument: boolean, field: Field)
       ])
 
 const inputOf = (path: readonly string[], field: TypedField | SwitchField): PlacedInput => {
-  const { flag, position, description, hidden } = field
+  const { flag, aliases, position, description, hidden } = field
   const described = { field: path, description, hidden }
   if (field.kind === 'switch')
-    return { position, input: { kind: 'switch', flag, default: field.default, negation: field.negation, ...described } }
+    return { position, input: { kind: 'switch', flag, aliases, default: field.default, negation: field.negation, ...described } }
   return position === 0
-    ? { position, input: { kind: 'option', flag, ...field.input, ...described } }
+    ? { position, input: { kind: 'option', flag, aliases, ...field.input, ...described } }
     : { position, input: { kind: 'positional', ...field.input, ...described } }
 }
 
@@ -93,9 +96,10 @@ export const readInput = (path: readonly string[], input: DataObject): Read<Read
 
 const globalOf = (path: readonly string[], field: Field): Read<GlobalData> => {
   if (field.kind === 'constant') return { items: [], issues: checked(path, [[true, 'A global is not a constant']]) }
-  const { flag, env, description } = field
+  const { flag, aliases, env, description } = field
   const described = { env, field: path.slice(1), description }
   const issues = checked(path, [
+    [hasOnlyAliases(field), 'Only a global with a flag has aliases'],
     [env === '', 'A global has an environment variable'],
     [field.position !== 0, 'A global has no position'],
     [field.hidden, 'A global cannot be hidden'],
@@ -103,9 +107,11 @@ const globalOf = (path: readonly string[], field: Field): Read<GlobalData> => {
     [field.kind === 'switch' && flag === '', 'A switch has a flag'],
   ])
   if (field.kind === 'switch')
-    return { items: [{ kind: 'switch', flag, default: field.default, negation: field.negation, ...described }], issues }
+    return { items: [{ kind: 'switch', flag, aliases, default: field.default, negation: field.negation, ...described }], issues }
   return {
-    items: [flag === '' ? { kind: 'environment', ...field.input, ...described } : { kind: 'option', flag, ...field.input, ...described }],
+    items: [
+      flag === '' ? { kind: 'environment', ...field.input, ...described } : { kind: 'option', flag, aliases, ...field.input, ...described },
+    ],
     issues,
   }
 }

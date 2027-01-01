@@ -24,6 +24,7 @@ export interface OpenCliOptionValue {
 
 export interface OpenCliOption {
   readonly name: string
+  readonly aliases: readonly string[]
   readonly description: string
   readonly hidden: boolean
   readonly required: boolean

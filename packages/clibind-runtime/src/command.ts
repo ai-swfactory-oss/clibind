@@ -9,17 +9,18 @@ import {
   type Printing,
   successEnding,
 } from './ending'
+import { flagWordOf, type OptionGiven, type SwitchGiven } from './flag-word'
 import { firstOf, type Found, lastOf } from './found'
 import { isTypedValue } from './is-typed-value'
 import { END_OF_OPTIONS } from './scalar'
 import { switchedBy } from './switch'
-import { type Switch, switchFlagsOf } from './switch-flags'
+import type { Flagged, Switch } from './switch-flags'
 import { type InputError, type TypedInput, type TypedValue, type TypedValueOf, typedValueOf } from './typed-value'
 import type { CommandUsageError } from './usage'
 
 export type PositionalInput = TypedInput & { readonly kind: 'positional' }
 
-export type OptionInput = TypedInput & { readonly kind: 'option'; readonly flag: string }
+export type OptionInput = TypedInput & Flagged & { readonly kind: 'option' }
 
 export interface SwitchInput extends Switch {
   readonly kind: 'switch'
@@ -56,15 +57,10 @@ type InputValue = TypedValue | boolean
 
 type Pending = { readonly kind: 'none' } | { readonly kind: 'option'; readonly flag: string }
 
-interface GivenOption {
-  readonly flag: string
-  readonly text: string
-}
-
 interface ReadWords {
   readonly positionals: readonly string[]
-  readonly options: readonly GivenOption[]
-  readonly switches: readonly string[]
+  readonly options: readonly OptionGiven[]
+  readonly switches: readonly SwitchGiven[]
 }
 
 const isValueOf = (input: CommandInput, value: InputValue): boolean =>
@@ -74,20 +70,22 @@ const isInputValues = <I extends CommandInputs>(inputs: I, values: Readonly<Reco
   Object.entries(inputs).every(([name, input]) => Object.entries(values).some(([read, value]) => read === name && isValueOf(input, value)))
 
 const readWords = (inputs: CommandInputs, words: readonly string[]): Result<ReadWords, CommandUsageError> => {
-  const optionFlags = new Set(Object.values(inputs).flatMap(input => (input.kind === 'option' ? [input.flag] : [])))
-  const switchFlags = new Set(Object.values(inputs).flatMap(input => (input.kind === 'switch' ? switchFlagsOf(input) : [])))
+  const declared = Object.values(inputs)
   const positionals: string[] = []
-  const options: GivenOption[] = []
-  const switches: string[] = []
+  const options: OptionGiven[] = []
+  const switches: SwitchGiven[] = []
   let pending: Pending = { kind: 'none' }
   let open = true
   for (const word of words) {
+    const read = flagWordOf(declared, word)
     if (pending.kind === 'option') {
-      options.push({ flag: pending.flag, text: word })
+      options.push({ kind: 'option-given', flag: pending.flag, text: word })
       pending = { kind: 'none' }
     } else if (!open) positionals.push(word)
-    else if (optionFlags.has(word)) pending = { kind: 'option', flag: word }
-    else if (switchFlags.has(word)) switches.push(word)
+    else if (read.kind === 'value-next') pending = { kind: 'option', flag: read.flag }
+    else if (read.kind === 'option-given') options.push(read)
+    else if (read.kind === 'switch-given') switches.push(read)
+    else if (read.kind === 'valued-switch') return err({ kind: 'switch-with-value', flag: read.flag })
     else if (word === END_OF_OPTIONS) open = false
     else if (word.startsWith('-')) return err({ kind: 'unknown-option', flag: word })
     else positionals.push(word)
@@ -121,7 +119,7 @@ const optionError =
     }
   }
 
-const textOf = (flag: string, options: readonly GivenOption[]): Found<string> =>
+const textOf = (flag: string, options: readonly OptionGiven[]): Found<string> =>
   lastOf(options.filter(option => option.flag === flag).map(({ text }) => text))
 
 const readInput = (name: string, input: CommandInput, argument: Found<string>, read: ReadWords): Result<InputValue, CommandUsageError> => {
@@ -131,7 +129,7 @@ const readInput = (name: string, input: CommandInput, argument: Found<string>, r
     case 'option':
       return mapErr(optionError(input.flag))(typedValueOf(input, textOf(input.flag, read.options)))
     case 'switch': {
-      const switched = switchedBy(input, read.switches)
+      const switched = switchedBy(input.flag, read.switches)
       return ok(switched.kind === 'found' ? switched.value : input.default)
     }
   }
