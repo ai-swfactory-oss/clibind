@@ -37,7 +37,9 @@ const CALLS = {
       metadata: [],
     },
   },
-  globals: { account: { kind: 'option', flag: '--account', env: 'CALLS_ACCOUNT', type: 'string', presence: { kind: 'required' } } },
+  globals: {
+    account: { kind: 'option', flag: '--account', aliases: [], env: 'CALLS_ACCOUNT', type: 'string', presence: { kind: 'required' } },
+  },
 } satisfies MainInput<GlobalInputs>
 
 interface Account {
@@ -56,8 +58,8 @@ const CALLS_COMMANDS: readonly CommandArgument<Account>[] = [
         words: ['calls', 'list'],
         input: {
           account: { kind: 'positional', type: 'string', presence: { kind: 'required' } },
-          limit: { kind: 'option', flag: '--limit', type: 'number', presence: { kind: 'required' } },
-          missed: { kind: 'switch', flag: '--missed', default: false, negation: { kind: 'none' } },
+          limit: { kind: 'option', flag: '--limit', aliases: [], type: 'number', presence: { kind: 'required' } },
+          missed: { kind: 'switch', flag: '--missed', aliases: [], default: false, negation: { kind: 'none' } },
         },
         output: 'json',
         exits: [],
@@ -82,6 +84,7 @@ const CALLS_COMMANDS: readonly CommandArgument<Account>[] = [
           state: {
             kind: 'option',
             flag: '--state',
+            aliases: [],
             type: { kind: 'choice', values: ['open', 'closed'] },
             presence: { kind: 'required' },
           },
@@ -431,7 +434,13 @@ const INPUT_COMMANDS: readonly CommandArgument<Account>[] = [
         words: ['calls', 'sort'],
         input: {
           order: { kind: 'positional', type: { kind: 'choice', values: ['up', 'down'] }, presence: { kind: 'required' } },
-          state: { kind: 'option', flag: '--state', type: { kind: 'choice', values: ['open', 'closed'] }, presence: { kind: 'required' } },
+          state: {
+            kind: 'option',
+            flag: '--state',
+            aliases: [],
+            type: { kind: 'choice', values: ['open', 'closed'] },
+            presence: { kind: 'required' },
+          },
         },
         output: 'json',
         exits: [],
@@ -446,8 +455,8 @@ const INPUT_COMMANDS: readonly CommandArgument<Account>[] = [
       {
         words: ['calls', 'search'],
         input: {
-          since: { kind: 'option', flag: '--since', type: 'string', presence: { kind: 'optional' } },
-          limit: { kind: 'option', flag: '--limit', type: 'number', presence: { kind: 'defaulted', value: 20 } },
+          since: { kind: 'option', flag: '--since', aliases: [], type: 'string', presence: { kind: 'optional' } },
+          limit: { kind: 'option', flag: '--limit', aliases: [], type: 'number', presence: { kind: 'defaulted', value: 20 } },
         },
         output: 'json',
         exits: [],
@@ -459,8 +468,8 @@ const INPUT_COMMANDS: readonly CommandArgument<Account>[] = [
       {
         words: ['calls', 'print'],
         input: {
-          color: { kind: 'switch', flag: '--color', default: true, negation: { kind: 'flag', flag: '--no-color' } },
-          missed: { kind: 'switch', flag: '--missed', default: false, negation: { kind: 'none' } },
+          color: { kind: 'switch', flag: '--color', aliases: [], default: true, negation: { kind: 'flag', flag: '--no-color' } },
+          missed: { kind: 'switch', flag: '--missed', aliases: [], default: false, negation: { kind: 'none' } },
         },
         output: 'json',
         exits: [],
@@ -1151,6 +1160,7 @@ const NOTES: MainInput<Readonly<Record<string, never>>> = {
               options: [
                 {
                   name: '--text',
+                  aliases: [],
                   description: 'The note.',
                   hidden: false,
                   required: true,
@@ -1178,7 +1188,7 @@ const NOTES_COMMANDS: readonly CommandArgument<object>[] = [
     command(
       {
         words: ['notes', 'add'],
-        input: { text: { kind: 'option', flag: '--text', type: 'string', presence: { kind: 'required' } } },
+        input: { text: { kind: 'option', flag: '--text', aliases: [], type: 'string', presence: { kind: 'required' } } },
         output: 'json',
         exits: [],
       },

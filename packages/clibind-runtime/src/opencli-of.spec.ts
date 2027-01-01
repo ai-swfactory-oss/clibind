@@ -17,6 +17,7 @@ describe('the OpenCLI document of a CLI', () => {
         options: [
           {
             name: '--account',
+            aliases: [],
             description: 'The account to read. Read from CALLS_ACCOUNT when absent.',
             hidden: false,
             required: false,
@@ -46,6 +47,7 @@ describe('the OpenCLI document of a CLI', () => {
                 options: [
                   {
                     name: '--since',
+                    aliases: [],
                     description: 'First day.',
                     hidden: false,
                     required: true,
@@ -160,6 +162,7 @@ describe('the OpenCLI document of a CLI', () => {
                 options: [
                   {
                     name: '--limit',
+                    aliases: [],
                     description: 'How many calls.',
                     hidden: false,
                     required: false,
@@ -179,6 +182,7 @@ describe('the OpenCLI document of a CLI', () => {
                   },
                   {
                     name: '--since',
+                    aliases: [],
                     description: 'First day.',
                     hidden: false,
                     required: false,
@@ -278,6 +282,7 @@ describe('the OpenCLI document of a CLI', () => {
                 options: [
                   {
                     name: '--state',
+                    aliases: [],
                     description: 'Which calls.',
                     hidden: false,
                     required: false,
@@ -376,6 +381,7 @@ describe('the OpenCLI document of a CLI', () => {
               {
                 kind: 'option',
                 flag: '--limit',
+                aliases: [],
                 field: ['limit'],
                 type: 'number',
                 presence: { kind: 'defaulted', value: 20 },
@@ -385,6 +391,7 @@ describe('the OpenCLI document of a CLI', () => {
               {
                 kind: 'option',
                 flag: '--since',
+                aliases: [],
                 field: ['since'],
                 type: 'string',
                 presence: { kind: 'optional' },
@@ -408,6 +415,7 @@ describe('the OpenCLI document of a CLI', () => {
                 options: [
                   {
                     name: '--limit',
+                    aliases: [],
                     description: 'How many calls.',
                     hidden: true,
                     required: false,
@@ -427,6 +435,7 @@ describe('the OpenCLI document of a CLI', () => {
                   },
                   {
                     name: '--since',
+                    aliases: [],
                     description: 'First day.',
                     hidden: false,
                     required: false,
@@ -519,6 +528,7 @@ describe('the OpenCLI document of a CLI', () => {
               {
                 kind: 'switch',
                 flag: '--details',
+                aliases: [],
                 field: ['options', 'details'],
                 default: true,
                 negation: { kind: 'flag', flag: '--no-details' },
@@ -539,6 +549,7 @@ describe('the OpenCLI document of a CLI', () => {
                 options: [
                   {
                     name: '--details',
+                    aliases: [],
                     description: 'Print details.',
                     hidden: false,
                     required: false,
@@ -571,6 +582,7 @@ describe('the OpenCLI document of a CLI', () => {
           {
             kind: 'switch',
             flag: '--verbose',
+            aliases: [],
             env: 'CALLS_VERBOSE',
             field: ['verbose'],
             default: false,
@@ -584,6 +596,7 @@ describe('the OpenCLI document of a CLI', () => {
         options: [
           {
             name: '--verbose',
+            aliases: [],
             description: 'Say more. Read from CALLS_VERBOSE when absent.',
             hidden: false,
             required: false,
@@ -592,6 +605,69 @@ describe('the OpenCLI document of a CLI', () => {
               {
                 name: 'negation',
                 value: '--quiet',
+              },
+            ],
+          },
+        ],
+      },
+    })
+  })
+
+  it('the second flag of an option, a switch and a global is an alias', () => {
+    expect(
+      openCliOf({
+        ...CALLS,
+        globals: [
+          {
+            kind: 'option',
+            flag: '--account',
+            aliases: ['-a'],
+            env: 'CALLS_ACCOUNT',
+            field: ['account'],
+            type: 'string',
+            presence: { kind: 'required' },
+            description: 'The account to read.',
+          },
+        ],
+        commands: [
+          {
+            ...LIST,
+            input: [
+              {
+                kind: 'option',
+                flag: '--since',
+                aliases: ['-s', '--from'],
+                field: ['filter', 'since'],
+                type: 'string',
+                presence: { kind: 'required' },
+                description: 'First day.',
+                hidden: false,
+              },
+              {
+                kind: 'switch',
+                flag: '--missed',
+                aliases: ['-m'],
+                field: ['missed'],
+                default: false,
+                negation: { kind: 'none' },
+                description: 'Only missed calls.',
+                hidden: false,
+              },
+            ],
+          },
+        ],
+      }),
+    ).toMatchObject({
+      command: {
+        options: [{ name: '--account', aliases: ['-a'] }],
+        commands: [
+          {
+            commands: [
+              {
+                options: [
+                  { name: '--since', aliases: ['-s', '--from'] },
+                  { name: '--missed', aliases: ['-m'] },
+                ],
               },
             ],
           },

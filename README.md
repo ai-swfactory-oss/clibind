@@ -51,7 +51,7 @@ The keys above an input are its field in what the operation takes. Below them, o
 | `constant`                                              | its `value`, which the user cannot change                                           |
 | `constant-word`                                         | the one word that is its key, as a literal type                                     |
 
-An input of a command has a `flag` or a `position`, which counts from 1. A word right after an option that takes a value is always that value, even `--help`. A word that is not in a choice is a usage error that lists the accepted ones, and upper and lower case matter.
+An input of a command has a `flag` or a `position`, which counts from 1. `aliases` lists its other flags, such as `["-o"]` beside `"--output"`, for an input or a global, and messages name the `flag`. A value is the next word or follows an equals sign, as in `--output=out.txt`, and a switch takes none. A word right after an option that takes a value is always that value, even `--help`. A word that is not in a choice is a usage error that lists the accepted ones, and upper and lower case matter.
 
 A switch is off unless its `default` is `true`, and then it needs a `negation`, the flag that turns it off, such as `"--no-color"`. When both flags are given, the last one wins.
 
@@ -137,7 +137,7 @@ if (git.ok) await git.value.log({ limit: 5, revision: 'HEAD' })
 `process` is the process port of `@ai-swfactory-oss/process`, and everything beside `ports` is what that port needs to run the program. An invalid file is refused before anything is spawned.
 
 - **The argv** is `args`, then the options, then the positionals. Nothing else is added, and no shell reads it. A positional that starts with a dash is refused, because the program would read it as an option.
-- **The inputs** have the types of a command's inputs, without defaults, constants, hidden inputs or nested fields.
+- **The inputs** have the types of a command's inputs, without aliases, defaults, constants, hidden inputs or nested fields.
 - **`output`** names the parser: `lines`, `json`, `porcelain-v2` (the status of git) or `exit-code`, which reads 0 as `true` and 1 as `false`.
 - **`exits`** names exit codes, and a failure with such a code is a `named-exit` that holds the `name`. Any other code that is not a result is `failed`, with its `exitCode`. The message is what the program wrote to stderr.
 - **The other failures** are `invalid-input`, `unreadable-output`, `not-started`, `timed-out`, `signalled` and `run-failed`, when the process port could not complete the run.

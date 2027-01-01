@@ -10,6 +10,7 @@ export const LIST: CommandData = {
     {
       kind: 'option',
       flag: '--since',
+      aliases: [],
       field: ['filter', 'since'],
       type: 'string',
       presence: { kind: 'required' },
@@ -33,6 +34,7 @@ export const RECENT: CommandData = {
     {
       kind: 'option',
       flag: '--limit',
+      aliases: [],
       field: ['limit'],
       type: 'number',
       presence: { kind: 'defaulted', value: 20 },
@@ -42,6 +44,7 @@ export const RECENT: CommandData = {
     {
       kind: 'option',
       flag: '--since',
+      aliases: [],
       field: ['since'],
       type: 'string',
       presence: { kind: 'optional' },
@@ -64,6 +67,7 @@ export const BY_STATE: CommandData = {
     {
       kind: 'option',
       flag: '--state',
+      aliases: [],
       field: ['state'],
       type: { kind: 'choice', values: ['open', 'closed'] },
       presence: { kind: 'defaulted', value: 'open' },
@@ -83,6 +87,7 @@ export const CALLS: CliData = {
     {
       kind: 'option',
       flag: '--account',
+      aliases: [],
       env: 'CALLS_ACCOUNT',
       field: ['account'],
       type: 'string',
@@ -102,6 +107,7 @@ export const CALLS: CliData = {
         {
           kind: 'option',
           flag: '--since',
+          aliases: [],
           field: ['filter', 'since'],
           type: 'string',
           presence: { kind: 'required' },
