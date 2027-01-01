@@ -45,6 +45,7 @@ const acceptedValuesOf = (type: InputType): readonly string[] => (typeof type ==
 const optionsOf = (command: CommandData, input: InputData): readonly OpenCliOption[] => {
   switch (input.kind) {
     case 'positional':
+    case 'repeated-positional':
       return []
     case 'option':
       return [
@@ -86,7 +87,7 @@ const optionsOf = (command: CommandData, input: InputData): readonly OpenCliOpti
 }
 
 const argumentsOf = (command: CommandData, input: InputData): readonly OpenCliArgument[] =>
-  input.kind === 'positional'
+  input.kind === 'positional' || input.kind === 'repeated-positional'
     ? [
         {
           name: nameIn(command.input, input.field),
@@ -94,7 +95,7 @@ const argumentsOf = (command: CommandData, input: InputData): readonly OpenCliAr
           hidden: input.hidden,
           required: input.presence.kind === 'required',
           acceptedValues: acceptedValuesOf(input.type),
-          metadata: metadataOf(input.presence),
+          metadata: input.kind === 'positional' ? metadataOf(input.presence) : REPEATABLE,
         },
       ]
     : []

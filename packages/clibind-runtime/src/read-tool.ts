@@ -40,7 +40,10 @@ const inputIssues = (path: readonly string[], input: InputData): readonly string
     [...path, ...input.field],
     [
       [input.field.length !== 1, 'An input of an operation is one name'],
-      [input.kind !== 'positional' && input.aliases.length > 0, 'An input of an operation has one flag'],
+      [
+        input.kind !== 'positional' && input.kind !== 'repeated-positional' && input.aliases.length > 0,
+        'An input of an operation has one flag',
+      ],
       [input.hidden, 'An input of an operation cannot be hidden'],
       [input.kind !== 'switch' && input.presence.kind === 'defaulted', 'An input of an operation has no default'],
       [input.kind === 'switch' && input.default, 'A switch of an operation has no default'],

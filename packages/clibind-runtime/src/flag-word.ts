@@ -10,7 +10,7 @@ interface SwitchFlags extends Switch {
 }
 
 interface Flagless {
-  readonly kind: 'positional' | 'environment'
+  readonly kind: 'positional' | 'repeated-positional' | 'environment'
 }
 
 export interface SwitchGiven {
@@ -66,6 +66,7 @@ const wordOf = (input: OptionFlags | SwitchFlags | Flagless, word: string): read
     case 'switch':
       return switchWord(input, word)
     case 'positional':
+    case 'repeated-positional':
     case 'environment':
       return []
   }

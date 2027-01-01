@@ -319,19 +319,13 @@ describe('a CLI file that is not valid is refused naming the place', () => {
     })
   })
 
-  it('a list with a position, and a list among the globals', () => {
+  it('a list among the globals', () => {
     expect(
       readCli({
         ...FILE,
         globals: { regions: { strings: { flag: '--region', env: 'CALLS_REGIONS', description: 'The regions.' } } },
-        commands: {
-          get: { get: { description: 'Prints calls.', input: { ids: { strings: { position: 1, description: 'The calls.' } } } } },
-        },
       }),
-    ).toMatchObject({
-      ok: false,
-      error: { issues: ['globals.regions: A global is not a list', 'commands.get.get.input.ids: A list has a flag'] },
-    })
+    ).toMatchObject({ ok: false, error: { issues: ['globals.regions: A global is not a list'] } })
   })
 
   it('positions with a gap', () => {
