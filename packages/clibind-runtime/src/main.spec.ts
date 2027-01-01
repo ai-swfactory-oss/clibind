@@ -1820,6 +1820,73 @@ describe('main with no version to print', () => {
   })
 })
 
+const COPIED = createMemoryFiles({
+  entries: [
+    { path: 'calls/dist/package.json', kind: 'file', content: btoa('{"name":"calls"}'), executable: false, links: 1 },
+    { path: 'calls/package.json', kind: 'file', content: btoa('{"name":"calls","version":"1.2.3"}'), executable: false, links: 1 },
+  ],
+})
+assert(COPIED.kind === 'files', 'the initial tree is refused')
+
+const CALLS_DOCUMENT = `{
+  "opencli": "0.1",
+  "info": {
+    "title": "calls",
+    "version": "1.2.3"
+  },
+  "command": {
+    "name": "calls",
+    "description": "Reads calls.",
+    "hidden": false,
+    "options": [],
+    "arguments": [],
+    "commands": [],
+    "exitCodes": [],
+    "metadata": []
+  }
+}
+`
+
+describe('main with a manifest that was copied without its version', () => {
+  describe('--version with a manifest without a version below', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files: COPIED.files, clock } }).main(
+        { ...CALLS, argv: ['--version'], versionFrom: { packageName: 'calls', fromPath: 'calls/dist/cli.js' } },
+        () => ({ ok: false, error: { kind: 'created', message: 'the sdk was created' } }),
+      )
+    })
+
+    it('--version prints the version above a manifest that has none', () => {
+      expect(terminal.state().output).toStrictEqual([{ stream: 'stdout', text: '1.2.3\n' }])
+    })
+
+    it('exits 0', () => {
+      expect(process.state().exitCodes).toStrictEqual([0])
+    })
+  })
+
+  describe('--opencli with a manifest without a version below', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files: COPIED.files, clock } }).main(
+        { ...CALLS, argv: ['--opencli'], versionFrom: { packageName: 'calls', fromPath: 'calls/dist/cli.js' } },
+        () => ({ ok: false, error: { kind: 'created', message: 'the sdk was created' } }),
+      )
+    })
+
+    it('--opencli holds the version above a manifest that has none', () => {
+      expect(terminal.state().output).toStrictEqual([{ stream: 'stdout', text: CALLS_DOCUMENT }])
+    })
+
+    it('exits 0', () => {
+      expect(process.state().exitCodes).toStrictEqual([0])
+    })
+  })
+})
+
 const ADD_HELP = `Usage: notes notes add [options]
 
 Adds a note.

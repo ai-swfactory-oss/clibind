@@ -79,7 +79,8 @@ const searchFrom = async (files: Files, request: OwnVersionRequest): Promise<Own
   for (const directory of directoriesAbove(request.fromPath)) {
     const level = await levelOf(files, directory)
     if (level.kind === 'unreadable') return { kind: 'no-version' }
-    if (level.kind === 'manifest' && isNamed(level.manifest, request.packageName)) return level.manifest.version
+    if (level.kind === 'none' || !isNamed(level.manifest, request.packageName)) continue
+    if (level.manifest.version.kind === 'found') return level.manifest.version
   }
   return { kind: 'no-version' }
 }
