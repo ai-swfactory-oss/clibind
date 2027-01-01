@@ -9,7 +9,7 @@ export interface ReadArgv {
 }
 
 const takesValue = ({ options }: OpenCliCommand, word: string): boolean =>
-  options.some(option => option.name === word && option.arguments.length > 0)
+  options.some(option => [option.name, ...option.aliases].includes(word) && option.arguments.length > 0)
 
 export const readArgv = (root: OpenCliCommand, words: readonly string[]): ReadArgv => {
   const others: string[] = []

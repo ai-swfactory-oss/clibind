@@ -27,8 +27,8 @@ const described = (description: string, acceptedValues: readonly string[], metad
     ...metadata.filter(({ name }) => name === 'default').map(({ value }) => `Default: ${String(value)}.`),
   ].join(' ')
 
-const flagsText = ({ name, metadata }: OpenCliOption): string =>
-  [name, ...metadata.filter(entry => entry.name === 'negation').map(({ value }) => String(value))].join(' | ')
+const flagsText = ({ name, aliases, metadata }: OpenCliOption): string =>
+  [[name, ...aliases].join(', '), ...metadata.filter(entry => entry.name === 'negation').map(({ value }) => String(value))].join(' | ')
 
 const optionRow = (option: OpenCliOption): Row => ({
   label: bracketed([flagsText(option), ...option.arguments.map(value => `<${value.name}>`)].join(' '), option.required),

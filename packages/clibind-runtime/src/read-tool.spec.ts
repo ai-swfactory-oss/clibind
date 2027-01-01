@@ -62,6 +62,15 @@ describe('a tool file is refused, naming the place', () => {
     ).toMatchObject({ error: { issues: ['operations.log.input.limit: An input of an operation has no default'] } })
   })
 
+  it('an input with a second flag', () => {
+    expect(
+      readTool({
+        name: 'git',
+        operations: { log: { ...LINES, input: { all: { switch: { flag: '--all', aliases: ['-a'], description: 'All.' } } } } },
+      }),
+    ).toMatchObject({ error: { issues: ['operations.log.input.all: An input of an operation has one flag'] } })
+  })
+
   it('a switch that is on by default', () => {
     expect(
       readTool({

@@ -48,6 +48,7 @@ const optionsOf = (command: CommandData, input: InputData): readonly OpenCliOpti
       return [
         {
           name: input.flag,
+          aliases: input.aliases,
           description: input.description,
           hidden: input.hidden,
           required: input.presence.kind === 'required',
@@ -59,6 +60,7 @@ const optionsOf = (command: CommandData, input: InputData): readonly OpenCliOpti
       return [
         {
           name: input.flag,
+          aliases: input.aliases,
           description: input.description,
           hidden: input.hidden,
           required: false,
@@ -126,6 +128,7 @@ const globalOptionOf = (globals: readonly GlobalData[], global: GlobalData): rea
       return [
         {
           name: global.flag,
+          aliases: global.aliases,
           description: `${global.description} Read from ${global.env} when absent.`,
           hidden: false,
           required: false,
@@ -137,6 +140,7 @@ const globalOptionOf = (globals: readonly GlobalData[], global: GlobalData): rea
       return [
         {
           name: global.flag,
+          aliases: global.aliases,
           description: `${global.description} Read from ${global.env} when absent.`,
           hidden: false,
           required: false,

@@ -18,7 +18,7 @@ CommandDefinition: interface CommandDefinition<I extends CommandInputs, T, F ext
 CommandFailure: interface CommandFailure { readonly kind: string; readonly message: string; }
 CommandInput: type CommandInput = PositionalInput | OptionInput | SwitchInput;
 CommandInputs: type CommandInputs = Readonly<Record<string, CommandInput>>;
-CommandUsageError: type CommandUsageError = { readonly flag: string; readonly kind: 'missing-option'; } | { readonly flag: string; readonly kind: 'option-without-value'; } | { readonly flag: string; readonly kind: 'unknown-option'; } | { readonly flag: string; readonly kind: 'mistyped-option'; readonly text: string; readonly type: ScalarType; } | { readonly flag: string; readonly kind: 'unlisted-option'; readonly text: string; readonly values: readonly string[]; } | { readonly kind: 'missing-argument'; readonly name: string; } | { readonly kind: 'mistyped-argument'; readonly name: string; readonly text: string; readonly type: ScalarType; } | { readonly kind: 'unlisted-argument'; readonly name: string; readonly text: string; readonly values: readonly string[]; } | { readonly kind: 'unexpected-arguments'; readonly words: readonly string[]; } | { readonly kind: 'unreadable-input'; };
+CommandUsageError: type CommandUsageError = { readonly flag: string; readonly kind: 'missing-option'; } | { readonly flag: string; readonly kind: 'option-without-value'; } | { readonly flag: string; readonly kind: 'switch-with-value'; } | { readonly flag: string; readonly kind: 'unknown-option'; } | { readonly flag: string; readonly kind: 'mistyped-option'; readonly text: string; readonly type: ScalarType; } | { readonly flag: string; readonly kind: 'unlisted-option'; readonly text: string; readonly values: readonly string[]; } | { readonly kind: 'missing-argument'; readonly name: string; } | { readonly kind: 'mistyped-argument'; readonly name: string; readonly text: string; readonly type: ScalarType; } | { readonly kind: 'unlisted-argument'; readonly name: string; readonly text: string; readonly values: readonly string[]; } | { readonly kind: 'unexpected-arguments'; readonly words: readonly string[]; } | { readonly kind: 'unreadable-input'; };
 ConfigFrom: type ConfigFrom<D> = D extends { readonly globals: infer G; } ? ValueOf<G> : object;
 ConfigOf: type ConfigOf<G extends GlobalInputs> = { readonly [K in keyof G]: GlobalValueOf<G[K]>; };
 ConstantData: interface ConstantData { readonly field: readonly string[]; readonly value: DataValue; }
@@ -38,7 +38,7 @@ GivenOrAbsent: type GivenOrAbsent<T> = Given<T> | Absent;
 GlobalData: type GlobalData = (GlobalOptionInput | GlobalSwitchInput | EnvironmentInput) & Described;
 GlobalInput: type GlobalInput = GlobalOptionInput | GlobalSwitchInput | EnvironmentInput;
 GlobalInputs: type GlobalInputs = Readonly<Record<string, GlobalInput>>;
-GlobalOptionInput: type GlobalOptionInput = TypedInput & { readonly env: string; readonly flag: string; readonly kind: 'option'; };
+GlobalOptionInput: type GlobalOptionInput = TypedInput & Flagged & { readonly env: string; readonly kind: 'option'; };
 GlobalSwitchInput: interface GlobalSwitchInput extends Switch { readonly kind: 'switch'; readonly env: string; }
 InputData: type InputData = (PositionalInput | OptionInput | SwitchInput) & Described & Hideable;
 InputType: type InputType = ScalarType | ChoiceType;
@@ -57,13 +57,13 @@ OpenCliArgument: interface OpenCliArgument { readonly name: string; readonly des
 OpenCliCommand: interface OpenCliCommand { readonly name: string; readonly description: string; readonly hidden: boolean; readonly options: readonly OpenCliOption[]; readonly arguments: readonly OpenCliArgument[]; readonly commands: readonly OpenCliCommand[]; readonly exitCodes: readonly OpenCliExitCode[]; }
 OpenCliExitCode: interface OpenCliExitCode { readonly code: number; readonly description: string; }
 OpenCliMetadata: interface OpenCliMetadata { readonly name: string; readonly value: string | number | boolean; }
-OpenCliOption: interface OpenCliOption { readonly name: string; readonly description: string; readonly hidden: boolean; readonly required: boolean; readonly arguments: readonly OpenCliOptionValue[]; readonly metadata: readonly OpenCliMetadata[]; }
+OpenCliOption: interface OpenCliOption { readonly name: string; readonly aliases: readonly string[]; readonly description: string; readonly hidden: boolean; readonly required: boolean; readonly arguments: readonly OpenCliOptionValue[]; readonly metadata: readonly OpenCliMetadata[]; }
 OpenCliOptionValue: interface OpenCliOptionValue { readonly name: string; readonly required: boolean; readonly acceptedValues: readonly string[]; }
 OpenCliRootCommand: interface OpenCliRootCommand extends OpenCliCommand { readonly metadata: readonly OpenCliSetting[]; }
 OpenCliSetting: interface OpenCliSetting { readonly name: string; readonly value: OpenCliArgument; }
 OpenCliTemplate: interface OpenCliTemplate { readonly opencli: string; readonly info: { readonly title: string; }; readonly command: OpenCliRootCommand; }
 OperationResult: type OperationResult = LinesResult | JsonResult | PorcelainResult | ExitCodeResult;
-OptionInput: type OptionInput = TypedInput & { readonly flag: string; readonly kind: 'option'; };
+OptionInput: type OptionInput = TypedInput & Flagged & { readonly kind: 'option'; };
 OutputFailed: interface OutputFailed { readonly success: false; readonly category: 'failed' | 'unreadable-output'; readonly message: string; }
 OutputForm: type OutputForm = 'json' | 'lines' | 'exit-code';
 OutputFormOf: type OutputFormOf<T> = unknown extends T ? OutputForm : [ T ] extends [ readonly string[] ] ? OutputForm : Exclude<OutputForm, 'lines'>;
@@ -86,7 +86,7 @@ StreamDefinition: interface StreamDefinition<I extends CommandInputs, T, F exten
 StreamForm: type StreamForm = 'line-stream' | 'json-stream';
 StreamFormOf: type StreamFormOf<T> = unknown extends T ? StreamForm : [ T ] extends [ string ] ? StreamForm : Exclude<StreamForm, 'line-stream'>;
 StringInput: interface StringInput { readonly type: 'string'; readonly presence: Presence<string>; }
-Switch: interface Switch { readonly flag: string; readonly default: boolean; readonly negation: Negation; }
+Switch: interface Switch extends Flagged { readonly default: boolean; readonly negation: Negation; }
 SwitchInput: interface SwitchInput extends Switch { readonly kind: 'switch'; }
 Tool: type Tool<D> = D extends { readonly operations: infer O; } ? { readonly [K in keyof O]: OperationOf<O[K]>; } : never;
 ToolFailure: type ToolFailure<K extends string> = NamedExit<K> | OwnToolFailure;

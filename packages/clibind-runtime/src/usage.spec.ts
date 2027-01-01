@@ -63,6 +63,14 @@ describe('the message of a usage error', () => {
     expect(usageMessage({ kind: 'option-without-value', flag: '--limit' })).toBe('the option --limit needs a value')
   })
 
+  it('the message for a switch given a value names the switch', () => {
+    expect(usageMessage({ kind: 'switch-with-value', flag: '--missed' })).toBe('the switch --missed takes no value')
+  })
+
+  it('the message for a global switch given a value names the switch', () => {
+    expect(usageMessage({ kind: 'global-switch-with-value', flag: '--verbose' })).toBe('the global switch --verbose takes no value')
+  })
+
   it('the message for an unknown option names its flag', () => {
     expect(usageMessage({ kind: 'unknown-option', flag: '--verbose' })).toBe('the option --verbose is unknown')
   })
