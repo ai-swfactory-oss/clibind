@@ -236,6 +236,8 @@ The third argument of `create` is a function that returns a standard `AbortSigna
 ;(config, _report, stopSignal) => createCalls({ config, signal: stopSignal() })
 ```
 
+Call `stopSignal()` inside `create`. A later call works only when the file has a `close`, because otherwise the runtime does not listen for signals.
+
 On Ctrl-C (SIGINT) or SIGTERM while a command runs, the runtime:
 
 1. aborts the signal;
@@ -243,14 +245,15 @@ On Ctrl-C (SIGINT) or SIGTERM while a command runs, the runtime:
 3. closes the SDK, for at most 5 seconds;
 4. ends the process by the signal, so a shell sees 130 for SIGINT and 143 for SIGTERM.
 
-After the signal, no result, failure or further item of a stream is printed. What was already printed stays. When `create` does not call the function, the runtime does not wait for the command. When the file has no `close` either, a signal ends the process at once. It also does during `--help`, a usage error and `create`.
+After the signal, no result, failure or further item of a stream is printed. What was already printed stays, so a long result can end in the middle. When `create` does not call the function, the runtime does not wait for the command. When the file has no `close` either, a signal ends the process at once. It also does during `--help`, a usage error and `create`.
 
 A second Ctrl-C, 50 ms or more after the first signal, ends the process at once. A SIGTERM that comes after the first signal is ignored, because the CLI is already stopping. A signal that comes after the result was printed changes nothing, but a second Ctrl-C then also ends the process at once.
 
 - `exit` handlers do not run, because the process ends by the signal.
 - The operation that `close` names must not use the aborted signal for its own work.
-- Code that keeps the process busy without a pause is not interrupted. Only SIGKILL stops it.
-- Output that was already written is delivered first. When nobody reads it, the process waits, and further signals are needed to end it.
+- The runtime looks for a signal while it prints, about every 50 ms. Code of the SDK that keeps the process busy without a pause is not interrupted: the signal is handled when that code returns or pauses. When it never does, only SIGKILL stops it.
+- A listener of the `AbortSignal` that throws ends the process with the error of Node and exit code 1, and the SDK is not closed.
+- Output that was already written is delivered first. When nobody reads it, the process waits, and further signals are needed to end it. Code after `await runCli(...)` can then still run after a second Ctrl-C.
 - `pnpm exec` gives the terminal back at once after a Ctrl-C, while the CLI still stops.
 
 `--help` and the OpenCLI document list 130 as `interrupted` and 143 as `terminated`.
@@ -303,6 +306,7 @@ The files a run changes are not part of the result.
 ## Moving from 10.0.0
 
 - **The process port of `createCliRunner` and `createClibindRuntime`:** it must be that of `@ai-swfactory-oss/process` 13.0.0 or later, which answers a signal at once.
+- **The clock port of both:** it must be that of `@ai-swfactory-oss/clock` 6.0.0. With 5.0.0, `tsc` refuses `cli.ts`.
 - **Ctrl-C and SIGTERM:** a CLI with a `close`, or whose `create` asks for the stop signal, stops as [Stopping on Ctrl-C](#stopping-on-ctrl-c) says. Before, a signal ended it at once.
 - **Exit codes:** `--help` and the OpenCLI document also list 130 and 143.
 

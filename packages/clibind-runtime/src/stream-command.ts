@@ -1,6 +1,5 @@
 import { err, ok, type Result } from '@ai-swfactory-oss/fp'
 import { EXIT_FAILURE, EXIT_SUCCESS } from '@ai-swfactory-oss/process'
-import type { Terminal } from '@ai-swfactory-oss/terminal'
 
 import { type Command, type CommandInputs, filledInputs, type InputValues, readInputs } from './command'
 import {
@@ -17,6 +16,7 @@ import {
   usageExitOf,
 } from './ending'
 import { jsonLine, type NotJson } from './json'
+import type { Printer } from './printer'
 import type { ReadStdin } from './stdin'
 
 export type StreamFormOf<T> = unknown extends T ? StreamForm : [T] extends [string] ? StreamForm : Exclude<StreamForm, 'line-stream'>
@@ -56,27 +56,25 @@ const unprintedMessage = (error: NotALine | NotJson): string => {
 }
 
 const printItems = async <T, F extends CommandFailure>(
-  terminal: Terminal,
+  printer: Printer,
   form: StreamForm,
   printing: Printing,
   exits: readonly CommandExit<string>[],
   items: AsyncIterable<Result<T, F>>,
-  isInterrupted: () => boolean,
 ): Promise<Ending> => {
   for await (const item of items) {
-    if (isInterrupted()) return { kind: 'stopped', text: '', exitCode: EXIT_FAILURE }
     if (!item.ok) return failureEnding(form, printing, exits, item.error)
     const text = itemText(printing === 'json' ? 'json-stream' : form, item.value)
     if (!text.ok) return failed(printing, defectExitOf(exits), { kind: text.error.kind, message: unprintedMessage(text.error) })
-    const outcome = await terminal.write('stdout', text.value)
+    const outcome = await printer.print('stdout', text.value)
     if (outcome.kind === 'closed') return { kind: 'stopped', text: '', exitCode: EXIT_BROKEN_PIPE }
-    if (outcome.kind === 'failed') return { kind: 'stopped', text: '', exitCode: EXIT_FAILURE }
+    if (outcome.kind !== 'written') return { kind: 'stopped', text: '', exitCode: EXIT_FAILURE }
   }
   return { kind: 'result', text: '', exitCode: EXIT_SUCCESS }
 }
 
 export const createStreamCommand =
-  <Sdk>(terminal: Terminal, isInterrupted: () => boolean): DefineStreamCommand<Sdk> =>
+  <Sdk>(printer: Printer): DefineStreamCommand<Sdk> =>
   (definition, run) => ({
     words: definition.words,
     usageExit: usageExitOf(definition.exits),
@@ -87,7 +85,7 @@ export const createStreamCommand =
       return ok(async (sdk: Sdk, printing: Printing, readStdin: ReadStdin) => {
         const input = await filledInputs(definition.input, read.value, readStdin)
         if (!input.ok) return refused(printing, usageExitOf(definition.exits), input.error)
-        return printItems(terminal, definition.output, printing, definition.exits, run(sdk, input.value), isInterrupted)
+        return printItems(printer, definition.output, printing, definition.exits, run(sdk, input.value))
       })
     },
   })

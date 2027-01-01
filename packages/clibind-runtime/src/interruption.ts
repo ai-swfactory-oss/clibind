@@ -15,6 +15,7 @@ export interface Interruption {
   readonly stopSignal: StopSignal
   readonly canStop: () => boolean
   readonly listen: () => void
+  readonly canInterrupt: () => boolean
   readonly isInterrupted: () => boolean
   readonly interrupted: Promise<Interrupted>
   readonly finished: () => void
@@ -42,6 +43,7 @@ const EXITS: Readonly<Record<InterruptSignal, ExitCode>> = { SIGINT: EXIT_INTERR
 export const createInterruption = ({ process, clock }: InterruptionPorts): Interruption => {
   const controller = new AbortController()
   let isAsked = false
+  let isListening = false
   let isEnding = false
   let stage: Stage = 'running'
   let first: Found<FirstSignal> = { kind: 'not-found' }
@@ -94,8 +96,10 @@ export const createInterruption = ({ process, clock }: InterruptionPorts): Inter
     },
     canStop: () => isAsked,
     listen: () => {
+      isListening = true
       void heed(process.receiveInterrupt())
     },
+    canInterrupt: () => isListening && stage === 'running',
     isInterrupted: () => stage === 'interrupted',
     interrupted,
     finished: () => {

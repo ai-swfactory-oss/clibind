@@ -21,17 +21,19 @@ import { firstOf, type Found } from './found'
 import { type ConfigOf, type GlobalInputs, isGlobalFlag, readGlobals } from './globals'
 import { helpText } from './help'
 import type { Env } from './input-source'
-import { createInterruption, type Interruption, type StopSignal } from './interruption'
+import { createInterruption, type StopSignal } from './interruption'
 import { type JsonSwitch, readJsonSwitch } from './json-switch'
 import { withinLimit } from './limit'
 import { type OpenCliTemplate, openCliText } from './opencli'
 import { createOwnVersionReader, type OwnVersion, type OwnVersionRequest } from './own-version'
 import type { GivenOrAbsent } from './presence'
+import { createPrinter, type Printer, type PrintOutcome } from './printer'
 import { createProgress, type Report } from './progress'
 import { readArgv } from './read-argv'
 import { isOfRootCommand } from './root-command'
 import type { ReadStdin } from './stdin'
 import { createStreamCommand, type DefineStreamCommand } from './stream-command'
+import { createTurns } from './turns'
 import type { CommandUsageError, UsageError } from './usage'
 
 export interface ClibindRuntimePorts {
@@ -166,20 +168,21 @@ const createStdin = (terminal: Terminal, isInterrupted: () => boolean): Stdin =>
 }
 
 const run = async <G extends GlobalInputs, Sdk, F extends CommandFailure>(
-  { files, terminal }: ClibindRuntimePorts,
+  { files }: ClibindRuntimePorts,
   input: MainInput<G>,
   { printing, hasValue, words }: PrintingRead,
   createSdk: CreateSdk<G, Sdk, F>,
   commands: readonly CommandArgument<Sdk>[],
   report: Report,
-  interruption: Interruption,
+  printer: Printer,
+  stopSignal: StopSignal,
   stdin: Stdin,
   opened: (sdk: Sdk, defectExit: ExitCode) => void,
 ): Promise<Ending> => {
   const answered = await runtimeEnding(files, words, input.versionFrom, input.opencli)
   if (answered.kind === 'found') return answered.value
   const { config, rest } = readGlobals(input.globals, words, input.env)
-  const stream = createStreamCommand<Sdk>(terminal, interruption.isInterrupted)
+  const stream = createStreamCommand<Sdk>(printer)
   const matched = commandFor(
     commands.map(define => define(createCommand, stream)),
     rest,
@@ -195,7 +198,7 @@ const run = async <G extends GlobalInputs, Sdk, F extends CommandFailure>(
     const call = mapErr(placed(input, command.words, rest))(command.prepare(rest.slice(command.words.length), input.env))
     if (!call.ok) return refused(printing, call.error.kind === 'unknown-command' ? EXIT_USAGE : command.usageExit, call.error)
     if (!config.ok) return refused(printing, command.usageExit, config.error)
-    const sdk = createSdk(config.value, report, interruption.stopSignal)
+    const sdk = createSdk(config.value, report, stopSignal)
     if (!sdk.ok) return failed(printing, command.usageExit, sdk.error)
     opened(sdk.value, command.defectExit)
     return call.value(sdk.value, printing, stdin.read)
@@ -206,15 +209,18 @@ const run = async <G extends GlobalInputs, Sdk, F extends CommandFailure>(
 
 const streamOf = (ending: Ending): TerminalStream => (ending.kind === 'result' ? 'stdout' : 'stderr')
 
-const written = async (terminal: Terminal, ending: Ending): Promise<ExitCode> => {
+type Print = (stream: TerminalStream, text: string) => Promise<PrintOutcome>
+
+const written = async (print: Print, ending: Ending): Promise<ExitCode> => {
   if (ending.text === '') return ending.exitCode
-  const outcome = await terminal.write(streamOf(ending), ending.text)
+  const outcome = await print(streamOf(ending), ending.text)
   switch (outcome.kind) {
     case 'written':
       return ending.exitCode
     case 'closed':
       return ending.kind === 'result' ? EXIT_BROKEN_PIPE : ending.exitCode
     case 'failed':
+    case 'interrupted':
       return EXIT_FAILURE
   }
 }
@@ -246,6 +252,8 @@ export const createClosingMain =
   ): Promise<void> => {
     const progress = createProgress(ports.terminal)
     const interruption = createInterruption(ports)
+    const turns = createTurns(ports.clock, interruption.canInterrupt)
+    const printer = createPrinter(ports.terminal, turns, interruption.isInterrupted)
     const stdin = createStdin(ports.terminal, interruption.isInterrupted)
     const closing = createClosing(ports.clock, closeSdk.kind === 'given' ? closeSdk.value : closesNothing)
     const read = readPrinting(input)
@@ -255,12 +263,14 @@ export const createClosingMain =
     }
     const command = async (): Promise<Finished> => {
       const ended = await fromPromise(
-        run(ports, input, read, createSdk, commands, progress.report, interruption, stdin, opened),
+        run(ports, input, read, createSdk, commands, progress.report, printer, interruption.stopSignal, stdin, opened),
         (): Defect => DEFECT,
       )
       const ending = ended.ok ? ended.value : failed(read.printing, EXIT_FAILURE, ended.error)
       await progress.settled()
-      const exitCode = interruption.isInterrupted() ? ending.exitCode : await written(ports.terminal, ending)
+      await turns.settled()
+      const exitCode = await written(printer.print, ending)
+      if (ending.text !== '') await turns.settled()
       interruption.finished()
       return { kind: 'finished', isSuccess: isSuccess(ending, exitCode), exitCode }
     }
@@ -268,7 +278,7 @@ export const createClosingMain =
       const closed = await closing.close()
       await progress.settled()
       if (closed.kind === 'closed') return { kind: 'not-found' }
-      await written(ports.terminal, failed(read.printing, closed.exitCode, closed.failure))
+      await written(ports.terminal.write, failed(read.printing, closed.exitCode, closed.failure))
       return { kind: 'found', value: closed.exitCode }
     }
     const completed = async (): Promise<void> => {
@@ -280,7 +290,7 @@ export const createClosingMain =
       }
       if (interruption.canStop() && !stdin.isReading()) {
         const stopped = await withinLimit(ports.clock, () => running)
-        if (stopped.kind === 'late') await written(ports.terminal, failed(read.printing, EXIT_FAILURE, LEFT_BEHIND))
+        if (stopped.kind === 'late') await written(ports.terminal.write, failed(read.printing, EXIT_FAILURE, LEFT_BEHIND))
       }
       await close()
       return interruption.endBy(outcome.signal)

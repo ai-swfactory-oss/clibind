@@ -2016,7 +2016,7 @@ describe('a close that takes one second of the clock', () => {
   })
 
   it('a close is called only once', () => {
-    expect(counted.state()).toStrictEqual({ now: 1000, monotonic: 1000, pending: [] })
+    expect(counted.state()).toStrictEqual({ now: 1004, monotonic: 1004, pending: [] })
   })
 
   it('a close that ends in time leaves no wait open', () => {
@@ -2883,6 +2883,299 @@ describe('a second SIGINT while the sdk is closed after a result', () => {
   })
 
   it('a second SIGINT while the sdk is closed after a result ends the process by SIGINT', () => {
+    expect(process.state().endSignals).toStrictEqual(['SIGINT'])
+  })
+})
+
+const NEVER_ABORTED = { signal: new AbortController().signal }
+
+const LONG = 'é'.repeat(40_000)
+
+const late = createMemoryClock({ now: 0, monotonic: 0, pending: [] })
+
+describe('an interrupt that waits while an operation keeps the process busy', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    void late.abortableWait(durationOf('1'), NEVER_ABORTED).then(process.interrupt.bind(process, 'SIGINT'))
+    await createCliRunner({ ports: { terminal, process, files, clock: late } }).runCli(
+      { ...INPUT, argv: ['grind'] },
+      OPEN_MILL_DATA,
+      (_config, _report, stopSignal) => {
+        stopSignal()
+        return { ok: true, value: MILL }
+      },
+    )
+  })
+
+  it('an interrupt during an operation without a pause prints no result', () => {
+    expect(terminal.state().output).toStrictEqual([])
+  })
+
+  it('an interrupt during an operation without a pause ends the process by the signal', () => {
+    expect(process.state().endSignals).toStrictEqual(['SIGINT'])
+  })
+})
+
+const written = createMemoryClock({ now: 0, monotonic: 0, pending: [] })
+
+describe('an interrupt that waits while the result is written', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    void written.abortableWait(durationOf('3'), NEVER_ABORTED).then(process.interrupt.bind(process, 'SIGINT'))
+    await createCliRunner({ ports: { terminal, process, files, clock: written } }).runCli(
+      { ...INPUT, argv: ['grind'] },
+      OPEN_MILL_DATA,
+      (_config, _report, stopSignal) => {
+        stopSignal()
+        return { ok: true, value: MILL }
+      },
+    )
+  })
+
+  it('an interrupt during the write of a result keeps what was written', () => {
+    expect(terminal.state().output).toMatchObject([{ text: '"kept"\n' }])
+  })
+
+  it('an interrupt during the write of a result ends the process by the signal', () => {
+    expect(process.state().endSignals).toStrictEqual(['SIGINT'])
+  })
+})
+
+const slow = createMemoryClock({ now: 0, monotonic: 0, pending: [] })
+
+describe('an interrupt while a long result is written', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal({ ...OPEN, writes: { kind: 'held', pending: [] } })
+    process = createMemoryOwnProcess(RUNNING)
+    const running = createCliRunner({ ports: { terminal, process, files, clock: slow } }).runCli(
+      { ...INPUT, argv: ['grind'] },
+      OPEN_MILL_DATA,
+      (_config, _report, stopSignal) => {
+        stopSignal()
+        return { ok: true, value: { ...MILL, grind: JSON.parse.bind(JSON, JSON.stringify({ ok: true, value: LONG })) } }
+      },
+    )
+    await TURNS.reduce(async turn => turn, DONE)
+    slow.advance(durationOf('50'))
+    void slow.abortableWait(durationOf('1'), NEVER_ABORTED).then(process.interrupt.bind(process, 'SIGINT'))
+    terminal.release()
+    await running
+  })
+
+  it('an interrupt while a long result is written stops at the next piece', () => {
+    expect(terminal.state().output).toHaveLength(1)
+  })
+
+  it('a piece of a long result has 16384 characters', () => {
+    expect(terminal.state()).toHaveProperty('output.0.text.length', 16_384)
+  })
+
+  it('an interrupt while a long result is written ends the process by the signal', () => {
+    expect(process.state().endSignals).toStrictEqual(['SIGINT'])
+  })
+})
+
+describe('a long result with a character of two units at the end of a piece', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock: time } }).runCli(
+      { ...INPUT, argv: ['grind'] },
+      OPEN_MILL_DATA,
+      () => ({
+        ok: true,
+        value: { ...MILL, grind: JSON.parse.bind(JSON, JSON.stringify({ ok: true, value: `${'e'.repeat(16_382)}😀 end` })) },
+      }),
+    )
+  })
+
+  it('a character of two units is not split between two pieces', () => {
+    expect(terminal.state()).toHaveProperty('output.1.text', ' end"\n')
+  })
+})
+
+const pouring = createMemoryClock({ now: 0, monotonic: 0, pending: [] })
+
+describe('an interrupt that waits while a stream is printed without a pause', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    feed = new TransformStream()
+    const writer = feed.writable.getWriter()
+    const running = createCliRunner({ ports: { terminal, process, files, clock: pouring } }).runCli(
+      { ...INPUT, argv: ['pour'] },
+      OPEN_MILL_DATA,
+      (_config, _report, stopSignal) => {
+        stopSignal()
+        return { ok: true, value: { ...MILL, pour: feed.readable.values.bind(feed.readable) } }
+      },
+    )
+    await TURNS.reduce(async turn => turn, DONE)
+    pouring.advance(durationOf('1'))
+    void writer.write({ ok: true, value: 'slow' })
+    void writer.write({ ok: true, value: 'quick' })
+    await TURNS.reduce(async turn => turn, DONE)
+    pouring.advance(durationOf('49'))
+    void pouring.abortableWait(durationOf('1'), NEVER_ABORTED).then(process.interrupt.bind(process, 'SIGINT'))
+    writer.releaseLock()
+    const items = ReadableStream.from<Page>(Array.from({ length: 20 }, () => ({ ok: true, value: 'item' })))
+    void Promise.allSettled([items.pipeTo(feed.writable)])
+    await running
+  })
+
+  it('an interrupt during a stream without a pause stops it after 50 ms and at most 8 more items', () => {
+    expect(terminal.state().output).toHaveLength(10)
+  })
+
+  it('an interrupt during a stream without a pause ends the process by the signal', () => {
+    expect(process.state().endSignals).toStrictEqual(['SIGINT'])
+  })
+})
+
+const dripping = createMemoryClock({ now: 0, monotonic: 0, pending: [] })
+
+describe('an interrupt that waits while a stream of slow items is printed', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal({ ...OPEN, writes: { kind: 'held', pending: [] } })
+    process = createMemoryOwnProcess(RUNNING)
+    feed = new TransformStream()
+    const writer = feed.writable.getWriter()
+    const running = createCliRunner({ ports: { terminal, process, files, clock: dripping } }).runCli(
+      { ...INPUT, argv: ['pour'] },
+      OPEN_MILL_DATA,
+      (_config, _report, stopSignal) => {
+        stopSignal()
+        return { ok: true, value: { ...MILL, pour: feed.readable.values.bind(feed.readable) } }
+      },
+    )
+    await TURNS.reduce(async turn => turn, DONE)
+    dripping.advance(durationOf('1'))
+    void writer.write({ ok: true, value: 'one' })
+    void writer.write({ ok: true, value: 'two' })
+    await TURNS.reduce(async turn => turn, DONE)
+    dripping.advance(durationOf('49'))
+    void dripping.abortableWait(durationOf('1'), NEVER_ABORTED).then(process.interrupt.bind(process, 'SIGINT'))
+    terminal.release()
+    await running
+  })
+
+  it('an interrupt during a stream of slow items stops it at the next item', () => {
+    expect(terminal.state().output).toMatchObject([{ text: 'one\n' }])
+  })
+})
+
+const steady = createMemoryClock({ now: 0, monotonic: 0, pending: [] })
+
+describe('a stream that takes 49 ms', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    feed = new TransformStream()
+    const writer = feed.writable.getWriter()
+    const running = createCliRunner({ ports: { terminal, process, files, clock: steady } }).runCli(
+      { ...INPUT, argv: ['pour'] },
+      OPEN_MILL_DATA,
+      (_config, _report, stopSignal) => {
+        stopSignal()
+        return { ok: true, value: { ...MILL, pour: feed.readable.values.bind(feed.readable) } }
+      },
+    )
+    await TURNS.reduce(async turn => turn, DONE)
+    steady.advance(durationOf('49'))
+    void writer.write({ ok: true, value: 'one' })
+    void writer.close()
+    await running
+  })
+
+  it('a stream that takes less than 50 ms waits only 2 ms at its end', () => {
+    expect(steady.state().monotonic).toBe(51)
+  })
+})
+
+describe('a long result without a reader', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal({ ...OPEN, closed: ['stdout'] })
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock: time } }).runCli(
+      { ...INPUT, argv: ['grind'] },
+      OPEN_MILL_DATA,
+      () => ({
+        ok: true,
+        value: { ...MILL, grind: JSON.parse.bind(JSON, JSON.stringify({ ok: true, value: LONG })) },
+      }),
+    )
+  })
+
+  it('a long result without a reader exits 141', () => {
+    expect(process.state().exitCodes).toStrictEqual([141])
+  })
+})
+
+const untouched = createMemoryClock({ now: 0, monotonic: 0, pending: [] })
+
+describe('a command of a CLI with nothing to stop or close', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock: untouched } }).runCli(
+      { ...INPUT, argv: ['grind'] },
+      OPEN_MILL_DATA,
+      () => ({ ok: true, value: MILL }),
+    )
+  })
+
+  it('a CLI that does not listen for an interrupt does not wait', () => {
+    expect(untouched.state().monotonic).toBe(0)
+  })
+})
+
+const fast = createMemoryClock({ now: 0, monotonic: 0, pending: [] })
+
+describe('a stream of a thousand items that takes no time', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    const poured = ReadableStream.from<Page>(Array.from({ length: 1000 }, () => ({ ok: true, value: 'item' })))
+    await createCliRunner({ ports: { terminal, process, files, clock: fast } }).runCli({ ...INPUT, argv: ['pour'] }, MILL_DATA, () => ({
+      ok: true,
+      value: { ...MILL, pour: poured.values.bind(poured) },
+    }))
+  })
+
+  it('a stream does not wait at every item', () => {
+    expect(fast.state().monotonic).toBeLessThan(50)
+  })
+})
+
+describe('a SIGINT 50 ms after the first signal and 1 ms after another', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    closed = new Promise(resolve => {
+      shut = resolve
+    })
+    void createCliRunner({ ports: { terminal, process, files, clock: time } }).runCli(
+      { ...INPUT, argv: ['grind'] },
+      MILL_DATA,
+      (_config, _report, stopSignal) => {
+        stopSignal()
+        return { ok: true, value: { ...MILL, grind: NEVER.finally.bind(NEVER), session: { end: closed.finally.bind(closed) } } }
+      },
+    )
+    await TURNS.reduce(async turn => turn, DONE)
+    process.interrupt('SIGINT')
+    await TURNS.reduce(async turn => turn, DONE)
+    time.advance(durationOf('49'))
+    process.interrupt('SIGINT')
+    await TURNS.reduce(async turn => turn, DONE)
+    time.advance(durationOf('1'))
+    process.interrupt('SIGINT')
+    await TURNS.reduce(async turn => turn, DONE)
+  })
+
+  it('the 50 ms count from the first signal and not from a later one', () => {
     expect(process.state().endSignals).toStrictEqual(['SIGINT'])
   })
 })
