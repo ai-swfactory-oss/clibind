@@ -19,6 +19,7 @@ import { type Env, type InputSource, sourceOf, textIn } from './input-source'
 import { isTypedList, isTypedValue } from './is-typed-value'
 import type { JsonValue } from './json'
 import { END_OF_OPTIONS } from './scalar'
+import { shownWord } from './shown-word'
 import { type ContentValue, contentValueOf, holdsDash, isDash, type ReadStdin, type StdinValueOf, stdinValueOf } from './stdin'
 import { type PathOrContent, type PathOrStdinInput, type PathOrStdinType, type StdinInput, takesDash } from './stdin-input'
 import { switchedBy } from './switch'
@@ -88,6 +89,11 @@ export type DefineCommand<Sdk> = <const I extends CommandInputs, T, F extends Co
   definition: CommandDefinition<I, T, F>,
   run: (sdk: Sdk, input: InputValues<I>) => Promise<Result<T, F>>,
 ) => Command<Sdk>
+
+interface CommandShape {
+  readonly words: readonly string[]
+  readonly input: CommandInputs
+}
 
 type WordValue = TypedValue | TypedList | boolean
 
@@ -174,7 +180,7 @@ const readWords = (inputs: CommandInputs, words: readonly string[]): Result<Read
     else if (read.kind === 'switch-given') switches.push(read)
     else if (read.kind === 'valued-switch') return err({ kind: 'switch-with-value', flag: read.flag })
     else if (word === END_OF_OPTIONS) open = false
-    else if (word.startsWith('-')) return err({ kind: 'unknown-option', flag: word })
+    else if (word.startsWith('-')) return err({ kind: 'unknown-option', flag: shownWord(word) })
     else positionals.push(word)
   }
   return pending.kind === 'none'
@@ -255,14 +261,18 @@ const readInput = (
   }
 }
 
-export const readInputs = (inputs: CommandInputs, words: readonly string[], env: Env): Result<WordValues, CommandUsageError> => {
+export const readInputs = (
+  { words: command, input: inputs }: CommandShape,
+  words: readonly string[],
+  env: Env,
+): Result<WordValues, CommandUsageError> => {
   const read = readWords(inputs, words)
   if (!read.ok) return read
   const { positionals } = read.value
   const names = Object.entries(inputs).flatMap(([name, input]) => (isPositional(input) ? [name] : []))
   const takesRest = Object.values(inputs).some(input => input.kind === 'repeated-positional')
-  const extra = takesRest ? [] : positionals.slice(names.length)
-  if (extra.length > 0) return err({ kind: 'unexpected-arguments', words: extra })
+  if (!takesRest && positionals.length > names.length)
+    return err({ kind: 'unexpected-arguments', command, takes: names.length, given: positionals.length })
   const values: Record<string, WordValue> = {}
   for (const [name, input] of Object.entries(inputs)) {
     if (input.kind === 'stdin') continue
@@ -306,7 +316,7 @@ export const createCommand = <Sdk, const I extends CommandInputs, T, F extends C
   usageExit: usageExitOf(definition.exits),
   defectExit: defectExitOf(definition.exits),
   prepare: (words, env) => {
-    const read = readInputs(definition.input, words, env)
+    const read = readInputs(definition, words, env)
     if (!read.ok) return read
     return ok(async (sdk: Sdk, printing: Printing, readStdin: ReadStdin) => {
       const input = await filledInputs(definition.input, read.value, readStdin)

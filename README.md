@@ -107,7 +107,7 @@ An input of a command has a `flag` or a `position`, which counts from 1. `aliase
 
 `strings`, `numbers` and `choices` make an option that may be repeated: `--label a --label b` gives `["a", "b"]`. Each value is checked on its own. With a `position` in place of the `flag`, the list takes all the remaining words, so it must be the last positional: `copy a b c` gives `["a", "b", "c"]`, and words that start with a dash go after `--`. With `"required": true`, at least one is needed. A global is not a list.
 
-An option of a command can name an environment variable with `env`, as in `"env": "CALLS_REGION"`. The flag wins, then the variable, then the default. `env` can also be a list, such as `["CALLS_REGION", "REGION"]`, for an option and for a global: the first variable that holds a value is used. For an input with an `env`, a value that is empty or only spaces counts as not given. No message prints a value that came from a variable.
+An option of a command can name an environment variable with `env`, as in `"env": "CALLS_REGION"`. The flag wins, then the variable, then the default. `env` can also be a list, such as `["CALLS_REGION", "REGION"]`, for an option and for a global: the first variable that holds a value is used. For an input with an `env`, a value that is empty or only spaces counts as not given.
 
 A word that is not in a choice is a usage error that lists the accepted ones, and upper and lower case matter.
 
@@ -154,6 +154,17 @@ A usage error and an unexpected error have the same shape, with a `kind` and a `
 Progress lines stay plain text on stderr with the switch. So stderr can hold progress lines before the line with the JSON error, and a script that reads the error takes the last line.
 
 The switch is read before the command words and after them. A command may have a flag of its own with the same spelling. After the words of that command the flag is the command's, and before them it is the switch. So `tool --json item view 7` prints JSON, and `tool item view 7 --json id,title` gives `id,title` to the command.
+
+## What a usage error prints
+
+A usage error goes to stderr, and so into the logs of a CI job. It does not repeat what can be a secret, as text or with the JSON switch:
+
+- **An option** is named without its value: `mirror --tokn=abc` gives `the option --tokn is unknown`. For one dash with more letters, which can be a flag with its value, only the first letter is printed: `the option -t… is unknown`.
+- **A command that is not found** is named without the words after it: `miror --token abc` gives `no command matches 'miror'`.
+- **An argument too many** is counted: `the command 'key set' takes 1 argument, but 2 are given`.
+- **An option of the command with no words that stands before another command** has the kind `option-before-command`: `--key is given before 'build': put the command first, then its own options`.
+
+It does print the first word that matches no command, and the word given for a number or a choice, as in `the option --limit takes a number, not 'five'`. A value that came from a variable is never printed.
 
 ## Running a CLI
 
@@ -309,6 +320,9 @@ The files a run changes are not part of the result.
 - **The clock port of both:** it must be that of `@ai-swfactory-oss/clock` 6.0.0. With 5.0.0, `tsc` refuses `cli.ts`.
 - **Ctrl-C and SIGTERM:** a CLI with a `close`, or whose `create` asks for the stop signal, stops as [Stopping on Ctrl-C](#stopping-on-ctrl-c) says. Before, a signal ended it at once.
 - **Exit codes:** `--help` and the OpenCLI document also list 130 and 143.
+- **The messages of usage errors:** they no longer repeat the value of an option, the words after a mistyped command or an argument too many, as [What a usage error prints](#what-a-usage-error-prints) says. A script that compares a whole message has to be adapted.
+- **An option of the command with no words before another command:** with the JSON switch its kind is `option-before-command`. Before, it was `unknown-command`.
+- **The type `CommandUsageError`:** its `unexpected-arguments` has `command`, `takes` and `given` in place of `words`.
 
 ## Moving from 9.0.0
 

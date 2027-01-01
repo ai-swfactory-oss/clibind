@@ -80,7 +80,7 @@ export const createStreamCommand =
     usageExit: usageExitOf(definition.exits),
     defectExit: defectExitOf(definition.exits),
     prepare: (words, env) => {
-      const read = readInputs(definition.input, words, env)
+      const read = readInputs(definition, words, env)
       if (!read.ok) return read
       return ok(async (sdk: Sdk, printing: Printing, readStdin: ReadStdin) => {
         const input = await filledInputs(definition.input, read.value, readStdin)
