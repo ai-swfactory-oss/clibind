@@ -68,6 +68,7 @@ const outputSchema = z
     text: textForm.optional(),
     'line-stream': marked('line-stream'),
     'json-stream': marked('json-stream'),
+    'child-ending': marked('child-ending'),
   })
   .transform((forms): readonly (OutputForm | StreamForm)[] => Object.values(forms))
   .refine(forms => forms.length === 1, 'A command has one output form')
@@ -152,6 +153,7 @@ const readCommand = (leaf: Leaf): Read<CommandData> => {
         [
           [fields.size > 1, 'The codes of a result are for the values of one field'],
           [fields.size > 0 && output.some(isStream), 'A stream has no code for its result'],
+          [fields.size > 0 && output.includes('child-ending'), 'A child that ended has no code for its result'],
         ],
       ),
       ...results.issues,

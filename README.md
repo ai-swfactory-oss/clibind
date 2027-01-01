@@ -34,7 +34,7 @@ Every name that belongs to the SDK is a key, because TypeScript keeps the keys o
 
 The keys above a command are the path of its operation in the SDK, here `calls.list`. The command's own key is its words. An operation returns a `Result<T, F>` or a promise of one, where every failure in `F` has a `kind` and a `message`. `exits` gives a failure kind its exit code.
 
-`output` says how the result is printed: `json`, which is the default, `lines` (a list of strings, one per line) or `exit-code`, which prints nothing. With `json-stream` or `line-stream`, the operation returns `AsyncIterable<Result<T, F>>` instead, and each item is one line, written as it arrives. The first failure ends the stream and gives the exit code. When stdout is closed, no more items are read.
+`output` says how the result is printed: `json`, which is the default, `lines` (a list of strings, one per line) or `exit-code`, which prints nothing. With `child-ending`, the CLI ends as a program that the operation ran, as [Ending as a child ended](#ending-as-a-child-ended) says. With `json-stream` or `line-stream`, the operation returns `AsyncIterable<Result<T, F>>` instead, and each item is one line, written as it arrives. The first failure ends the stream and gives the exit code. When stdout is closed, no more items are read.
 
 `text` describes short text for a person. `each` is the path to a list in the result, and `line` is the parts of the line that each item gives: a field of the item or fixed text, with nothing between them. Without `each`, the result itself is printed, one line per item when it is a list. A field must be a string, a number or a boolean. Without `line`, each item is printed as it is, so the items must be strings, numbers or booleans. An empty list prints nothing.
 
@@ -284,6 +284,79 @@ A second Ctrl-C, 50 ms or more after the first signal, ends the process at once.
 
 `--help` and the OpenCLI document list 130 as `interrupted` and 143 as `terminated`.
 
+## Ending as a child ended
+
+A command that runs an interactive child, hands over the terminal and ends as its child ends, such as one that opens a shell, uses `child-ending`:
+
+```json
+{ "description": "Opens a shell.", "output": { "child-ending": {} }, "terminal": { "required": {} } }
+```
+
+The operation returns how the child ended, as the `AttachedEnding` of `@ai-swfactory-oss/process`: `{ "kind": "exited", "exitCode": 3 }` or `{ "kind": "signalled", "signal": "SIGQUIT" }`. `tsc` refuses any other result. The port that runs the child is `AttachProcess`, from version 14.0.0 of that package, and `create` passes its adapter:
+
+```ts
+import { createNodeAttachProcess } from '@ai-swfactory-oss/process/node'
+
+const attachProcess = createNodeAttachProcess({ root: '/', host, forward: ['SIGTERM', 'SIGHUP'] })
+
+await createCliRunner({ ports }).runCli(input, data, (config, _report, stopSignal) => {
+  stopSignal()
+  return createCalls({ config, ports: { attachProcess } })
+})
+```
+
+`create` calls `stopSignal()` for such a command, also when the SDK does not use the signal. The CLI then waits up to 5 seconds after a SIGTERM for the child to clean up. Without the call it ends without waiting for the command, and a child that is still cleaning up, such as an editor, writes over the new prompt or can no longer restore the terminal.
+
+`host` holds the facts of the machine, which `cli.ts` passes as data. `forward` lists the signals that the CLI sends on to the child. SIGINT and SIGQUIT are left out, because the terminal sends both to the child itself, and it would get one Ctrl-C twice.
+
+The port can also answer `not-started`, `attach-failed` or `unknown-attached-invocation`, which has no message. The operation turns those into failures:
+
+```ts
+import { err, ok, type Result } from '@ai-swfactory-oss/fp'
+import type { AttachedEnding, AttachProcess } from '@ai-swfactory-oss/process'
+
+interface ShellNotRun {
+  readonly kind: 'shell-not-run'
+  readonly message: string
+}
+
+const SHARED = { kind: 'shared' } as const
+
+type Env = Readonly<Record<string, string>>
+
+const openShell = async (attachProcess: AttachProcess, cwd: string, env: Env): Promise<Result<AttachedEnding, ShellNotRun>> => {
+  const shell = { program: { package: 'bash', version: '5' }, location: 'bin/bash', args: [], cwd, env }
+  const outcome = await attachProcess.attach(shell, { stdin: SHARED, stdout: SHARED, stderr: SHARED })
+  switch (outcome.kind) {
+    case 'exited':
+    case 'signalled':
+      return ok(outcome)
+    case 'not-started':
+    case 'attach-failed':
+      return err({ kind: 'shell-not-run', message: outcome.message })
+    case 'unknown-attached-invocation':
+      return err({ kind: 'shell-not-run', message: 'the shell is not one that this port runs' })
+  }
+}
+```
+
+- The CLI prints nothing, also with the JSON switch. It exits with the code of the child, or ends by the signal that ended the child.
+- When the CLI cannot end by that signal, it exits 128 plus the number of the signal. SIGBUS, SIGUSR1, SIGUSR2, SIGSYS and SIGIO have other numbers on macOS than on Linux, so for those it exits the `defectExit`.
+- A child that cannot be started is a failure of the operation, with its message on stderr and its code from `exits`.
+- `--help` and the OpenCLI document cannot list the codes of the child.
+- The form has no `resultExits`. When closing the SDK fails, a child's code 0 becomes the `defectExit`, and every other ending stays.
+
+While the operation runs, Ctrl-C belongs to the child, and the CLI ignores it. SIGTERM stops the command as [Stopping on Ctrl-C](#stopping-on-ctrl-c) says, and the CLI then ends by SIGTERM, whatever the child did. With any other form, a Ctrl-C stops the command also while a child runs.
+
+- Ctrl-C is ignored for the whole operation, also before the child started and between two children. An operation that runs two looks at how the first one ended before it starts the second.
+- A SIGINT that is sent only to the CLI, as with `kill -INT <pid>`, does not reach the child and does not stop the command. Use SIGTERM.
+- After a Ctrl-C, `pnpm exec` also sends a SIGTERM to the program it started, so it ends such a command although the child may go on.
+- When the child ends by a signal of a crash, such as SIGABRT, the CLI ends by it too, so the system may write a crash report for node as well.
+- Terminal settings that the child changed and left are put back when the CLI exits with a code.
+- A child that ignores SIGTERM can live on after the CLI ended by it.
+- Node reports a child that ended by a signal it has no name for, such as SIGEMT on macOS, as exit code 0.
+- An operation that blocks the process while its child runs, such as a synchronous spawn, holds a SIGTERM back until the child ended.
+
 ## A tool as an SDK
 
 A JSON file can also describe an existing executable, such as git. `createTool` reads it and gives one typed function for each operation, with no generated code:
@@ -335,6 +408,7 @@ The files a run changes are not part of the result.
 - **The clock port of both:** it must be that of `@ai-swfactory-oss/clock` 6.0.0. With 5.0.0, `tsc` refuses `cli.ts`.
 - **Ctrl-C and SIGTERM:** a CLI with a `close`, or whose `create` asks for the stop signal, stops as [Stopping on Ctrl-C](#stopping-on-ctrl-c) says. Before, a signal ended it at once.
 - **Exit codes:** `--help` and the OpenCLI document also list 130 and 143.
+- **Types:** `OutputForm` and `Ending` have one more member, so a `switch` over one of them needs one more case.
 - **The messages of usage errors:** they no longer repeat the value of an option, the words after a mistyped command or an argument too many, as [What a usage error prints](#what-a-usage-error-prints) says. A script that compares a whole message has to be adapted.
 - **An option of the command with no words before another command:** with the JSON switch its kind is `option-before-command`. Before, it was `unknown-command`.
 - **The type `CommandUsageError`:** its `unexpected-arguments` has `command`, `takes` and `given` in place of `words`. The `flag` of `unknown-option` and every `text` are `{ kind: 'given', value }`, or `{ kind: 'absent' }` when the word is not printed.
