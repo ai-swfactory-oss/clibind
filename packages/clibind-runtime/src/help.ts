@@ -1,5 +1,6 @@
 import type { OpenCliArgument, OpenCliMetadata, OpenCliOption, OpenCliTemplate } from './opencli'
 import { readArgv } from './read-argv'
+import { ROOT_COMMAND } from './root-command'
 
 interface Row {
   readonly label: string
@@ -55,15 +56,19 @@ const section = (title: string, rows: readonly Row[]): readonly string[] => {
   return [[`${title}:`, ...rows.flatMap(row => rowLines(row, width))].join('\n')]
 }
 
+const isOfRootCommand = ({ metadata }: OpenCliOption): boolean => metadata.some(({ name }) => name === ROOT_COMMAND)
+
 export const helpText = (template: OpenCliTemplate, words: readonly string[]): string => {
   const root = template.command
   const { path, command } = readArgv(root, words)
   const isRoot = path.length === 1
   const commands = shown(command.commands)
   const positionals = shown(command.arguments)
+  const options = shown(command.options).filter(option => !isRoot || isOfRootCommand(option))
+  const globals = shown(root.options).filter(option => !isOfRootCommand(option))
   const usage = [
     root.name,
-    ...(shown(root.options).length > 0 ? ['[global options]'] : []),
+    ...(globals.length > 0 ? ['[global options]'] : []),
     ...path.slice(1),
     ...(commands.length > 0 ? ['<command>'] : []),
     '[options]',
@@ -77,8 +82,8 @@ export const helpText = (template: OpenCliTemplate, words: readonly string[]): s
       commands.map(child => ({ label: child.name, description: child.description })),
     ),
     ...section('Arguments', positionals.map(argumentRow)),
-    ...section('Options', isRoot ? [] : shown(command.options).map(optionRow)),
-    ...section('Global options', [...shown(root.options).map(optionRow), ...RUNTIME_ROWS]),
+    ...section('Options', options.map(optionRow)),
+    ...section('Global options', [...globals.map(optionRow), ...RUNTIME_ROWS]),
     ...section(
       'Environment',
       root.metadata.filter(({ name }) => name === 'environment').map(({ value }) => argumentRow(value)),

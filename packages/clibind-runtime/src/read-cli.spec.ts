@@ -64,6 +64,13 @@ describe('a CLI file that is valid', () => {
     })
   })
 
+  it('a command whose key is empty has no words', () => {
+    expect(readCli({ ...FILE, commands: { start: { '': { description: 'Starts a session.' } } } })).toMatchObject({
+      ok: true,
+      value: { commands: [{ words: [], operation: ['start'], description: 'Starts a session.' }] },
+    })
+  })
+
   it('a global fills the config', () => {
     expect(readCli({ ...FILE, globals: { auth: { token: { string: { env: 'CALLS_TOKEN', description: 'The token.' } } } } })).toMatchObject(
       { ok: true, value: { globals: [{ env: 'CALLS_TOKEN', field: ['auth', 'token'] }] } },

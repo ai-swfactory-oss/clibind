@@ -15,7 +15,7 @@ export interface InvalidCli {
 
 const WORD = /^[A-Za-z0-9][-A-Za-z0-9_]*$/
 
-const WORDS = /^[A-Za-z0-9][-A-Za-z0-9_]*(?: [A-Za-z0-9][-A-Za-z0-9_]*)*$/
+const WORDS = /^(?:[A-Za-z0-9][-A-Za-z0-9_]*(?: [A-Za-z0-9][-A-Za-z0-9_]*)*)?$/
 
 const LOWEST_CODE = 1
 
@@ -61,7 +61,9 @@ const readCommand = (leaf: Leaf): Read<CommandData> => {
   const { input, output, ...rest } = read.data
   const { items, issues } = readInput([...path, 'input'], input)
   return {
-    items: items.flatMap(fields => output.map(form => ({ ...rest, ...fields, words: words.split(' '), operation, output: form }))),
+    items: items.flatMap(fields =>
+      output.map(form => ({ ...rest, ...fields, words: words === '' ? [] : words.split(' '), operation, output: form })),
+    ),
     issues: [
       ...checked(path, [
         [!WORDS.test(words), 'The words of a command are separated by one space'],

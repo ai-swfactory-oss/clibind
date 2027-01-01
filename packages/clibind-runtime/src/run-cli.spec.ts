@@ -271,3 +271,41 @@ describe('a stream that ends well', () => {
     expect(process.state().exitCodes).toStrictEqual([0])
   })
 })
+
+const SESSION_DATA = {
+  name: 'chat',
+  description: 'Talks.',
+  commands: {
+    ping: {
+      '': {
+        description: 'Starts a session.',
+        input: {
+          ok: { constant: { value: true as const } },
+          value: {
+            since: { 'optional-string': { flag: '--since', description: 'First day.' } },
+            until: { 'optional-string': { flag: '--until', description: 'Last day.' } },
+          },
+        },
+      },
+    },
+  },
+}
+
+describe('a CLI file with a command that has no words', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess({ exitCodes: [] })
+    await createCliRunner({ ports: { terminal, process, files } }).runCli({ ...INPUT, argv: ['--since', 'monday'] }, SESSION_DATA, () => ({
+      ok: true,
+      value: PING,
+    }))
+  })
+
+  it('a command whose key is empty runs when no word is given', () => {
+    expect(terminal.state().output).toMatchObject([{ text: '{"since":{"kind":"given","value":"monday"},"until":{"kind":"absent"}}\n' }])
+  })
+
+  it('exits 0', () => {
+    expect(process.state().exitCodes).toStrictEqual([0])
+  })
+})

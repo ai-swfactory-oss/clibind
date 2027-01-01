@@ -719,4 +719,35 @@ describe('the OpenCLI document of a CLI', () => {
       },
     })
   })
+
+  it('the opencli document lists the options of the root command on the root', () => {
+    expect(openCliOf({ ...CALLS, commands: [...CALLS.commands, { ...BY_STATE, words: [] }] })).toMatchObject({
+      command: {
+        description: 'Reads phone calls.\n\nWith no command: Lists the calls in one state.',
+        options: [
+          {
+            name: '--state',
+            metadata: [
+              { name: 'default', value: 'open' },
+              { name: 'root-command', value: true },
+            ],
+          },
+          { name: '--account', metadata: [] },
+        ],
+        commands: [{ name: 'calls' }],
+      },
+    })
+  })
+
+  it('a hidden root command hides its options and is not described', () => {
+    expect(openCliOf({ ...CALLS, commands: [...CALLS.commands, { ...BY_STATE, words: [], hidden: true }] })).toMatchObject({
+      command: {
+        description: 'Reads phone calls.',
+        options: [
+          { name: '--state', hidden: true },
+          { name: '--account', hidden: false },
+        ],
+      },
+    })
+  })
 })

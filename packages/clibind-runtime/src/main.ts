@@ -81,10 +81,17 @@ const unmatchedError = (opencli: OpenCliTemplate, globals: GlobalInputs, words: 
 const unmatchedEnding = ({ opencli, globals }: MainInput<GlobalInputs>, words: readonly string[]): Ending =>
   isComplete(opencli, words) ? usageHelp(helpText(opencli, words)) : usageEnding(usageMessage(unmatchedError(opencli, globals, words)))
 
+const isMistyped = (command: readonly string[], words: readonly string[]): boolean =>
+  command.length === 0 && words.slice(0, 1).some(word => !word.startsWith('-'))
+
 const placed =
-  (globals: GlobalInputs) =>
-  (error: CommandUsageError): UsageError =>
-    error.kind === 'unknown-option' && isGlobalFlag(globals, error.flag) ? { kind: 'misplaced-global-option', word: error.flag } : error
+  (globals: GlobalInputs, command: readonly string[], words: readonly string[]) =>
+  (error: CommandUsageError): UsageError => {
+    if (error.kind === 'unexpected-arguments' && command.length === 0) return { kind: 'unknown-command', words }
+    return error.kind === 'unknown-option' && isGlobalFlag(globals, error.flag)
+      ? { kind: 'misplaced-global-option', word: error.flag }
+      : error
+  }
 
 const run = async <G extends GlobalInputs, Sdk, F extends CommandFailure>(
   { files, terminal }: ClibindRuntimePorts,
@@ -101,8 +108,9 @@ const run = async <G extends GlobalInputs, Sdk, F extends CommandFailure>(
     commands.map(define => define(createCommand, stream)),
     rest,
   )
-  if (matched.kind === 'not-found') return unmatchedEnding(input, rest)
-  const call = mapErr(placed(input.globals))(matched.value.prepare(rest.slice(matched.value.words.length)))
+  if (matched.kind === 'not-found' || isMistyped(matched.value.words, rest)) return unmatchedEnding(input, rest)
+  const { words, prepare } = matched.value
+  const call = mapErr(placed(input.globals, words, rest))(prepare(rest.slice(words.length)))
   if (!call.ok) return usageEnding(usageMessage(call.error))
   if (!config.ok) return usageEnding(usageMessage(config.error))
   const sdk = createSdk(config.value, report)

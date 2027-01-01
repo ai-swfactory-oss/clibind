@@ -38,6 +38,14 @@ The keys above a command are the path of its operation in the SDK, here `calls.l
 
 `groups` describes each group of commands. A CLI called with no command, or with only the words of a group, writes the help of that level to stderr and exits 64.
 
+One command can have no words, and its key is the empty string. The CLI runs it when it is called with no command:
+
+```json
+{ "start": { "": { "description": "Starts a session." } } }
+```
+
+It can have options but no positional, because a mistyped command would fill it, and none of its flags can be spelled like a global one. Global options stand before its own options. A word that matches no command is still a usage error.
+
 ## Inputs
 
 The keys above an input are its field in what the operation takes. Below them, one key says the type:
