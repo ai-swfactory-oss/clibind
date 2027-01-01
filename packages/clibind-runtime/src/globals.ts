@@ -63,7 +63,7 @@ const optionError = ({ flag, env }: GlobalOptionInput, error: InputError): Globa
   }
 }
 
-const environmentError = ({ env }: EnvironmentInput, error: InputError): GlobalUsageError => {
+const environmentError = ({ env }: GlobalOptionInput | EnvironmentInput, error: InputError): GlobalUsageError => {
   switch (error.kind) {
     case 'missing':
       return { kind: 'missing-variable', env }
@@ -75,9 +75,11 @@ const environmentError = ({ env }: EnvironmentInput, error: InputError): GlobalU
 }
 
 const globalError =
-  (global: GlobalOptionInput | EnvironmentInput) =>
+  (global: GlobalOptionInput | EnvironmentInput, fromFlag: Found<string>) =>
   (error: InputError): GlobalUsageError =>
-    global.kind === 'option' ? optionError(global, error) : environmentError(global, error)
+    global.kind === 'option' && (fromFlag.kind === 'found' || error.kind === 'missing')
+      ? optionError(global, error)
+      : environmentError(global, error)
 
 const splitWords = (globals: GlobalInputs, argv: readonly string[]): SplitWords => {
   const declared = Object.values(globals)
@@ -106,9 +108,17 @@ const splitWords = (globals: GlobalInputs, argv: readonly string[]): SplitWords 
 const variablesOf = (name: string, env: Env): readonly string[] =>
   Object.entries(env).flatMap(([variable, value]) => (variable === name && typeof value === 'string' ? [value] : []))
 
-const textOf = (global: GlobalOptionInput | EnvironmentInput, given: readonly OptionGiven[], env: Env): Found<string> => {
-  const fromFlag = global.kind === 'option' ? given.filter(({ flag }) => flag === global.flag).map(({ text }) => text) : []
-  return lastOf([...variablesOf(global.env, env), ...fromFlag])
+const flagText = (global: GlobalOptionInput | EnvironmentInput, given: readonly OptionGiven[]): Found<string> =>
+  lastOf(global.kind === 'option' ? given.filter(({ flag }) => flag === global.flag).map(({ text }) => text) : [])
+
+const readText = (
+  global: GlobalOptionInput | EnvironmentInput,
+  given: readonly OptionGiven[],
+  env: Env,
+): Result<TypedValue, GlobalUsageError> => {
+  const fromFlag = flagText(global, given)
+  const text = fromFlag.kind === 'found' ? fromFlag : lastOf(variablesOf(global.env, env))
+  return mapErr(globalError(global, fromFlag))(typedValueOf(global, text))
 }
 
 const readSwitch = (global: GlobalSwitchInput, switches: readonly SwitchGiven[], env: Env): Result<boolean, GlobalUsageError> => {
@@ -121,9 +131,7 @@ const readSwitch = (global: GlobalSwitchInput, switches: readonly SwitchGiven[],
 }
 
 const readGlobal = (global: GlobalInput, { given, switches }: SplitWords, env: Env): Result<GlobalValue, GlobalUsageError> =>
-  global.kind === 'switch'
-    ? readSwitch(global, switches, env)
-    : mapErr(globalError(global))(typedValueOf(global, textOf(global, given, env)))
+  global.kind === 'switch' ? readSwitch(global, switches, env) : readText(global, given, env)
 
 const readConfig = <G extends GlobalInputs>(globals: G, split: SplitWords, env: Env): Result<ConfigOf<G>, GlobalUsageError> => {
   if (split.pending.kind === 'global') return err({ kind: 'global-option-without-value', flag: split.pending.flag })

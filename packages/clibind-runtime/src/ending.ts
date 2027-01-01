@@ -45,11 +45,21 @@ export const EXIT_BROKEN_PIPE = exitCodeOr(141, EXIT_FAILURE)
 
 export const printed = (text: string): Ending => ({ kind: 'result', text, exitCode: EXIT_SUCCESS })
 
-export const failed = (message: string): Ending => ({ kind: 'stopped', text: `${message}\n`, exitCode: EXIT_FAILURE })
+const stoppedText = (printing: Printing, failure: CommandFailure): string => {
+  const json = jsonLine({ error: failure })
+  return printing === 'json' && json.ok ? json.value : `${failure.message}\n`
+}
+
+export const failed = (printing: Printing, { kind, message }: CommandFailure): Ending => ({
+  kind: 'stopped',
+  text: stoppedText(printing, { kind, message }),
+  exitCode: EXIT_FAILURE,
+})
 
 export const usageHelp = (text: string): Ending => ({ kind: 'stopped', text, exitCode: EXIT_USAGE })
 
-export const usageEnding = (message: string): Ending => usageHelp(`${message}\n`)
+export const usageEnding = (printing: Printing, { kind, message }: CommandFailure): Ending =>
+  usageHelp(stoppedText(printing, { kind, message }))
 
 const linesText = (value: unknown): Result<string, NotLines> => {
   if (!Array.isArray(value)) return err({ kind: 'not-lines' })
@@ -94,7 +104,7 @@ const printedForm = (form: OutputForm, printing: Printing): OutputForm => (print
 
 export const successEnding = <T>(form: OutputFormOf<T>, printing: Printing, value: T): Ending => {
   const text = resultText(printedForm(form, printing), value)
-  return text.ok ? printed(text.value) : failed(unprintedMessage(text.error))
+  return text.ok ? printed(text.value) : failed(printing, { kind: text.error.kind, message: unprintedMessage(text.error) })
 }
 
 const declaredCode = (exits: readonly FailureExit<string>[], kind: string): ExitCode => {
@@ -103,10 +113,8 @@ const declaredCode = (exits: readonly FailureExit<string>[], kind: string): Exit
   return exitCodeOr(exit.value.code.failureCode, EXIT_FAILURE)
 }
 
-const failureText = (form: OutputForm | StreamForm, printing: Printing, failure: CommandFailure): string => {
-  const json = jsonLine({ error: failure })
-  return (printing === 'json' || form === 'json' || form === 'json-stream') && json.ok ? json.value : `${failure.message}\n`
-}
+const failurePrinting = (form: OutputForm | StreamForm, printing: Printing): Printing =>
+  form === 'json' || form === 'json-stream' ? 'json' : printing
 
 export const failureEnding = (
   form: OutputForm | StreamForm,
@@ -115,6 +123,6 @@ export const failureEnding = (
   failure: CommandFailure,
 ): Ending => ({
   kind: 'stopped',
-  text: failureText(form, printing, failure),
+  text: stoppedText(failurePrinting(form, printing), failure),
   exitCode: declaredCode(exits, failure.kind),
 })

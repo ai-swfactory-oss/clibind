@@ -27,7 +27,11 @@ export type CommandUsageError =
   | { readonly kind: 'unexpected-arguments'; readonly words: readonly string[] }
   | { readonly kind: 'unreadable-input' }
 
-export type UsageError = GlobalUsageError | CommandUsageError | { readonly kind: 'unknown-command'; readonly words: readonly string[] }
+export type UsageError =
+  | GlobalUsageError
+  | CommandUsageError
+  | { readonly kind: 'missing-command'; readonly words: readonly string[] }
+  | { readonly kind: 'unknown-command'; readonly words: readonly string[] }
 
 const listed = (values: readonly string[]): string => values.map(value => `'${value}'`).join(', ')
 
@@ -79,6 +83,8 @@ export const usageMessage = (error: UsageError): string => {
       return `the argument '${error.words.join(' ')}' is unexpected`
     case 'unreadable-input':
       return 'the input could not be read'
+    case 'missing-command':
+      return error.words.length === 0 ? 'no command is given' : `no command is given after '${error.words.join(' ')}'`
     case 'unknown-command':
       return `no command matches '${error.words.join(' ')}'`
   }

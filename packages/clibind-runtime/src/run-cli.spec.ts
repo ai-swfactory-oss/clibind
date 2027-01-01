@@ -243,6 +243,24 @@ describe('an operation that takes two arguments and fails', () => {
   })
 })
 
+describe('an unknown command with the json switch of the file', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess({ exitCodes: [] })
+    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+      { ...INPUT, argv: ['calls', 'drop', '--json'] },
+      { ...DATA, jsonSwitch: { flag: '--json', description: 'Print JSON.' } },
+      () => ({ ok: true, value: ECHO }),
+    )
+  })
+
+  it('with the json switch of the file an unknown command is JSON on stderr', () => {
+    expect(terminal.state().output).toMatchObject([
+      { text: '{"error":{"kind":"unknown-command","message":"no command matches \'calls drop\'"}}\n' },
+    ])
+  })
+})
+
 describe('an operation that fails with the json switch of the file', () => {
   beforeAll(async () => {
     terminal = createMemoryTerminal(OPEN)

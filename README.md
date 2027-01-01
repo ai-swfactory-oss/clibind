@@ -79,7 +79,7 @@ A command or an input with `"hidden": true` still works, but `--help` leaves it 
 
 ## Globals
 
-`globals` fills the config of the SDK. Global options are read only before the command words, as in `calls --account acme calls list`, and every flag after the first command word belongs to the command. Only the JSON switch, described below, also works after them. A command can therefore have a flag spelled like a global one. `--help`, `--version` and `--opencli` work in both places. Each one has an `env`, its environment variable. One with a `flag` too is read from the flag, then from the variable, and only then from its default. One without a flag, such as a token, is read only from its variable, and no message prints its value. The variable of a switch holds `1`, `true`, `0` or `false`.
+`globals` fills the config of the SDK. Global options are read only before the command words, as in `calls --account acme calls list`, and every flag after the first command word belongs to the command. Only the JSON switch, described below, also works after them. A command can therefore have a flag spelled like a global one. `--help`, `--version` and `--opencli` work in both places. Each one has an `env`, its environment variable. One with a `flag` too is read from the flag, then from the variable, and only then from its default. One without a flag, such as a token, is read only from its variable. No message prints the value of a variable. The variable of a switch holds `1`, `true`, `0` or `false`.
 
 ## The JSON switch
 
@@ -90,6 +90,8 @@ A CLI can serve both a person and a script. `jsonSwitch`, beside `globals`, decl
 ```
 
 With the switch, a result is one line of JSON on stdout, and so is each item of a stream. An `exit-code` command still prints nothing. A failure is `{"error": …}` on stderr. The exit code does not change. The word is not the switch after `--` or as the value of an option.
+
+A usage error and an unexpected error have the same shape, with a `kind` and a `message`, as in `{"error":{"kind":"unknown-option","message":"the option --all is unknown"}}`. A config that `create` refuses has the kind of the SDK's failure. A CLI called with no command gives `missing-command` instead of the help. `--help`, `--version` and `--opencli` print as they do without the switch.
 
 The switch is read before the command words and after them. A command may have a flag of its own with the same spelling. After the words of that command the flag is the command's, and before them it is the switch. So `tool --json item view 7` prints JSON, and `tool item view 7 --json id,title` gives `id,title` to the command.
 

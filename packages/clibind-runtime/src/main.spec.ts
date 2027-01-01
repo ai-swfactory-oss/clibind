@@ -800,6 +800,11 @@ const CALL_LINES: TextForm = {
 
 const TEXT_COMMANDS: readonly CommandArgument<Account>[] = [
   command =>
+    command({ words: ['calls', 'endless'], input: {}, output: CALL_LINES, exits: [] }, async () => ({
+      ok: true,
+      value: await Promise.resolve({ calls: 10n }),
+    })),
+  command =>
     command({ words: ['calls', 'list'], input: {}, output: CALL_LINES, exits: [] }, async () => ({
       ok: true,
       value: await Promise.resolve({
@@ -978,6 +983,183 @@ describe('main with a text form and the json switch', () => {
         { stream: 'stdout', text: '"+15550100"\n' },
         { stream: 'stdout', text: '"+15550101"\n' },
       ])
+    })
+  })
+})
+
+describe('main with a usage error and the json switch', () => {
+  describe('an unknown option with the json switch', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...TEXT, argv: ['--json', 'calls', 'list', '--all'] },
+        config => ({ ok: true, value: config }),
+        ...TEXT_COMMANDS,
+      )
+    })
+
+    it('with the json switch an unknown option is JSON on stderr with its kind and message', () => {
+      expect(terminal.state().output).toStrictEqual([
+        { stream: 'stderr', text: '{"error":{"kind":"unknown-option","message":"the option --all is unknown"}}\n' },
+      ])
+    })
+
+    it('with the json switch an unknown option exits 64', () => {
+      expect(process.state().exitCodes).toStrictEqual([64])
+    })
+  })
+
+  describe('the json switch after the words of a command with a missing argument', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...TEXT, argv: ['calls', 'get', '--json'] },
+        config => ({ ok: true, value: config }),
+        ...CALLS_COMMANDS,
+      )
+    })
+
+    it('with the json switch after the command words a missing argument is JSON on stderr', () => {
+      expect(terminal.state().output).toStrictEqual([
+        { stream: 'stderr', text: '{"error":{"kind":"missing-argument","message":"the argument <id> is missing"}}\n' },
+      ])
+    })
+  })
+
+  describe('an unknown command with the json switch', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...TEXT, argv: ['numbers', 'delete', '--json'] },
+        config => ({ ok: true, value: config }),
+        ...TEXT_COMMANDS,
+      )
+    })
+
+    it('with the json switch an unknown command is JSON on stderr', () => {
+      expect(terminal.state().output).toStrictEqual([
+        { stream: 'stderr', text: '{"error":{"kind":"unknown-command","message":"no command matches \'numbers delete\'"}}\n' },
+      ])
+    })
+  })
+
+  describe('no command with the json switch', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...TEXT, argv: ['--json'] },
+        config => ({ ok: true, value: config }),
+        ...TEXT_COMMANDS,
+      )
+    })
+
+    it('with the json switch an argv with no command is JSON on stderr', () => {
+      expect(terminal.state().output).toStrictEqual([
+        { stream: 'stderr', text: '{"error":{"kind":"missing-command","message":"no command is given"}}\n' },
+      ])
+    })
+
+    it('with the json switch an argv with no command exits 64', () => {
+      expect(process.state().exitCodes).toStrictEqual([64])
+    })
+  })
+
+  describe('a missing global option with the json switch', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...TEXT, argv: ['calls', 'list', '--json'], env: {} },
+        config => ({ ok: true, value: config }),
+        ...TEXT_COMMANDS,
+      )
+    })
+
+    it('with the json switch a missing global option is JSON on stderr', () => {
+      expect(terminal.state().output).toStrictEqual([
+        {
+          stream: 'stderr',
+          text: '{"error":{"kind":"missing-global-option","message":"the global option --account is missing: pass --account or set CALLS_ACCOUNT"}}\n',
+        },
+      ])
+    })
+  })
+
+  describe('a config the sdk refuses with the json switch', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...TEXT, argv: ['calls', 'list', '--json'] },
+        () => ({ ok: false, error: { kind: 'bad-account', message: 'the account cannot be used', token: 'secret' } }),
+        ...TEXT_COMMANDS,
+      )
+    })
+
+    it('with the json switch a config the sdk refuses is JSON with the kind of the sdk', () => {
+      expect(terminal.state().output).toStrictEqual([
+        { stream: 'stderr', text: '{"error":{"kind":"bad-account","message":"the account cannot be used"}}\n' },
+      ])
+    })
+  })
+
+  describe('an operation that rejects with the json switch', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...TEXT, argv: ['calls', 'crash', '--json'] },
+        config => ({ ok: true, value: config }),
+        ...CALLS_COMMANDS,
+      )
+    })
+
+    it('with the json switch an operation that rejects is JSON with the kind defect', () => {
+      expect(terminal.state().output).toStrictEqual([
+        { stream: 'stderr', text: '{"error":{"kind":"defect","message":"the command stopped on an unexpected error"}}\n' },
+      ])
+    })
+
+    it('with the json switch an operation that rejects exits 1', () => {
+      expect(process.state().exitCodes).toStrictEqual([1])
+    })
+  })
+
+  describe('a result that is not JSON with the json switch', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...TEXT, argv: ['calls', 'endless', '--json'] },
+        config => ({ ok: true, value: config }),
+        ...TEXT_COMMANDS,
+      )
+    })
+
+    it('with the json switch a result that is not JSON is JSON with the kind not-json', () => {
+      expect(terminal.state().output).toStrictEqual([
+        { stream: 'stderr', text: '{"error":{"kind":"not-json","message":"the result cannot be written as JSON"}}\n' },
+      ])
+    })
+  })
+
+  describe('the json switch after a double dash', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...TEXT, argv: ['calls', 'list', '--', '--json'] },
+        config => ({ ok: true, value: config }),
+        ...TEXT_COMMANDS,
+      )
+    })
+
+    it('the json switch after a double dash leaves usage errors as text', () => {
+      expect(terminal.state().output).toStrictEqual([{ stream: 'stderr', text: "the argument '--json' is unexpected\n" }])
     })
   })
 })
