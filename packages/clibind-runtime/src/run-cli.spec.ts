@@ -3025,8 +3025,8 @@ describe('an interrupt that waits while a stream is printed without a pause', ()
     await running
   })
 
-  it('an interrupt during a stream without a pause stops it after 50 ms and at most 8 more items', () => {
-    expect(terminal.state().output).toHaveLength(10)
+  it('an interrupt during a stream without a pause stops it at the first item after 50 ms', () => {
+    expect(terminal.state().output).toMatchObject([{ text: 'slow\n' }, { text: 'quick\n' }])
   })
 
   it('an interrupt during a stream without a pause ends the process by the signal', () => {
@@ -3091,6 +3091,36 @@ describe('a stream that takes 49 ms', () => {
 
   it('a stream that takes less than 50 ms waits only 2 ms at its end', () => {
     expect(steady.state().monotonic).toBe(51)
+  })
+})
+
+const resumed = createMemoryClock({ now: 0, monotonic: 0, pending: [] })
+
+describe('a stream whose items come at once after 50 ms', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    feed = new TransformStream()
+    const writer = feed.writable.getWriter()
+    const running = createCliRunner({ ports: { terminal, process, files, clock: resumed } }).runCli(
+      { ...INPUT, argv: ['pour'] },
+      OPEN_MILL_DATA,
+      (_config, _report, stopSignal) => {
+        stopSignal()
+        return { ok: true, value: { ...MILL, pour: feed.readable.values.bind(feed.readable) } }
+      },
+    )
+    await TURNS.reduce(async turn => turn, DONE)
+    resumed.advance(durationOf('50'))
+    void writer.write({ ok: true, value: 'one' })
+    void writer.write({ ok: true, value: 'two' })
+    void writer.write({ ok: true, value: 'three' })
+    void writer.close()
+    await running
+  })
+
+  it('the 50 ms until the next turn count from the last turn', () => {
+    expect(resumed.state().monotonic).toBe(53)
   })
 })
 

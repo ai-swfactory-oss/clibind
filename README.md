@@ -245,14 +245,14 @@ On Ctrl-C (SIGINT) or SIGTERM while a command runs, the runtime:
 3. closes the SDK, for at most 5 seconds;
 4. ends the process by the signal, so a shell sees 130 for SIGINT and 143 for SIGTERM.
 
-After the signal, no result, failure or further item of a stream is printed. What was already printed stays, so a long result can end in the middle. When `create` does not call the function, the runtime does not wait for the command. When the file has no `close` either, a signal ends the process at once. It also does during `--help`, a usage error and `create`.
+After the signal, no result, failure or further item of a stream is printed. What was already printed stays, so a long result or a long item of a stream can end in the middle. A `json-stream` can then end with half a line. When `create` does not call the function, the runtime does not wait for the command. When the file has no `close` either, a signal ends the process at once. It also does during `--help`, a usage error and `create`.
 
-A second Ctrl-C, 50 ms or more after the first signal, ends the process at once. A SIGTERM that comes after the first signal is ignored, because the CLI is already stopping. A signal that comes after the result was printed changes nothing, but a second Ctrl-C then also ends the process at once.
+A second Ctrl-C, 50 ms or more after the first signal, ends the process at once. A SIGTERM that comes after the first signal is ignored, because the CLI is already stopping. For a few milliseconds after the result was printed, a signal still ends the process by the signal. A later one changes nothing, but a second Ctrl-C then also ends the process at once.
 
 - `exit` handlers do not run, because the process ends by the signal.
 - The operation that `close` names must not use the aborted signal for its own work.
 - The runtime looks for a signal while it prints, about every 50 ms. Code of the SDK that keeps the process busy without a pause is not interrupted: the signal is handled when that code returns or pauses. When it never does, only SIGKILL stops it.
-- A listener of the `AbortSignal` that throws ends the process with the error of Node and exit code 1, and the SDK is not closed.
+- A listener of the `AbortSignal` that throws ends the process with the error of Node and exit code 1, and the SDK may not be closed.
 - Output that was already written is delivered first. When nobody reads it, the process waits, and further signals are needed to end it. Code after `await runCli(...)` can then still run after a second Ctrl-C.
 - `pnpm exec` gives the terminal back at once after a Ctrl-C, while the CLI still stops.
 

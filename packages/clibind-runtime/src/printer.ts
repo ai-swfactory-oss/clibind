@@ -32,6 +32,6 @@ export const createPrinter = (terminal: Terminal, turns: Turns, isInterrupted: (
   }
   return {
     print: (stream, text) =>
-      text.length > PIECE_LENGTH || turns.isDueAtItem() || isInterrupted() ? printPieces(stream, text) : terminal.write(stream, text),
+      text.length > PIECE_LENGTH || turns.isDue() || isInterrupted() ? printPieces(stream, text) : terminal.write(stream, text),
   }
 }
