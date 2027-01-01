@@ -47,10 +47,18 @@ const text = z.string().min(1)
 
 export const flag = z.string().regex(FLAG)
 
-const variables = z
-  .string()
-  .regex(ENV)
-  .transform((name): readonly string[] => [name])
+const variable = z.string().regex(ENV)
+
+const variables = z.union(
+  [
+    variable.transform((name): readonly string[] => [name]),
+    z
+      .array(variable)
+      .min(1)
+      .refine(names => new Set(names).size === names.length, 'Each variable is named once'),
+  ],
+  'This is not the name of an environment variable, nor a list of names',
+)
 
 const placed = {
   description: text,

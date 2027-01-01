@@ -120,6 +120,13 @@ describe('the json switch', () => {
     })
   })
 
+  it('a second flag of the command with its value after an equals sign is left to the command', () => {
+    expect(readJsonSwitch(CALLS, '--json', ['view', '--json=id,title'])).toStrictEqual({
+      printing: 'declared',
+      words: ['view', '--json=id,title'],
+    })
+  })
+
   it('a negation of a switch of the command is a flag of the command', () => {
     expect(readJsonSwitch(CALLS, '--json', ['watch', '--json'])).toStrictEqual({ printing: 'declared', words: ['watch', '--json'] })
   })

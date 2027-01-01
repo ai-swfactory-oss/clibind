@@ -243,6 +243,52 @@ describe('a setting that is read only from the environment', () => {
   })
 })
 
+const SEVERAL: GlobalInputs = {
+  limit: {
+    kind: 'option',
+    flag: '--limit',
+    aliases: [],
+    env: ['CALLS_LIMIT', 'LIMIT'],
+    type: 'number',
+    presence: { kind: 'required' },
+  },
+}
+
+const SEVERAL_SWITCH: GlobalInputs = {
+  color: {
+    kind: 'switch',
+    flag: '--color',
+    aliases: [],
+    env: ['CALLS_COLOR', 'COLOR'],
+    default: false,
+    negation: { kind: 'none' },
+  },
+}
+
+describe('a global that names several variables', () => {
+  it('a global option is read from the first of its variables that is not blank', () => {
+    expect(readGlobals(SEVERAL, [], { CALLS_LIMIT: '', LIMIT: '5' })).toStrictEqual({ config: { ok: true, value: { limit: 5 } }, rest: [] })
+  })
+
+  it('a global option prefers the first of its variables', () => {
+    expect(readGlobals(SEVERAL, [], { LIMIT: '5', CALLS_LIMIT: '7' })).toStrictEqual({
+      config: { ok: true, value: { limit: 7 } },
+      rest: [],
+    })
+  })
+
+  it('a wrong value is refused naming the variable it came from', () => {
+    expect(readGlobals(SEVERAL, [], { LIMIT: 'many' })).toStrictEqual({
+      config: { ok: false, error: { kind: 'mistyped-variable', env: 'LIMIT', type: 'number' } },
+      rest: [],
+    })
+  })
+
+  it('a global switch is read from the second variable when the first is not set', () => {
+    expect(readGlobals(SEVERAL_SWITCH, [], { COLOR: 'true' })).toStrictEqual({ config: { ok: true, value: { color: true } }, rest: [] })
+  })
+})
+
 const SHORT: GlobalInputs = {
   region: {
     kind: 'option',

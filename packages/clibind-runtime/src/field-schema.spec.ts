@@ -121,6 +121,34 @@ describe('an input of a CLI file', () => {
     })
   })
 
+  it('several variables are kept in order', () => {
+    expect(readField(['input', 'day'], { string: { flag: '--day', env: ['LOG_DAY', 'DAY'], description: 'A day.' } })).toMatchObject({
+      items: [{ env: ['LOG_DAY', 'DAY'] }],
+      issues: [],
+    })
+  })
+
+  it('an empty list of variables is refused naming its place', () => {
+    expect(readField(['input', 'day'], { string: { flag: '--day', env: [], description: 'A day.' } })).toMatchObject({
+      items: [],
+      issues: ['input.day.string.env: Too small: expected array to have >=1 items'],
+    })
+  })
+
+  it('a text that is not the name of a variable is refused naming its place', () => {
+    expect(readField(['input', 'day'], { string: { flag: '--day', env: 'LOG DAY', description: 'A day.' } })).toStrictEqual({
+      items: [],
+      issues: ['input.day.string.env: This is not the name of an environment variable, nor a list of names'],
+    })
+  })
+
+  it('a variable named twice is refused naming its place', () => {
+    expect(readField(['input', 'day'], { string: { flag: '--day', env: ['DAY', 'DAY'], description: 'A day.' } })).toStrictEqual({
+      items: [],
+      issues: ['input.day.string.env: Each variable is named once'],
+    })
+  })
+
   it('a list of strings may be left out', () => {
     expect(readField(['input', 'day'], { strings: { flag: '--day', description: 'Days.' } })).toStrictEqual({
       items: [
