@@ -34,15 +34,17 @@ export type OptionInput = TypedInput & Flagged & { readonly kind: 'option' }
 
 export type RepeatedOptionInput = ListInput & Flagged & { readonly kind: 'repeated-option' }
 
+export type RepeatedPositionalInput = ListInput & { readonly kind: 'repeated-positional' }
+
 export interface SwitchInput extends Switch {
   readonly kind: 'switch'
 }
 
-export type CommandInput = PositionalInput | OptionInput | RepeatedOptionInput | SwitchInput
+export type CommandInput = PositionalInput | RepeatedPositionalInput | OptionInput | RepeatedOptionInput | SwitchInput
 
 export type CommandInputs = Readonly<Record<string, CommandInput>>
 
-export type InputValueOf<A extends CommandInput> = A extends RepeatedOptionInput
+export type InputValueOf<A extends CommandInput> = A extends RepeatedOptionInput | RepeatedPositionalInput
   ? readonly ValueOfType<A['type']>[]
   : A extends TypedInput
     ? TypedValueOf<A>
@@ -84,6 +86,7 @@ const isValueOf = (input: CommandInput, value: InputValue): boolean => {
     case 'switch':
       return typeof value === 'boolean'
     case 'repeated-option':
+    case 'repeated-positional':
       return isTypedList(input, value)
     case 'positional':
     case 'option':
@@ -152,10 +155,17 @@ const readOption = (input: OptionInput, texts: readonly string[]): Result<TypedV
     ? err({ kind: 'option-given-twice', flag: input.flag })
     : mapErr(optionError(input.flag))(typedValueOf(input, firstOf(texts)))
 
-const readInput = (name: string, input: CommandInput, argument: Found<string>, read: ReadWords): Result<InputValue, CommandUsageError> => {
+const readInput = (
+  name: string,
+  input: CommandInput,
+  remaining: readonly string[],
+  read: ReadWords,
+): Result<InputValue, CommandUsageError> => {
   switch (input.kind) {
     case 'positional':
-      return mapErr(argumentError(name))(typedValueOf(input, argument))
+      return mapErr(argumentError(name))(typedValueOf(input, firstOf(remaining)))
+    case 'repeated-positional':
+      return mapErr(argumentError(name))(typedListOf(input, remaining))
     case 'option':
       return readOption(input, textsOf(input.flag, read.options))
     case 'repeated-option':
@@ -167,17 +177,20 @@ const readInput = (name: string, input: CommandInput, argument: Found<string>, r
   }
 }
 
+const isPositional = ({ kind }: CommandInput): boolean => kind === 'positional' || kind === 'repeated-positional'
+
 export const readInputs = <I extends CommandInputs>(inputs: I, words: readonly string[]): Result<InputValues<I>, CommandUsageError> => {
   const read = readWords(inputs, words)
   if (!read.ok) return read
   const { positionals } = read.value
-  const names = Object.entries(inputs).flatMap(([name, input]) => (input.kind === 'positional' ? [name] : []))
-  const extra = positionals.slice(names.length)
+  const names = Object.entries(inputs).flatMap(([name, input]) => (isPositional(input) ? [name] : []))
+  const takesRest = Object.values(inputs).some(input => input.kind === 'repeated-positional')
+  const extra = takesRest ? [] : positionals.slice(names.length)
   if (extra.length > 0) return err({ kind: 'unexpected-arguments', words: extra })
   const values: Record<string, InputValue> = {}
   for (const [name, input] of Object.entries(inputs)) {
-    const argument = firstOf(positionals.filter((_, index) => index === names.indexOf(name)))
-    const value = readInput(name, input, argument, read.value)
+    const remaining = positionals.filter((_, index) => index >= names.indexOf(name))
+    const value = readInput(name, input, remaining, read.value)
     if (!value.ok) return value
     values[name] = value.value
   }

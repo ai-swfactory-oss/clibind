@@ -75,6 +75,27 @@ describe('the argv of an operation', () => {
     ).toStrictEqual({ ok: true, value: ['log', '--format=%H', '--author', 'ana', '--author', '-rui'] })
   })
 
+  it('holds each value of a list with a position', () => {
+    expect(
+      toolArgsOf(
+        {
+          ...LOG,
+          input: [
+            {
+              kind: 'repeated-positional',
+              type: 'string',
+              presence: { kind: 'required' },
+              field: ['paths'],
+              description: 'Which files.',
+              hidden: false,
+            },
+          ],
+        },
+        { paths: ['src', 'docs'] },
+      ),
+    ).toStrictEqual({ ok: true, value: ['log', '--format=%H', 'src', 'docs'] })
+  })
+
   it('leaves out an absent option and a switch that is off, and holds the negation of a switch that has one', () => {
     expect(toolArgsOf(LOG, { path: 'src', limit: { kind: 'absent' }, merges: false, all: false })).toStrictEqual({
       ok: true,
@@ -88,6 +109,30 @@ describe('an input that does not fit its operation is refused', () => {
     expect(toolArgsOf(LOG, { path: '--output=x', limit: { kind: 'absent' }, merges: false, all: false })).toStrictEqual({
       ok: false,
       error: { kind: 'invalid-input', message: 'the input path starts with a dash, so it would be read as an option' },
+    })
+  })
+
+  it('a value of a list with a position that starts with a dash', () => {
+    expect(
+      toolArgsOf(
+        {
+          ...LOG,
+          input: [
+            {
+              kind: 'repeated-positional',
+              type: 'string',
+              presence: { kind: 'required' },
+              field: ['paths'],
+              description: 'Which files.',
+              hidden: false,
+            },
+          ],
+        },
+        { paths: ['src', '-x'] },
+      ),
+    ).toStrictEqual({
+      ok: false,
+      error: { kind: 'invalid-input', message: 'the input paths starts with a dash, so it would be read as an option' },
     })
   })
 

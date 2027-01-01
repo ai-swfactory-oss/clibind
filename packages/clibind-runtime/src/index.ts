@@ -13,6 +13,7 @@ export type {
   OptionInput,
   PositionalInput,
   RepeatedOptionInput,
+  RepeatedPositionalInput,
   SwitchInput,
 } from './command'
 export { createTool, type ToolOptions, type ToolPorts, type ToolProgram } from './create-tool'

@@ -286,3 +286,48 @@ describe('an option that may not be repeated', () => {
     })
   })
 })
+
+const FILES: CommandInputs = {
+  target: { kind: 'positional', type: 'string', presence: { kind: 'required' } },
+  files: { kind: 'repeated-positional', type: 'string', presence: { kind: 'optional' } },
+}
+
+const REQUIRED_FILES: CommandInputs = {
+  files: { kind: 'repeated-positional', type: 'string', presence: { kind: 'required' } },
+}
+
+const KINDS: CommandInputs = {
+  kinds: { kind: 'repeated-positional', type: { kind: 'choice', values: ['open', 'closed'] }, presence: { kind: 'optional' } },
+}
+
+describe('a positional that takes the remaining words', () => {
+  it('passes every remaining word in order', () => {
+    expect(readInputs(FILES, ['out', 'b', 'a', 'b'])).toStrictEqual({ ok: true, value: { target: 'out', files: ['b', 'a', 'b'] } })
+  })
+
+  it('passes an empty list when no word remains', () => {
+    expect(readInputs(FILES, ['out'])).toStrictEqual({ ok: true, value: { target: 'out', files: [] } })
+  })
+
+  it('is refused naming it when it is required and no word remains', () => {
+    expect(readInputs(REQUIRED_FILES, [])).toStrictEqual({ ok: false, error: { kind: 'missing-argument', name: 'files' } })
+  })
+
+  it('refuses the one word that is not in its choice', () => {
+    expect(readInputs(KINDS, ['open', 'held', 'closed'])).toStrictEqual({
+      ok: false,
+      error: { kind: 'unlisted-argument', name: 'kinds', values: ['open', 'closed'], text: 'held' },
+    })
+  })
+
+  it('takes words that start with a dash and a second double dash after a double dash', () => {
+    expect(readInputs(REQUIRED_FILES, ['run', '--', '-v', '--', '--opencli'])).toStrictEqual({
+      ok: true,
+      value: { files: ['run', '-v', '--', '--opencli'] },
+    })
+  })
+
+  it('refuses an unknown option before a double dash', () => {
+    expect(readInputs(REQUIRED_FILES, ['run', '-v'])).toStrictEqual({ ok: false, error: { kind: 'unknown-option', flag: '-v' } })
+  })
+})

@@ -730,4 +730,33 @@ describe('the OpenCLI document of a CLI', () => {
       },
     })
   })
+
+  it('a positional that takes the remaining words is marked as repeatable', () => {
+    expect(
+      openCliOf({
+        ...CALLS,
+        commands: [
+          {
+            ...LIST,
+            input: [
+              {
+                kind: 'repeated-positional',
+                field: ['files'],
+                type: 'string',
+                presence: { kind: 'optional' },
+                description: 'The files.',
+                hidden: false,
+              },
+            ],
+          },
+        ],
+      }),
+    ).toMatchObject({
+      command: {
+        commands: [
+          { commands: [{ options: [], arguments: [{ name: 'files', required: false, metadata: [{ name: 'repeatable', value: true }] }] }] },
+        ],
+      },
+    })
+  })
 })

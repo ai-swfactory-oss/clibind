@@ -208,6 +208,67 @@ const NOTES: OpenCliTemplate = {
   },
 }
 
+const WITH_LISTS: OpenCliTemplate = {
+  ...NOTES,
+  command: {
+    ...NOTES.command,
+    commands: [
+      {
+        name: 'drop',
+        description: 'Drops notes.',
+        hidden: false,
+        options: [],
+        arguments: [
+          {
+            name: 'ids',
+            description: 'The notes.',
+            hidden: false,
+            required: true,
+            acceptedValues: [],
+            metadata: [{ name: 'repeatable', value: true }],
+          },
+        ],
+        commands: [],
+        exitCodes: [],
+      },
+      {
+        name: 'show',
+        description: 'Shows notes.',
+        hidden: false,
+        options: [],
+        arguments: [
+          {
+            name: 'kinds',
+            description: 'The kinds.',
+            hidden: false,
+            required: false,
+            acceptedValues: ['new', 'old'],
+            metadata: [{ name: 'repeatable', value: true }],
+          },
+        ],
+        commands: [],
+        exitCodes: [],
+      },
+    ],
+  },
+}
+
+const DROP_HELP = `Usage: notes drop [options] <ids...>
+
+Drops notes.
+
+Arguments:
+  ids...  The notes.
+`
+
+const SHOW_HELP = `Usage: notes show [options] [kinds...]
+
+Shows notes.
+
+Arguments:
+  [kinds...]  The kinds. One of: new, old.
+`
+
 const WITH_HIDDEN: OpenCliTemplate = {
   opencli: '0.1',
   info: { title: 'store' },
@@ -535,6 +596,14 @@ describe('help', () => {
 
   it('a description with an empty line keeps it empty and puts the default after the last line', () => {
     expect(helpText(NOTES, ['add', '--help'])).toContain(ARGUMENTS_AND_OPTIONS)
+  })
+
+  it('--help shows a positional that takes the remaining words with three dots', () => {
+    expect(helpText(WITH_LISTS, ['drop', '--help'])).toContain(DROP_HELP)
+  })
+
+  it('--help shows a positional that takes the remaining words and may be left out in brackets', () => {
+    expect(helpText(WITH_LISTS, ['show', '--help'])).toContain(SHOW_HELP)
   })
 
   it('--help marks an option that may be repeated with three dots', () => {

@@ -69,6 +69,21 @@ describe('the input of a command', () => {
   })
 })
 
+describe('a list', () => {
+  it('a list with a position takes the remaining words', () => {
+    expect(readInput(['input'], { files: { strings: { position: 1, description: 'The files.', required: true } } })).toMatchObject({
+      items: [{ input: [{ kind: 'repeated-positional', field: ['files'], description: 'The files.' }] }],
+      issues: [],
+    })
+  })
+
+  it('a list with a flag and a position is refused', () => {
+    expect(readInput(['input'], { files: { strings: { flag: '--file', position: 1, description: 'The files.' } } })).toMatchObject({
+      issues: ['input.files: An input has either a flag or a position'],
+    })
+  })
+})
+
 describe('the globals of a CLI', () => {
   it('one with a flag is an option or a switch, and one with only a variable is a setting', () => {
     expect(
