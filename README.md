@@ -2,6 +2,41 @@
 
 clibind binds a command line to an existing TypeScript SDK's typed operations, the way OpenAPI binds an HTTP API to code. A CLI is described by a JSON file: which command calls which operation, with which flags, output form and exit codes. The SDK stays unaware of the CLI, and no code is generated.
 
+## Install
+
+A CLI needs a `package.json` with its name and version, which `--version` prints:
+
+```json
+{ "name": "calls", "version": "1.0.0", "type": "module" }
+```
+
+The packages come from GitHub Packages, which asks for a token also for a public package. The token is a personal access token (classic) with the scope `read:packages`. Keep it in a variable, here `GITHUB_TOKEN`, and name only the variable in the `.npmrc` beside the `package.json`:
+
+```ini
+@ai-swfactory-oss:registry=https://npm.pkg.github.com
+//npm.pkg.github.com/:_authToken=${GITHUB_TOKEN}
+```
+
+Install the runtime, and let npm show the versions of the packages that it depends on:
+
+```sh
+npm install @ai-swfactory-oss/clibind-runtime
+npm view @ai-swfactory-oss/clibind-runtime dependencies
+```
+
+Then install the ports and `fp`, which has the `Result` that an operation returns, each with the version shown in place of `<version>`:
+
+```sh
+npm install --save-exact @ai-swfactory-oss/clock@<version> @ai-swfactory-oss/files@<version> @ai-swfactory-oss/fp@<version> @ai-swfactory-oss/process@<version> @ai-swfactory-oss/terminal@<version>
+npm install --save-dev typescript @types/node
+```
+
+Do the same after each update of the runtime. An old `files` or `process` can pass npm and `tsc` without a warning, and the CLI is then slow or answers a signal late.
+
+## A first example
+
+This file, `cli.json`, describes a CLI with one command:
+
 ```json
 {
   "name": "calls",
@@ -193,7 +228,7 @@ import { createNodeOwnProcess } from '@ai-swfactory-oss/process/node'
 import { createNodeTerminal } from '@ai-swfactory-oss/terminal/node'
 
 import data from './cli.json' with { type: 'json' }
-import { createCalls } from './sdk'
+import { createCalls } from './sdk.ts'
 
 const ports = {
   clock: createStandardClock(),
@@ -214,6 +249,26 @@ await createCliRunner({ ports }).runCli(
   config => createCalls(config),
 )
 ```
+
+With Node 24, `node cli.ts` runs this as it stands. `tsc` checks it with this `tsconfig.json`:
+
+```json
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "nodenext",
+    "strict": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "resolveJsonModule": true,
+    "types": ["node"]
+  },
+  "include": ["*.ts"]
+}
+```
+
+Node runs no TypeScript below `node_modules`, so a CLI that others install is compiled or bundled to JavaScript first. `packageName` is the `name` in the `package.json` of the CLI.
 
 `isTTY` is `undefined` when the stream is not a terminal, and the runtime takes that as no terminal.
 
@@ -404,7 +459,7 @@ The files a run changes are not part of the result.
 
 ## Moving from 10.0.0
 
-- **The process port of `createCliRunner` and `createClibindRuntime`:** it must be that of `@ai-swfactory-oss/process` 13.0.0 or later, which answers a signal at once. Install 14.0.1, so that the CLI has only one copy of `@ai-swfactory-oss/files`.
+- **The process port of `createCliRunner` and `createClibindRuntime`:** it must be that of `@ai-swfactory-oss/process` 13.0.0 or later, which answers a signal at once. Install 14.0.1, so that the CLI has only one copy of `@ai-swfactory-oss/files`. With 12.0.0, `tsc` gives no warning.
 - **The files port of both:** it must be that of `@ai-swfactory-oss/files` 8.0.2 or later. With 8.0.1, `--version` and `--opencli` open every folder beside a `package.json`, so they are slow in a large one and can fail on one that cannot be read. `tsc` gives no warning, because the types are the same.
 - **The clock port of both:** it must be that of `@ai-swfactory-oss/clock` 6.0.0. With 5.0.0, `tsc` refuses `cli.ts`.
 - **Ctrl-C and SIGTERM:** a CLI with a `close`, or whose `create` asks for the stop signal, stops as [Stopping on Ctrl-C](#stopping-on-ctrl-c) says. Before, a signal ended it at once.
