@@ -76,7 +76,7 @@ export const helpText = (template: OpenCliTemplate, words: readonly string[]): s
     root.name,
     ...(globals.length > 0 ? ['[global options]'] : []),
     ...path.slice(1),
-    ...(commands.length > 0 ? [isRoot && rootExits.length > 0 ? '[command]' : '<command>'] : []),
+    ...(commands.length > 0 ? [exitCodes.length > 0 ? '[command]' : '<command>'] : []),
     '[options]',
     ...positionals.map(argument => (argument.required ? `<${wordLabel(argument)}>` : `[${wordLabel(argument)}]`)),
   ]

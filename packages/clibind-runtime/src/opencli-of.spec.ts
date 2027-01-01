@@ -927,6 +927,26 @@ describe('the OpenCLI document of a CLI', () => {
     })
   })
 
+  it('a command that runs and has commands under it has exit codes, and a group has none', () => {
+    expect(
+      openCliOf({
+        ...CALLS,
+        commands: [
+          { ...LIST, words: ['log'] },
+          { ...LIST, words: ['log', 'clear'] },
+          { ...LIST, words: ['calls', 'list'] },
+        ],
+      }),
+    ).toMatchObject({
+      command: {
+        commands: [
+          { name: 'log', commands: [{ name: 'clear' }], exitCodes: [{ code: 0 }, { code: 1 }, { code: 3 }, { code: 64 }, { code: 141 }] },
+          { name: 'calls', commands: [{ name: 'list' }], exitCodes: [] },
+        ],
+      },
+    })
+  })
+
   it('a setting with two variables has the name of the first and describes the second', () => {
     expect(
       openCliOf({

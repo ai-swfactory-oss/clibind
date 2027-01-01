@@ -771,14 +771,45 @@ describe('help', () => {
                 commands: [
                   { name: 'clear', description: 'Clears the log.', hidden: false, options: [], arguments: [], commands: [], exitCodes: [] },
                 ],
-                exitCodes: [],
+                exitCodes: [{ code: 0, description: 'success' }],
               },
             ],
           },
         },
         ['log', '--all', 'clear', '--help'],
       ),
-    ).toContain('Usage: tool [global options] log <command> [options]\n')
+    ).toContain('Usage: tool [global options] log [command] [options]\n')
+  })
+
+  it('the usage line shows the command as optional when the command above it runs by itself', () => {
+    expect(
+      helpText(
+        {
+          ...WITH_JSON,
+          command: {
+            ...WITH_JSON.command,
+            commands: [
+              {
+                name: 'log',
+                description: 'Prints the log.',
+                hidden: false,
+                options: [],
+                arguments: [],
+                commands: [
+                  { name: 'clear', description: 'Clears the log.', hidden: false, options: [], arguments: [], commands: [], exitCodes: [] },
+                ],
+                exitCodes: [{ code: 0, description: 'success' }],
+              },
+            ],
+          },
+        },
+        ['log', '--help'],
+      ),
+    ).toContain('Usage: tool [global options] log [command] [options]\n')
+  })
+
+  it('the usage line shows the command as required when the command above it is a group', () => {
+    expect(helpText(OPENCLI, ['calls', '--help'])).toContain('Usage: calls [global options] calls <command> [options]\n')
   })
 
   it('a flag of the runtime before the command words leaves the command its help', () => {
