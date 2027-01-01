@@ -29,7 +29,9 @@ interface ExitMeaning {
 const RUNTIME_EXITS: readonly ExitMeaning[] = [
   { code: 0, meaning: 'success' },
   { code: 1, meaning: 'failed' },
+  { code: 130, meaning: 'interrupted' },
   { code: 141, meaning: 'broken-pipe' },
+  { code: 143, meaning: 'terminated' },
 ]
 
 const UNMATCHED: ExitMeaning = { code: 64, meaning: 'usage' }

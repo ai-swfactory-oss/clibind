@@ -13,7 +13,7 @@ const RUNNING = {
   interrupts: [],
 } as const
 
-const clock = createMemoryClock({ now: 0, monotonic: 0 })
+const clock = createMemoryClock({ now: 0, monotonic: 0, pending: [] })
 
 describe('the published clibind-runtime entry', () => {
   it('the published clibind-runtime entry exports createClibindRuntime', () => {

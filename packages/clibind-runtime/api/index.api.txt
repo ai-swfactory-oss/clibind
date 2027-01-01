@@ -6,7 +6,7 @@ ChoiceType: interface ChoiceType { readonly kind: 'choice'; readonly values: rea
 CliData: interface CliData { readonly name: string; readonly description: string; readonly globals: readonly GlobalData[]; readonly jsonSwitch: GivenOrAbsent<JsonSwitch>; readonly groups: Readonly<Record<string, string>>; readonly close: GivenOrAbsent<readonly string[]>; readonly commands: readonly CommandData[]; }
 CliInput: interface CliInput { readonly argv: readonly string[]; readonly env: Env; readonly stdinIsTerminal: boolean | undefined; readonly stdoutIsTerminal: boolean | undefined; readonly versionFrom: OwnVersionRequest; }
 CliOutput: interface CliOutput { readonly stdout: string; readonly exitCode: number; }
-CliRunner: interface CliRunner { readonly runCli: <const D extends FileObject, Sdk, F extends CommandFailure>(input: CliInput, data: D & Checked<D, Sdk>, create: (config: ConfigFrom<D>, report: Report) => Result<Sdk, F>) => Promise<void>; }
+CliRunner: interface CliRunner { readonly runCli: <const D extends FileObject, Sdk, F extends CommandFailure>(input: CliInput, data: D & Checked<D, Sdk>, create: (config: ConfigFrom<D>, report: Report, stopSignal: StopSignal) => Result<Sdk, F>) => Promise<void>; }
 ClibindRuntime: interface ClibindRuntime { readonly main: <const G extends GlobalInputs, Sdk, F extends CommandFailure>(input: MainInput<G>, createSdk: CreateSdk<G, Sdk, F>, ...commands: readonly CommandArgument<Sdk>[]) => Promise<void>; }
 ClibindRuntimeOptions: interface ClibindRuntimeOptions { readonly ports: ClibindRuntimePorts; }
 ClibindRuntimePorts: interface ClibindRuntimePorts { readonly terminal: Terminal; readonly process: OwnProcess; readonly files: Files; readonly clock: Clock; }
@@ -23,7 +23,7 @@ CommandUsageError: type CommandUsageError = VariableUsageError | { readonly flag
 ConfigFrom: type ConfigFrom<D> = D extends { readonly globals: infer G; } ? ValueOf<G> : object;
 ConfigOf: type ConfigOf<G extends GlobalInputs> = { readonly [K in keyof G]: GlobalValueOf<G[K]>; };
 ConstantData: interface ConstantData { readonly field: readonly string[]; readonly value: DataValue; }
-CreateSdk: type CreateSdk<G extends GlobalInputs, Sdk, F extends CommandFailure> = (config: ConfigOf<G>, report: Report) => Result<Sdk, F>;
+CreateSdk: type CreateSdk<G extends GlobalInputs, Sdk, F extends CommandFailure> = (config: ConfigOf<G>, report: Report, stopSignal: StopSignal) => Result<Sdk, F>;
 DataObject: interface DataObject { readonly [name: string]: DataValue; }
 DataValue: type DataValue = string | number | boolean | null | readonly DataValue[] | DataObject;
 DefineCommand: type DefineCommand<Sdk> = <const I extends CommandInputs, T, F extends CommandFailure>(definition: CommandDefinition<I, T, F>, run: (sdk: Sdk, input: InputValues<I>) => Promise<Result<T, F>>) => Command<Sdk>;
@@ -104,6 +104,7 @@ StdinInput: interface StdinInput { readonly kind: 'stdin'; readonly format: Stdi
 StdinReader: type StdinReader = { readonly flag: string; readonly kind: 'option'; } | { readonly kind: 'argument'; readonly name: string; };
 StdinValueOf: type StdinValueOf<F extends StdinFormat> = F extends 'json' ? JsonValue : string;
 StopExit: interface StopExit { readonly on: 'usage' | 'defect'; readonly code: CheckedFailureCode; }
+StopSignal: type StopSignal = () => AbortSignal;
 StreamDefinition: interface StreamDefinition<I extends CommandInputs, T, F extends CommandFailure> { readonly words: readonly string[]; readonly input: I; readonly output: StreamFormOf<T>; readonly exits: readonly CommandExit<F['kind']>[]; }
 StreamForm: type StreamForm = 'line-stream' | 'json-stream';
 StreamFormOf: type StreamFormOf<T> = unknown extends T ? StreamForm : [ T ] extends [ string ] ? StreamForm : Exclude<StreamForm, 'line-stream'>;

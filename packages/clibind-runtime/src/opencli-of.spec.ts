@@ -81,8 +81,16 @@ describe('the OpenCLI document of a CLI', () => {
                     description: 'usage',
                   },
                   {
+                    code: 130,
+                    description: 'interrupted',
+                  },
+                  {
                     code: 141,
                     description: 'broken-pipe',
+                  },
+                  {
+                    code: 143,
+                    description: 'terminated',
                   },
                 ],
               },
@@ -116,8 +124,16 @@ describe('the OpenCLI document of a CLI', () => {
                     description: 'usage',
                   },
                   {
+                    code: 130,
+                    description: 'interrupted',
+                  },
+                  {
                     code: 141,
                     description: 'broken-pipe',
+                  },
+                  {
+                    code: 143,
+                    description: 'terminated',
                   },
                 ],
               },
@@ -143,11 +159,38 @@ describe('the OpenCLI document of a CLI', () => {
             description: 'usage',
           },
           {
+            code: 130,
+            description: 'interrupted',
+          },
+          {
             code: 141,
             description: 'broken-pipe',
           },
+          {
+            code: 143,
+            description: 'terminated',
+          },
         ],
         metadata: [],
+      },
+    })
+  })
+
+  it('every command lists the exit codes 130 and 143', () => {
+    expect(openCliOf({ ...CALLS, commands: [{ ...LIST, words: ['list'], exits: {} }] })).toMatchObject({
+      command: {
+        commands: [
+          {
+            exitCodes: [
+              { code: 0 },
+              { code: 1 },
+              { code: 64 },
+              { code: 130, description: 'interrupted' },
+              { code: 141 },
+              { code: 143, description: 'terminated' },
+            ],
+          },
+        ],
       },
     })
   })
@@ -317,8 +360,16 @@ describe('the OpenCLI document of a CLI', () => {
                     description: 'usage',
                   },
                   {
+                    code: 130,
+                    description: 'interrupted',
+                  },
+                  {
                     code: 141,
                     description: 'broken-pipe',
+                  },
+                  {
+                    code: 143,
+                    description: 'terminated',
                   },
                 ],
               },
@@ -340,8 +391,16 @@ describe('the OpenCLI document of a CLI', () => {
             description: 'usage',
           },
           {
+            code: 130,
+            description: 'interrupted',
+          },
+          {
             code: 141,
             description: 'broken-pipe',
+          },
+          {
+            code: 143,
+            description: 'terminated',
           },
         ],
         metadata: [
@@ -484,8 +543,16 @@ describe('the OpenCLI document of a CLI', () => {
                     description: 'usage',
                   },
                   {
+                    code: 130,
+                    description: 'interrupted',
+                  },
+                  {
                     code: 141,
                     description: 'broken-pipe',
+                  },
+                  {
+                    code: 143,
+                    description: 'terminated',
                   },
                 ],
               },
@@ -606,11 +673,23 @@ describe('the OpenCLI document of a CLI', () => {
               { code: 2, description: 'usage' },
               { code: 3, description: 'There are findings.' },
               { code: 4, description: 'defect' },
+              { code: 130, description: 'interrupted' },
               { code: 141, description: 'broken-pipe' },
+              { code: 143, description: 'terminated' },
             ],
           },
         ],
-        exitCodes: [{ code: 0 }, { code: 1 }, { code: 2 }, { code: 3 }, { code: 4 }, { code: 64, description: 'usage' }, { code: 141 }],
+        exitCodes: [
+          { code: 0 },
+          { code: 1 },
+          { code: 2 },
+          { code: 3 },
+          { code: 4 },
+          { code: 64, description: 'usage' },
+          { code: 130 },
+          { code: 141 },
+          { code: 143 },
+        ],
       },
     })
   })
@@ -844,7 +923,9 @@ describe('the OpenCLI document of a CLI', () => {
               { code: 2, description: 'usage' },
               { code: 3, description: 'defect' },
               { code: 7, description: 'closed' },
+              { code: 130, description: 'interrupted' },
               { code: 141, description: 'broken-pipe' },
+              { code: 143, description: 'terminated' },
             ],
           },
         ],
@@ -940,7 +1021,11 @@ describe('the OpenCLI document of a CLI', () => {
     ).toMatchObject({
       command: {
         commands: [
-          { name: 'log', commands: [{ name: 'clear' }], exitCodes: [{ code: 0 }, { code: 1 }, { code: 3 }, { code: 64 }, { code: 141 }] },
+          {
+            name: 'log',
+            commands: [{ name: 'clear' }],
+            exitCodes: [{ code: 0 }, { code: 1 }, { code: 3 }, { code: 64 }, { code: 130 }, { code: 141 }, { code: 143 }],
+          },
           { name: 'calls', commands: [{ name: 'list' }], exitCodes: [] },
         ],
       },

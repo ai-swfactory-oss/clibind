@@ -58,6 +58,10 @@ export const EXIT_USAGE = exitCodeOr(64, EXIT_FAILURE)
 
 export const EXIT_BROKEN_PIPE = exitCodeOr(141, EXIT_FAILURE)
 
+export const EXIT_INTERRUPTED = exitCodeOr(130, EXIT_FAILURE)
+
+export const EXIT_TERMINATED = exitCodeOr(143, EXIT_FAILURE)
+
 const codeOr = (exits: readonly CommandExit<string>[], otherwise: ExitCode): ExitCode => {
   const exit = firstOf(exits)
   return exit.kind === 'found' && exit.value.code.kind === 'failure-code' ? exitCodeOr(exit.value.code.failureCode, otherwise) : otherwise

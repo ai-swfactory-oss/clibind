@@ -228,6 +228,33 @@ try {
 
 The same holds for `main` of `createClibindRuntime`. It has no `close`, so there the cleanup belongs in the operations.
 
+## Stopping on Ctrl-C
+
+The third argument of `create` is a function that returns a standard `AbortSignal`. An SDK that can stop early takes that signal:
+
+```ts
+;(config, _report, stopSignal) => createCalls({ config, signal: stopSignal() })
+```
+
+On Ctrl-C (SIGINT) or SIGTERM while a command runs, the runtime:
+
+1. aborts the signal;
+2. waits at most 5 seconds for the command to stop. A command that has not stopped is left behind, with a message on stderr;
+3. closes the SDK, for at most 5 seconds;
+4. ends the process by the signal, so a shell sees 130 for SIGINT and 143 for SIGTERM.
+
+After the signal, no result, failure or further item of a stream is printed. What was already printed stays. When `create` does not call the function, the runtime does not wait for the command. When the file has no `close` either, a signal ends the process at once. It also does during `--help`, a usage error and `create`.
+
+A second Ctrl-C, 50 ms or more after the first signal, ends the process at once. A SIGTERM that comes after the first signal is ignored, because the CLI is already stopping. A signal that comes after the result was printed changes nothing, but a second Ctrl-C then also ends the process at once.
+
+- `exit` handlers do not run, because the process ends by the signal.
+- The operation that `close` names must not use the aborted signal for its own work.
+- Code that keeps the process busy without a pause is not interrupted. Only SIGKILL stops it.
+- Output that was already written is delivered first. When nobody reads it, the process waits, and further signals are needed to end it.
+- `pnpm exec` gives the terminal back at once after a Ctrl-C, while the CLI still stops.
+
+`--help` and the OpenCLI document list 130 as `interrupted` and 143 as `terminated`.
+
 ## A tool as an SDK
 
 A JSON file can also describe an existing executable, such as git. `createTool` reads it and gives one typed function for each operation, with no generated code:
@@ -272,6 +299,12 @@ if (git.ok) await git.value.log({ limit: 5, revision: 'HEAD' })
 - **The other failures** are `invalid-input`, `unreadable-output`, `not-started`, `timed-out`, `signalled` and `run-failed`, when the process port could not complete the run.
 
 The files a run changes are not part of the result.
+
+## Moving from 10.0.0
+
+- **The process port of `createCliRunner` and `createClibindRuntime`:** it must be that of `@ai-swfactory-oss/process` 12.1.0 or later, which answers a signal at once.
+- **Ctrl-C and SIGTERM:** a CLI with a `close`, or whose `create` asks for the stop signal, stops as [Stopping on Ctrl-C](#stopping-on-ctrl-c) says. Before, a signal ended it at once.
+- **Exit codes:** `--help` and the OpenCLI document also list 130 and 143.
 
 ## Moving from 9.0.0
 

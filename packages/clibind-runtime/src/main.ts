@@ -4,7 +4,7 @@ import { fromPromise, mapErr, type Result } from '@ai-swfactory-oss/fp'
 import { EXIT_FAILURE, EXIT_SUCCESS, type ExitCode, type OwnProcess } from '@ai-swfactory-oss/process'
 import type { Terminal, TerminalStream } from '@ai-swfactory-oss/terminal'
 
-import { type Closed, type CloseSdk, type Closing, createClosing } from './closing'
+import { type Closed, type CloseSdk, createClosing } from './closing'
 import { type Command, commandFor, createCommand, type DefineCommand } from './command'
 import {
   type CommandFailure,
@@ -21,13 +21,16 @@ import { firstOf, type Found } from './found'
 import { type ConfigOf, type GlobalInputs, isGlobalFlag, readGlobals } from './globals'
 import { helpText } from './help'
 import type { Env } from './input-source'
+import { createInterruption, type Interruption, type StopSignal } from './interruption'
 import { type JsonSwitch, readJsonSwitch } from './json-switch'
+import { withinLimit } from './limit'
 import { type OpenCliTemplate, openCliText } from './opencli'
 import { createOwnVersionReader, type OwnVersion, type OwnVersionRequest } from './own-version'
 import type { GivenOrAbsent } from './presence'
 import { createProgress, type Report } from './progress'
 import { readArgv } from './read-argv'
 import { isOfRootCommand } from './root-command'
+import type { ReadStdin } from './stdin'
 import { createStreamCommand, type DefineStreamCommand } from './stream-command'
 import type { CommandUsageError, UsageError } from './usage'
 
@@ -51,7 +54,11 @@ export interface MainInput<G extends GlobalInputs> {
   readonly jsonSwitch: GivenOrAbsent<JsonSwitch>
 }
 
-export type CreateSdk<G extends GlobalInputs, Sdk, F extends CommandFailure> = (config: ConfigOf<G>, report: Report) => Result<Sdk, F>
+export type CreateSdk<G extends GlobalInputs, Sdk, F extends CommandFailure> = (
+  config: ConfigOf<G>,
+  report: Report,
+  stopSignal: StopSignal,
+) => Result<Sdk, F>
 
 export type CommandArgument<Sdk> = (command: DefineCommand<Sdk>, stream: DefineStreamCommand<Sdk>) => Command<Sdk>
 
@@ -137,6 +144,27 @@ const readPrinting = ({ argv, opencli, jsonSwitch }: MainInput<GlobalInputs>): P
     ? { printing: 'declared', hasValue: false, words: argv }
     : readJsonSwitch(opencli.command, jsonSwitch.value.flag, argv)
 
+interface Stdin {
+  readonly read: ReadStdin
+  readonly isReading: () => boolean
+}
+
+const NEVER: Promise<never> = Promise.race([])
+
+const createStdin = (terminal: Terminal, isInterrupted: () => boolean): Stdin => {
+  let isReading = false
+  return {
+    read: async () => {
+      isReading = true
+      const text = await terminal.readAll()
+      if (isInterrupted()) return NEVER
+      isReading = false
+      return text
+    },
+    isReading: () => isReading,
+  }
+}
+
 const run = async <G extends GlobalInputs, Sdk, F extends CommandFailure>(
   { files, terminal }: ClibindRuntimePorts,
   input: MainInput<G>,
@@ -144,12 +172,14 @@ const run = async <G extends GlobalInputs, Sdk, F extends CommandFailure>(
   createSdk: CreateSdk<G, Sdk, F>,
   commands: readonly CommandArgument<Sdk>[],
   report: Report,
-  closing: Closing<Sdk>,
+  interruption: Interruption,
+  stdin: Stdin,
+  opened: (sdk: Sdk, defectExit: ExitCode) => void,
 ): Promise<Ending> => {
   const answered = await runtimeEnding(files, words, input.versionFrom, input.opencli)
   if (answered.kind === 'found') return answered.value
   const { config, rest } = readGlobals(input.globals, words, input.env)
-  const stream = createStreamCommand<Sdk>(terminal)
+  const stream = createStreamCommand<Sdk>(terminal, interruption.isInterrupted)
   const matched = commandFor(
     commands.map(define => define(createCommand, stream)),
     rest,
@@ -165,10 +195,10 @@ const run = async <G extends GlobalInputs, Sdk, F extends CommandFailure>(
     const call = mapErr(placed(input, command.words, rest))(command.prepare(rest.slice(command.words.length), input.env))
     if (!call.ok) return refused(printing, call.error.kind === 'unknown-command' ? EXIT_USAGE : command.usageExit, call.error)
     if (!config.ok) return refused(printing, command.usageExit, config.error)
-    const sdk = createSdk(config.value, report)
+    const sdk = createSdk(config.value, report, interruption.stopSignal)
     if (!sdk.ok) return failed(printing, command.usageExit, sdk.error)
-    closing.opened(sdk.value, command.defectExit)
-    return call.value(sdk.value, printing, () => terminal.readAll())
+    opened(sdk.value, command.defectExit)
+    return call.value(sdk.value, printing, stdin.read)
   }
   const ended = await fromPromise(called(), (): Defect => DEFECT)
   return ended.ok ? ended.value : failed(printing, command.defectExit, ended.error)
@@ -196,30 +226,68 @@ export const endProcess = async (process: OwnProcess, exitCode: ExitCode): Promi
   await process.end(exitCode)
 }
 
+interface Finished {
+  readonly kind: 'finished'
+  readonly isSuccess: boolean
+  readonly exitCode: ExitCode
+}
+
+const LEFT_BEHIND: CommandFailure = { kind: 'stop-timed-out', message: 'the command did not stop within 5 seconds' }
+
+const closesNothing = (): Promise<Closed> => Promise.resolve({ kind: 'closed' })
+
 export const createClosingMain =
   ({ ports }: ClibindRuntimeOptions) =>
   async <const G extends GlobalInputs, Sdk, F extends CommandFailure>(
     input: MainInput<G>,
     createSdk: CreateSdk<G, Sdk, F>,
-    closeSdk: CloseSdk<Sdk>,
+    closeSdk: GivenOrAbsent<CloseSdk<Sdk>>,
     commands: readonly CommandArgument<Sdk>[],
   ): Promise<void> => {
     const progress = createProgress(ports.terminal)
-    const closing = createClosing(ports.clock, closeSdk)
+    const interruption = createInterruption(ports)
+    const stdin = createStdin(ports.terminal, interruption.isInterrupted)
+    const closing = createClosing(ports.clock, closeSdk.kind === 'given' ? closeSdk.value : closesNothing)
     const read = readPrinting(input)
-    const ended = await fromPromise(run(ports, input, read, createSdk, commands, progress.report, closing), (): Defect => DEFECT)
-    const ending = ended.ok ? ended.value : failed(read.printing, EXIT_FAILURE, ended.error)
-    await progress.settled()
-    const exitCode = await written(ports.terminal, ending)
-    const closed = await closing.close()
-    await progress.settled()
-    if (closed.kind === 'closed') return endProcess(ports.process, exitCode)
-    await written(ports.terminal, failed(read.printing, closed.exitCode, closed.failure))
-    await endProcess(ports.process, isSuccess(ending, exitCode) ? closed.exitCode : exitCode)
+    const opened = (sdk: Sdk, defectExit: ExitCode): void => {
+      closing.opened(sdk, defectExit)
+      if (interruption.canStop() || closeSdk.kind === 'given') interruption.listen()
+    }
+    const command = async (): Promise<Finished> => {
+      const ended = await fromPromise(
+        run(ports, input, read, createSdk, commands, progress.report, interruption, stdin, opened),
+        (): Defect => DEFECT,
+      )
+      const ending = ended.ok ? ended.value : failed(read.printing, EXIT_FAILURE, ended.error)
+      await progress.settled()
+      const exitCode = interruption.isInterrupted() ? ending.exitCode : await written(ports.terminal, ending)
+      interruption.finished()
+      return { kind: 'finished', isSuccess: isSuccess(ending, exitCode), exitCode }
+    }
+    const close = async (): Promise<Found<ExitCode>> => {
+      const closed = await closing.close()
+      await progress.settled()
+      if (closed.kind === 'closed') return { kind: 'not-found' }
+      await written(ports.terminal, failed(read.printing, closed.exitCode, closed.failure))
+      return { kind: 'found', value: closed.exitCode }
+    }
+    const completed = async (): Promise<void> => {
+      const running = command()
+      const outcome = await Promise.race([running, interruption.interrupted])
+      if (outcome.kind === 'finished') {
+        const failedClose = await close()
+        return interruption.end(failedClose.kind === 'found' && outcome.isSuccess ? failedClose.value : outcome.exitCode)
+      }
+      if (interruption.canStop() && !stdin.isReading()) {
+        const stopped = await withinLimit(ports.clock, () => running)
+        if (stopped.kind === 'late') await written(ports.terminal, failed(read.printing, EXIT_FAILURE, LEFT_BEHIND))
+      }
+      await close()
+      return interruption.endBy(outcome.signal)
+    }
+    await Promise.race([completed(), interruption.endedAtOnce])
   }
 
-const closesNothing = (): Promise<Closed> => Promise.resolve({ kind: 'closed' })
-
 export const createClibindRuntime = (options: ClibindRuntimeOptions): ClibindRuntime => ({
-  main: (input, createSdk, ...commands) => createClosingMain(options)(input, createSdk, closesNothing, commands),
+  main: (input, createSdk, ...commands) => createClosingMain(options)(input, createSdk, { kind: 'absent' }, commands),
 })

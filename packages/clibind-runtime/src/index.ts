@@ -32,6 +32,7 @@ export type {
 export { type CheckedFailureCode, type FailureCode, failureCodeOf } from './failure-code'
 export type { ConfigOf, EnvironmentInput, GlobalInput, GlobalInputs, GlobalOptionInput, GlobalSwitchInput } from './globals'
 export type { Env } from './input-source'
+export type { StopSignal } from './interruption'
 export type { JsonValue } from './json'
 export type { JsonSwitch } from './json-switch'
 export type { DataObject, DataValue, FileObject, FileValue } from './json-tree'

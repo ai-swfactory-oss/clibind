@@ -24,7 +24,7 @@ const RUNNING: OwnProcessState = {
   interrupts: [],
 }
 
-const clock = createMemoryClock({ now: 0, monotonic: 0 })
+const clock = createMemoryClock({ now: 0, monotonic: 0, pending: [] })
 
 const OPEN: TerminalState = { input: '', output: [], closed: [], writes: { kind: 'immediate' } }
 
@@ -301,7 +301,9 @@ Exit codes:
   1    failed
   3    There are findings.
   64   usage
+  130  interrupted
   141  broken-pipe
+  143  terminated
 `
 
 describe('a command of a CLI file whose result has a listed value', () => {
@@ -910,7 +912,9 @@ Exit codes:
   0    success
   1    failed
   64   usage
+  130  interrupted
   141  broken-pipe
+  143  terminated
 `
 
 describe('a command that requires a terminal, with stdin that is not one', () => {
@@ -1175,7 +1179,9 @@ Exit codes:
   0    success
   1    failed
   64   usage
+  130  interrupted
   141  broken-pipe
+  143  terminated
 `
 
 describe('an option that is given a dash', () => {
@@ -1699,7 +1705,7 @@ const BROKEN_DESK: Desk = {
 
 const durationOf: (text: string) => Duration = JSON.parse
 
-const time = createMemoryClock({ now: 0, monotonic: 0 })
+const time = createMemoryClock({ now: 0, monotonic: 0, pending: [] })
 
 const SLOW_DESK: Desk = { ...DESK, session: { end: Reflect.apply.bind(Reflect, time.wait, undefined, [durationOf('5000')]) } }
 
@@ -1991,11 +1997,11 @@ describe('the opencli document of a CLI that closes its sdk', () => {
   })
 })
 
-const counted = createMemoryClock({ now: 0, monotonic: 0 })
+const counted = createMemoryClock({ now: 0, monotonic: 0, pending: [] })
 
 const COUNTED_DESK: Desk = { ...DESK, session: { end: Reflect.apply.bind(Reflect, counted.wait, undefined, [durationOf('1000')]) } }
 
-const patient = createMemoryClock({ now: 0, monotonic: 0 })
+const patient = createMemoryClock({ now: 0, monotonic: 0, pending: [] })
 
 const PATIENT_DESK: Desk = { ...DESK, session: { end: Reflect.apply.bind(Reflect, patient.wait, undefined, [durationOf('4999')]) } }
 
@@ -2010,7 +2016,11 @@ describe('a close that takes one second of the clock', () => {
   })
 
   it('a close is called only once', () => {
-    expect(counted.state()).toStrictEqual({ now: 1000, monotonic: 1000 })
+    expect(counted.state()).toStrictEqual({ now: 1000, monotonic: 1000, pending: [] })
+  })
+
+  it('a close that ends in time leaves no wait open', () => {
+    expect(counted.state().pending).toStrictEqual([])
   })
 })
 
@@ -2103,5 +2113,776 @@ describe('a result with its own codes that cannot be written as JSON', () => {
 
   it('a result whose codes cannot be read exits the defect code', () => {
     expect(process.state().exitCodes).toStrictEqual([5])
+  })
+})
+
+interface Mill {
+  readonly grind: () => Page | Promise<Page>
+  readonly pour: () => AsyncIterable<Page>
+  readonly keep: (text: string) => Page | Promise<Page>
+  readonly session: { readonly end: () => Page | Promise<Page> }
+}
+
+const KEPT = '{"ok":true,"value":"kept"}'
+
+const DRY = new ReadableStream<Page>()
+
+const DONE: Promise<void> = Promise.resolve()
+
+const TURNS: readonly number[] = Array.from({ length: 50 }, (_, turn) => turn)
+
+const NEVER: Promise<never> = Promise.race([])
+
+const MILL: Mill = {
+  grind: JSON.parse.bind(JSON, KEPT),
+  pour: DRY.values.bind(DRY),
+  keep: JSON.parse,
+  session: { end: JSON.parse.bind(JSON, BUSY) },
+}
+
+const MILL_COMMANDS = {
+  grind: { grind: { description: 'Grinds.' } },
+  pour: { pour: { description: 'Pours.', output: { 'line-stream': {} } } },
+  keep: { keep: { description: 'Keeps a text.', input: { '0': { 'stdin-text': { description: 'The text.' } } } } },
+} as const
+
+const MILL_DATA = {
+  name: 'mill',
+  description: 'Grinds.',
+  jsonSwitch: { flag: '--json', description: 'Print JSON.' },
+  close: { session: { end: {} } },
+  commands: MILL_COMMANDS,
+} as const
+
+const OPEN_MILL_DATA = { name: 'mill', description: 'Grinds.', commands: MILL_COMMANDS } as const
+
+let answer: Promise<Page>
+
+let give: (page: Page) => void
+
+let closed: Promise<Page>
+
+let shut: (page: Page) => void
+
+let feed: TransformStream<Page, Page>
+
+describe('an interrupted operation that has not stopped yet', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    answer = new Promise(resolve => {
+      give = resolve
+    })
+    void createCliRunner({ ports: { terminal, process, files, clock: time } }).runCli(
+      { ...INPUT, argv: ['grind'] },
+      MILL_DATA,
+      (_config, report, stopSignal) => {
+        stopSignal().addEventListener('abort', report.bind(undefined, 'told to stop'))
+        return { ok: true, value: { ...MILL, grind: answer.finally.bind(answer) } }
+      },
+    )
+    await TURNS.reduce(async turn => turn, DONE)
+    process.interrupt('SIGINT')
+    await TURNS.reduce(async turn => turn, DONE)
+  })
+
+  it('an interrupt aborts the signal that create asked for', () => {
+    expect(terminal.state().output).toMatchObject([{ text: 'told to stop\n' }])
+  })
+
+  it('an interrupted command does not end before its operation stopped', () => {
+    expect(process.state().endSignals).toStrictEqual([])
+  })
+})
+
+describe('an interrupted operation that returns its result', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    answer = new Promise(resolve => {
+      give = resolve
+    })
+    const running = createCliRunner({ ports: { terminal, process, files, clock: time } }).runCli(
+      { ...INPUT, argv: ['grind'] },
+      MILL_DATA,
+      (_config, report, stopSignal) => {
+        stopSignal().addEventListener('abort', report.bind(undefined, 'told to stop'))
+        return { ok: true, value: { ...MILL, grind: answer.finally.bind(answer) } }
+      },
+    )
+    await TURNS.reduce(async turn => turn, DONE)
+    process.interrupt('SIGINT')
+    give({ ok: true, value: 'late' })
+    await running
+  })
+
+  it('an interrupted command closes the sdk once after the operation stopped', () => {
+    expect(terminal.state().output).toMatchObject([{ text: 'told to stop\n' }, { text: 'the session is busy\n' }])
+  })
+
+  it('an interrupted command ends the process by SIGINT', () => {
+    expect(process.state().endSignals).toStrictEqual(['SIGINT'])
+  })
+
+  it('an interrupted command that cannot end by the signal exits 130', () => {
+    expect(process.state().endCodes).toStrictEqual([130])
+  })
+
+  it('an interrupted command sets the exit code 130', () => {
+    expect(process.state().exitCodes).toStrictEqual([130])
+  })
+})
+
+describe('a terminated operation that fails', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    answer = new Promise(resolve => {
+      give = resolve
+    })
+    const running = createCliRunner({ ports: { terminal, process, files, clock: time } }).runCli(
+      { ...INPUT, argv: ['grind'] },
+      MILL_DATA,
+      (_config, report, stopSignal) => {
+        stopSignal().addEventListener('abort', report.bind(undefined, 'told to stop'))
+        return { ok: true, value: { ...MILL, grind: answer.finally.bind(answer) } }
+      },
+    )
+    await TURNS.reduce(async turn => turn, DONE)
+    process.interrupt('SIGTERM')
+    give({ ok: false, error: { kind: 'lost', message: 'the page is lost' } })
+    await running
+  })
+
+  it('a terminated command ends the process by SIGTERM', () => {
+    expect(process.state().endSignals).toStrictEqual(['SIGTERM'])
+  })
+
+  it('a terminated command that cannot end by the signal exits 143', () => {
+    expect(process.state().endCodes).toStrictEqual([143])
+  })
+
+  it('an operation that fails after an interrupt prints nothing', () => {
+    expect(terminal.state().output).toMatchObject([{ text: 'told to stop\n' }, { text: 'the session is busy\n' }])
+  })
+})
+
+const quiet = createMemoryClock({ now: 0, monotonic: 0, pending: [] })
+
+describe('an interrupted operation of a CLI with nothing to close', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    answer = new Promise(resolve => {
+      give = resolve
+    })
+    const running = createCliRunner({ ports: { terminal, process, files, clock: quiet } }).runCli(
+      { ...INPUT, argv: ['grind'] },
+      OPEN_MILL_DATA,
+      (_config, report, stopSignal) => {
+        stopSignal().addEventListener('abort', report.bind(undefined, 'told to stop'))
+        return { ok: true, value: { ...MILL, grind: answer.finally.bind(answer) } }
+      },
+    )
+    await TURNS.reduce(async turn => turn, DONE)
+    process.interrupt('SIGINT')
+    give({ ok: true, value: 'late' })
+    await running
+  })
+
+  it('an operation that returns its result after an interrupt prints nothing', () => {
+    expect(terminal.state().output).toMatchObject([{ text: 'told to stop\n' }])
+  })
+
+  it('an operation that stops in time after an interrupt leaves no wait open', () => {
+    expect(quiet.state().pending).toStrictEqual([])
+  })
+})
+
+describe('an interrupted stream', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    answer = new Promise(resolve => {
+      give = resolve
+    })
+    feed = new TransformStream()
+    const writer = feed.writable.getWriter()
+    void writer.write({ ok: true, value: 'one' })
+    const running = createCliRunner({ ports: { terminal, process, files, clock: time } }).runCli(
+      { ...INPUT, argv: ['pour'] },
+      MILL_DATA,
+      (_config, report, stopSignal) => {
+        stopSignal().addEventListener('abort', report.bind(undefined, 'told to stop'))
+        return { ok: true, value: { ...MILL, pour: feed.readable.values.bind(feed.readable) } }
+      },
+    )
+    await TURNS.reduce(async turn => turn, DONE)
+    process.interrupt('SIGINT')
+    void writer.write({ ok: true, value: 'two' })
+    await running
+  })
+
+  it('an interrupted stream keeps the items already written and writes no more', () => {
+    expect(terminal.state().output).toMatchObject([{ text: 'one\n' }, { text: 'told to stop\n' }, { text: 'the session is busy\n' }])
+  })
+})
+
+describe('an interrupted stream that does not end', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    answer = new Promise(resolve => {
+      give = resolve
+    })
+    feed = new TransformStream()
+    const writer = feed.writable.getWriter()
+    void writer.write({ ok: true, value: 'one' })
+    const stuck = Object.assign(feed.readable.values(), { return: NEVER.finally.bind(NEVER) })
+    const running = createCliRunner({ ports: { terminal, process, files, clock: time } }).runCli(
+      { ...INPUT, argv: ['pour'] },
+      MILL_DATA,
+      (_config, report, stopSignal) => {
+        stopSignal().addEventListener('abort', report.bind(undefined, 'told to stop'))
+        return { ok: true, value: { ...MILL, pour: stuck[Symbol.asyncIterator].bind(stuck) } }
+      },
+    )
+    await TURNS.reduce(async turn => turn, DONE)
+    process.interrupt('SIGINT')
+    void writer.write({ ok: true, value: 'two' })
+    await TURNS.reduce(async turn => turn, DONE)
+    time.advance(durationOf('5000'))
+    await running
+  })
+
+  it('a stream that does not end when it is told to is left behind after 5 seconds and the sdk is closed', () => {
+    expect(terminal.state().output).toMatchObject([
+      { text: 'one\n' },
+      { text: 'told to stop\n' },
+      { text: 'the command did not stop within 5 seconds\n' },
+      { text: 'the session is busy\n' },
+    ])
+  })
+})
+
+describe('an operation that ignores the abort', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    answer = new Promise(resolve => {
+      give = resolve
+    })
+    const running = createCliRunner({ ports: { terminal, process, files, clock: time } }).runCli(
+      { ...INPUT, argv: ['grind'] },
+      MILL_DATA,
+      (_config, report, stopSignal) => {
+        stopSignal().addEventListener('abort', report.bind(undefined, 'told to stop'))
+        return { ok: true, value: { ...MILL, grind: answer.finally.bind(answer) } }
+      },
+    )
+    await TURNS.reduce(async turn => turn, DONE)
+    process.interrupt('SIGINT')
+    await TURNS.reduce(async turn => turn, DONE)
+    time.advance(durationOf('5000'))
+    await running
+  })
+
+  it('an operation that ignores the abort is left behind after 5 seconds with a message', () => {
+    expect(terminal.state().output).toMatchObject([
+      { text: 'told to stop\n' },
+      { text: 'the command did not stop within 5 seconds\n' },
+      { text: 'the session is busy\n' },
+    ])
+  })
+
+  it('an operation that is left behind ends the process by the signal', () => {
+    expect(process.state().endSignals).toStrictEqual(['SIGINT'])
+  })
+})
+
+const STUCK_MILL: Mill = { ...MILL, keep: Reflect.apply.bind(Reflect, NEVER.finally.bind(NEVER), undefined, []) }
+
+describe('an operation that has read stdin and ignores the abort', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    const running = createCliRunner({ ports: { terminal, process, files, clock: time } }).runCli(
+      { ...INPUT, argv: ['keep'] },
+      MILL_DATA,
+      (_config, report, stopSignal) => {
+        stopSignal().addEventListener('abort', report.bind(undefined, 'told to stop'))
+        return { ok: true, value: STUCK_MILL }
+      },
+    )
+    await TURNS.reduce(async turn => turn, DONE)
+    process.interrupt('SIGINT')
+    await TURNS.reduce(async turn => turn, DONE)
+    time.advance(durationOf('5000'))
+    await running
+  })
+
+  it('an operation that has read stdin is waited for after an interrupt', () => {
+    expect(terminal.state().output).toMatchObject([
+      { text: 'told to stop\n' },
+      { text: 'the command did not stop within 5 seconds\n' },
+      { text: 'the session is busy\n' },
+    ])
+  })
+})
+
+describe('an operation that stops just before 5 seconds', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    answer = new Promise(resolve => {
+      give = resolve
+    })
+    const running = createCliRunner({ ports: { terminal, process, files, clock: time } }).runCli(
+      { ...INPUT, argv: ['grind'] },
+      MILL_DATA,
+      (_config, report, stopSignal) => {
+        stopSignal().addEventListener('abort', report.bind(undefined, 'told to stop'))
+        return { ok: true, value: { ...MILL, grind: answer.finally.bind(answer) } }
+      },
+    )
+    await TURNS.reduce(async turn => turn, DONE)
+    process.interrupt('SIGINT')
+    await TURNS.reduce(async turn => turn, DONE)
+    time.advance(durationOf('4999'))
+    await TURNS.reduce(async turn => turn, DONE)
+    give({ ok: true, value: 'late' })
+    await running
+  })
+
+  it('an operation that stops just before 5 seconds is not left behind', () => {
+    expect(terminal.state().output).toMatchObject([{ text: 'told to stop\n' }, { text: 'the session is busy\n' }])
+  })
+})
+
+describe('an operation that ignores the abort with the json switch', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    answer = new Promise(resolve => {
+      give = resolve
+    })
+    const running = createCliRunner({ ports: { terminal, process, files, clock: time } }).runCli(
+      { ...INPUT, argv: ['grind', '--json'] },
+      MILL_DATA,
+      (_config, report, stopSignal) => {
+        stopSignal().addEventListener('abort', report.bind(undefined, 'told to stop'))
+        return { ok: true, value: { ...MILL, grind: answer.finally.bind(answer) } }
+      },
+    )
+    await TURNS.reduce(async turn => turn, DONE)
+    process.interrupt('SIGINT')
+    await TURNS.reduce(async turn => turn, DONE)
+    time.advance(durationOf('5000'))
+    await running
+  })
+
+  it('with the json switch an operation that is left behind is JSON on stderr', () => {
+    expect(terminal.state().output).toMatchObject([
+      { text: 'told to stop\n' },
+      { text: '{"error":{"kind":"stop-timed-out","message":"the command did not stop within 5 seconds"}}\n' },
+      { text: '{"error":{"kind":"busy","message":"the session is busy"}}\n' },
+    ])
+  })
+})
+
+describe('an interrupted CLI whose create did not ask for the signal', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    answer = new Promise(resolve => {
+      give = resolve
+    })
+    const running = createCliRunner({ ports: { terminal, process, files, clock: time } }).runCli(
+      { ...INPUT, argv: ['grind'] },
+      MILL_DATA,
+      () => ({ ok: true, value: { ...MILL, grind: answer.finally.bind(answer) } }),
+    )
+    await TURNS.reduce(async turn => turn, DONE)
+    process.interrupt('SIGINT')
+    await running
+  })
+
+  it('an sdk that did not ask for the signal is closed without waiting for the operation', () => {
+    expect(terminal.state().output).toMatchObject([{ text: 'the session is busy\n' }])
+  })
+
+  it('an sdk that did not ask for the signal ends by the signal', () => {
+    expect(process.state().endSignals).toStrictEqual(['SIGINT'])
+  })
+})
+
+describe('a CLI with nothing to stop or close', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess({ ...RUNNING, interrupts: ['SIGINT'] })
+    answer = new Promise(resolve => {
+      give = resolve
+    })
+    void createCliRunner({ ports: { terminal, process, files, clock: time } }).runCli(
+      { ...INPUT, argv: ['grind'] },
+      OPEN_MILL_DATA,
+      () => ({ ok: true, value: { ...MILL, grind: answer.finally.bind(answer) } }),
+    )
+    await TURNS.reduce(async turn => turn, DONE)
+  })
+
+  it('a command with nothing to stop or close does not listen for an interrupt', () => {
+    expect(process.state().interrupts).toStrictEqual(['SIGINT'])
+  })
+})
+
+describe('the help of a CLI that stops its sdk', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess({ ...RUNNING, interrupts: ['SIGINT'] })
+    answer = new Promise(resolve => {
+      give = resolve
+    })
+    await createCliRunner({ ports: { terminal, process, files, clock: time } }).runCli(
+      { ...INPUT, argv: ['--help'] },
+      MILL_DATA,
+      (_config, report, stopSignal) => {
+        stopSignal().addEventListener('abort', report.bind(undefined, 'told to stop'))
+        return { ok: true, value: { ...MILL, grind: answer.finally.bind(answer) } }
+      },
+    )
+  })
+
+  it('the help does not listen for an interrupt', () => {
+    expect(process.state().interrupts).toStrictEqual(['SIGINT'])
+  })
+})
+
+const idle = createMemoryClock({ now: 0, monotonic: 0, pending: [] })
+
+const IDLE_MILL: Mill = { ...MILL, keep: Reflect.apply.bind(Reflect, idle.wait, undefined, [durationOf('1000')]) }
+
+describe('an interrupt while stdin is read', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess({ ...RUNNING, interrupts: ['SIGINT'] })
+    answer = new Promise(resolve => {
+      give = resolve
+    })
+    await createCliRunner({
+      ports: { terminal, process, files, clock: idle },
+    }).runCli({ ...INPUT, argv: ['keep'] }, MILL_DATA, (_config, report, stopSignal) => {
+      stopSignal().addEventListener('abort', report.bind(undefined, 'told to stop'))
+      return { ok: true, value: IDLE_MILL }
+    })
+  })
+
+  it('an interrupt while stdin is read does not start the operation', () => {
+    expect(idle.state().now).toBe(0)
+  })
+
+  it('an interrupt while stdin is read stops and closes the sdk', () => {
+    expect(terminal.state().output).toMatchObject([{ text: 'told to stop\n' }, { text: 'the session is busy\n' }])
+  })
+
+  it('an interrupt while stdin is read ends the process by the signal', () => {
+    expect(process.state().endSignals).toStrictEqual(['SIGINT'])
+  })
+})
+
+describe('an interrupt while the result is written', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal({ ...OPEN, writes: { kind: 'held', pending: [] } })
+    process = createMemoryOwnProcess(RUNNING)
+    answer = new Promise(resolve => {
+      give = resolve
+    })
+    const running = createCliRunner({ ports: { terminal, process, files, clock: time } }).runCli(
+      { ...INPUT, argv: ['grind'] },
+      OPEN_MILL_DATA,
+      (_config, _report, stopSignal) => {
+        stopSignal()
+        return { ok: true, value: MILL }
+      },
+    )
+    await TURNS.reduce(async turn => turn, DONE)
+    process.interrupt('SIGINT')
+    terminal.release()
+    await running
+  })
+
+  it('an interrupt while the result is written ends the process by the signal', () => {
+    expect(process.state().endSignals).toStrictEqual(['SIGINT'])
+  })
+
+  it('a write that had begun is not cut by an interrupt', () => {
+    expect(terminal.state().output).toMatchObject([{ text: '"kept"\n' }])
+  })
+})
+
+describe('a SIGTERM while an interrupted command is closed', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    answer = new Promise(resolve => {
+      give = resolve
+    })
+    closed = new Promise(resolve => {
+      shut = resolve
+    })
+    void createCliRunner({ ports: { terminal, process, files, clock: time } }).runCli(
+      { ...INPUT, argv: ['grind'] },
+      MILL_DATA,
+      (_config, report, stopSignal) => {
+        stopSignal().addEventListener('abort', report.bind(undefined, 'told to stop'))
+        return { ok: true, value: { ...MILL, grind: answer.finally.bind(answer), session: { end: closed.finally.bind(closed) } } }
+      },
+    )
+    await TURNS.reduce(async turn => turn, DONE)
+    process.interrupt('SIGINT')
+    give({ ok: true, value: 'late' })
+    await TURNS.reduce(async turn => turn, DONE)
+    time.advance(durationOf('1000'))
+    process.interrupt('SIGTERM')
+    await TURNS.reduce(async turn => turn, DONE)
+  })
+
+  it('a SIGTERM while an interrupted command is closed is ignored', () => {
+    expect(process.state().endSignals).toStrictEqual([])
+  })
+})
+
+describe('a close that ends after a SIGTERM that is ignored', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    answer = new Promise(resolve => {
+      give = resolve
+    })
+    closed = new Promise(resolve => {
+      shut = resolve
+    })
+    const running = createCliRunner({ ports: { terminal, process, files, clock: time } }).runCli(
+      { ...INPUT, argv: ['grind'] },
+      MILL_DATA,
+      (_config, report, stopSignal) => {
+        stopSignal().addEventListener('abort', report.bind(undefined, 'told to stop'))
+        return { ok: true, value: { ...MILL, grind: answer.finally.bind(answer), session: { end: closed.finally.bind(closed) } } }
+      },
+    )
+    await TURNS.reduce(async turn => turn, DONE)
+    process.interrupt('SIGINT')
+    give({ ok: true, value: 'late' })
+    await TURNS.reduce(async turn => turn, DONE)
+    process.interrupt('SIGTERM')
+    await TURNS.reduce(async turn => turn, DONE)
+    shut({ ok: false, error: { kind: 'busy', message: 'the session is busy' } })
+    await running
+  })
+
+  it('a close that fails after an interrupt writes its message and ends the process by the signal', () => {
+    expect(terminal.state().output).toMatchObject([{ text: 'told to stop\n' }, { text: 'the session is busy\n' }])
+  })
+
+  it('the process ends by the first signal after a later one is ignored', () => {
+    expect(process.state().endSignals).toStrictEqual(['SIGINT'])
+  })
+})
+
+describe('a SIGINT 49 ms after the first signal', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    answer = new Promise(resolve => {
+      give = resolve
+    })
+    closed = new Promise(resolve => {
+      shut = resolve
+    })
+    void createCliRunner({ ports: { terminal, process, files, clock: time } }).runCli(
+      { ...INPUT, argv: ['grind'] },
+      MILL_DATA,
+      (_config, report, stopSignal) => {
+        stopSignal().addEventListener('abort', report.bind(undefined, 'told to stop'))
+        return { ok: true, value: { ...MILL, grind: answer.finally.bind(answer), session: { end: closed.finally.bind(closed) } } }
+      },
+    )
+    await TURNS.reduce(async turn => turn, DONE)
+    process.interrupt('SIGINT')
+    give({ ok: true, value: 'late' })
+    await TURNS.reduce(async turn => turn, DONE)
+    time.advance(durationOf('49'))
+    process.interrupt('SIGINT')
+    await TURNS.reduce(async turn => turn, DONE)
+  })
+
+  it('a SIGINT within 50 ms of the first signal is ignored', () => {
+    expect(process.state().endSignals).toStrictEqual([])
+  })
+})
+
+describe('a SIGINT 50 ms after the first signal', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    answer = new Promise(resolve => {
+      give = resolve
+    })
+    closed = new Promise(resolve => {
+      shut = resolve
+    })
+    const running = createCliRunner({ ports: { terminal, process, files, clock: time } }).runCli(
+      { ...INPUT, argv: ['grind'] },
+      MILL_DATA,
+      (_config, report, stopSignal) => {
+        stopSignal().addEventListener('abort', report.bind(undefined, 'told to stop'))
+        return { ok: true, value: { ...MILL, grind: answer.finally.bind(answer), session: { end: closed.finally.bind(closed) } } }
+      },
+    )
+    await TURNS.reduce(async turn => turn, DONE)
+    process.interrupt('SIGINT')
+    give({ ok: true, value: 'late' })
+    await TURNS.reduce(async turn => turn, DONE)
+    time.advance(durationOf('50'))
+    process.interrupt('SIGINT')
+    await running
+  })
+
+  it('a SIGINT 50 ms after the first signal ends the process without waiting for the close', () => {
+    expect(process.state().endSignals).toStrictEqual(['SIGINT'])
+  })
+
+  it('a SIGINT 50 ms after the first signal exits 130 when the process cannot end by it', () => {
+    expect(process.state().endCodes).toStrictEqual([130])
+  })
+})
+
+describe('a close that ends after the process was ended at once', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    answer = new Promise(resolve => {
+      give = resolve
+    })
+    closed = new Promise(resolve => {
+      shut = resolve
+    })
+    const running = createCliRunner({ ports: { terminal, process, files, clock: time } }).runCli(
+      { ...INPUT, argv: ['grind'] },
+      MILL_DATA,
+      (_config, report, stopSignal) => {
+        stopSignal().addEventListener('abort', report.bind(undefined, 'told to stop'))
+        return { ok: true, value: { ...MILL, grind: answer.finally.bind(answer), session: { end: closed.finally.bind(closed) } } }
+      },
+    )
+    await TURNS.reduce(async turn => turn, DONE)
+    process.interrupt('SIGINT')
+    give({ ok: true, value: 'late' })
+    await TURNS.reduce(async turn => turn, DONE)
+    time.advance(durationOf('50'))
+    process.interrupt('SIGINT')
+    await running
+    shut({ ok: false, error: { kind: 'busy', message: 'the session is busy' } })
+    await TURNS.reduce(async turn => turn, DONE)
+  })
+
+  it('a process that was ended at once is not ended again', () => {
+    expect(process.state().endSignals).toStrictEqual(['SIGINT'])
+  })
+})
+
+describe('a SIGINT 50 ms after a SIGTERM', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    answer = new Promise(resolve => {
+      give = resolve
+    })
+    closed = new Promise(resolve => {
+      shut = resolve
+    })
+    const running = createCliRunner({ ports: { terminal, process, files, clock: time } }).runCli(
+      { ...INPUT, argv: ['grind'] },
+      MILL_DATA,
+      (_config, report, stopSignal) => {
+        stopSignal().addEventListener('abort', report.bind(undefined, 'told to stop'))
+        return { ok: true, value: { ...MILL, grind: answer.finally.bind(answer), session: { end: closed.finally.bind(closed) } } }
+      },
+    )
+    await TURNS.reduce(async turn => turn, DONE)
+    process.interrupt('SIGTERM')
+    give({ ok: true, value: 'late' })
+    await TURNS.reduce(async turn => turn, DONE)
+    time.advance(durationOf('50'))
+    process.interrupt('SIGINT')
+    await running
+  })
+
+  it('a SIGINT 50 ms after a SIGTERM ends the process by SIGTERM', () => {
+    expect(process.state().endSignals).toStrictEqual(['SIGTERM'])
+  })
+})
+
+describe('an interrupt while the sdk is closed after a result', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    answer = new Promise(resolve => {
+      give = resolve
+    })
+    closed = new Promise(resolve => {
+      shut = resolve
+    })
+    const running = createCliRunner({ ports: { terminal, process, files, clock: time } }).runCli(
+      { ...INPUT, argv: ['grind'] },
+      MILL_DATA,
+      (_config, report, stopSignal) => {
+        stopSignal().addEventListener('abort', report.bind(undefined, 'told to stop'))
+        return { ok: true, value: { ...MILL, session: { end: closed.finally.bind(closed) } } }
+      },
+    )
+    await TURNS.reduce(async turn => turn, DONE)
+    process.interrupt('SIGINT')
+    shut({ ok: true, value: 'closed' })
+    await running
+  })
+
+  it('an interrupt while the sdk is closed after a result keeps the exit code of the result', () => {
+    expect(process.state().endCodes).toStrictEqual([0])
+  })
+
+  it('an interrupt while the sdk is closed after a result does not abort the signal', () => {
+    expect(terminal.state().output).toMatchObject([{ text: '"kept"\n' }])
+  })
+})
+
+describe('a second SIGINT while the sdk is closed after a result', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    answer = new Promise(resolve => {
+      give = resolve
+    })
+    closed = new Promise(resolve => {
+      shut = resolve
+    })
+    const running = createCliRunner({ ports: { terminal, process, files, clock: time } }).runCli(
+      { ...INPUT, argv: ['grind'] },
+      MILL_DATA,
+      (_config, report, stopSignal) => {
+        stopSignal().addEventListener('abort', report.bind(undefined, 'told to stop'))
+        return { ok: true, value: { ...MILL, session: { end: closed.finally.bind(closed) } } }
+      },
+    )
+    await TURNS.reduce(async turn => turn, DONE)
+    process.interrupt('SIGINT')
+    await TURNS.reduce(async turn => turn, DONE)
+    time.advance(durationOf('50'))
+    process.interrupt('SIGINT')
+    await running
+  })
+
+  it('a second SIGINT while the sdk is closed after a result ends the process by SIGINT', () => {
+    expect(process.state().endSignals).toStrictEqual(['SIGINT'])
   })
 })

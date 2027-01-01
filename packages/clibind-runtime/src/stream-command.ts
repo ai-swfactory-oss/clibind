@@ -61,8 +61,10 @@ const printItems = async <T, F extends CommandFailure>(
   printing: Printing,
   exits: readonly CommandExit<string>[],
   items: AsyncIterable<Result<T, F>>,
+  isInterrupted: () => boolean,
 ): Promise<Ending> => {
   for await (const item of items) {
+    if (isInterrupted()) return { kind: 'stopped', text: '', exitCode: EXIT_FAILURE }
     if (!item.ok) return failureEnding(form, printing, exits, item.error)
     const text = itemText(printing === 'json' ? 'json-stream' : form, item.value)
     if (!text.ok) return failed(printing, defectExitOf(exits), { kind: text.error.kind, message: unprintedMessage(text.error) })
@@ -74,7 +76,7 @@ const printItems = async <T, F extends CommandFailure>(
 }
 
 export const createStreamCommand =
-  <Sdk>(terminal: Terminal): DefineStreamCommand<Sdk> =>
+  <Sdk>(terminal: Terminal, isInterrupted: () => boolean): DefineStreamCommand<Sdk> =>
   (definition, run) => ({
     words: definition.words,
     usageExit: usageExitOf(definition.exits),
@@ -85,7 +87,7 @@ export const createStreamCommand =
       return ok(async (sdk: Sdk, printing: Printing, readStdin: ReadStdin) => {
         const input = await filledInputs(definition.input, read.value, readStdin)
         if (!input.ok) return refused(printing, usageExitOf(definition.exits), input.error)
-        return printItems(terminal, definition.output, printing, definition.exits, run(sdk, input.value))
+        return printItems(terminal, definition.output, printing, definition.exits, run(sdk, input.value), isInterrupted)
       })
     },
   })

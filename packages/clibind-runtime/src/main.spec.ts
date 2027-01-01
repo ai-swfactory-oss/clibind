@@ -25,7 +25,7 @@ const RUNNING: OwnProcessState = {
   interrupts: [],
 }
 
-const clock = createMemoryClock({ now: 0, monotonic: 0 })
+const clock = createMemoryClock({ now: 0, monotonic: 0, pending: [] })
 
 const OPEN: TerminalState = { input: '', output: [], closed: [], writes: { kind: 'immediate' } }
 

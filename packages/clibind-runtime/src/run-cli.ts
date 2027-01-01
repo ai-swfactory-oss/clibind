@@ -10,12 +10,14 @@ import { failureCodeOf } from './failure-code'
 import { fieldsOf, type Fill } from './filled'
 import type { ConfigOf, GlobalInputs } from './globals'
 import type { Env } from './input-source'
+import type { StopSignal } from './interruption'
 import type { FileObject } from './json-tree'
 import { type ClibindRuntimeOptions, type ClibindRuntimePorts, type CommandArgument, createClosingMain, endProcess } from './main'
 import { nameIn } from './name-in'
 import { openCliOf } from './opencli-of'
 import { type Fields, type FieldValue, operationAt, type SdkGroup } from './operation-at'
 import type { OwnVersionRequest } from './own-version'
+import { given } from './presence'
 import type { Report } from './progress'
 import { readCli } from './read-cli'
 
@@ -31,7 +33,7 @@ export interface CliRunner {
   readonly runCli: <const D extends FileObject, Sdk, F extends CommandFailure>(
     input: CliInput,
     data: D & Checked<D, Sdk>,
-    create: (config: ConfigFrom<D>, report: Report) => Result<Sdk, F>,
+    create: (config: ConfigFrom<D>, report: Report, stopSignal: StopSignal) => Result<Sdk, F>,
   ) => Promise<void>
 }
 
@@ -136,7 +138,7 @@ export const createCliRunner = ({ ports }: ClibindRuntimeOptions): CliRunner => 
   runCli: async <const D extends FileObject, Sdk, F extends CommandFailure>(
     { argv, env, stdinIsTerminal, stdoutIsTerminal, versionFrom }: CliInput,
     data: D & Checked<D, Sdk>,
-    create: (config: ConfigFrom<D>, report: Report) => Result<Sdk, F>,
+    create: (config: ConfigFrom<D>, report: Report, stopSignal: StopSignal) => Result<Sdk, F>,
   ): Promise<void> => {
     const read = readCli(data)
     if (!read.ok) return refuse(ports, read.error.message)
@@ -145,13 +147,13 @@ export const createCliRunner = ({ ports }: ClibindRuntimeOptions): CliRunner => 
     const hasTerminal = stdinIsTerminal === true && stdoutIsTerminal === true
     await createClosingMain({ ports })(
       { argv, env, versionFrom, opencli: openCliOf(cli), globals, jsonSwitch: cli.jsonSwitch },
-      (values, report): Result<Sdk, F | UnfilledConfig> => {
+      (values, report, stopSignal): Result<Sdk, F | UnfilledConfig> => {
         const config = fieldsOf(fillsOf(cli.globals, values))
         return isConfig<D>(cli, config)
-          ? create(config, report)
+          ? create(config, report, stopSignal)
           : err({ kind: 'unfilled-config', message: 'the globals do not fill the config' })
       },
-      closeOf<Sdk, F>(cli),
+      cli.close.kind === 'given' ? given(closeOf<Sdk, F>(cli)) : cli.close,
       cli.commands.map((entry): CommandArgument<Sdk> => {
         const argument = commandArgument<Sdk, F>(entry)
         return entry.needsTerminal && !hasTerminal ? (command, stream) => refusedWithoutTerminal(argument(command, stream)) : argument
