@@ -79,9 +79,41 @@ type Refusal<Form, T, L extends string> = Form extends 'line-stream'
       : `${L} does not return a list of strings`
     : never
 
-type CheckedResult<C, T, F extends CommandFailure, L extends string> = [Refusal<FormOf<C>, T, L>] extends [never]
+type LiveKeys<P> = { [K in Keys<P>]-?: [P[K & keyof P]] extends [undefined] ? never : K }[Keys<P>]
+
+type PathText<P> = { [K in LiveKeys<P>]: [LiveKeys<Under<P, K>>] extends [never] ? K : `${K}.${PathText<Under<P, K>>}` }[LiveKeys<P>]
+
+interface NoValue {
+  readonly kind: 'no-value'
+}
+
+type At<T, P> = [LiveKeys<P>] extends [never]
+  ? T
+  : [LiveKeys<P>] extends [keyof T]
+    ? At<T[LiveKeys<P> & keyof T], Under<P, LiveKeys<P>>>
+    : NoValue
+
+type PartRefusal<I, R, L extends string> = R extends { readonly field: infer P extends object }
+  ? [At<I, P>] extends [string | number | boolean]
+    ? never
+    : `an item of ${L} has no text, number or boolean at ${PathText<P>}`
+  : never
+
+type LinesRefusal<T, E, N, L extends string> = [LiveKeys<E>] extends [never]
+  ? PartRefusal<T extends readonly (infer I)[] ? I : T, N, L>
+  : At<T, E> extends readonly (infer I)[]
+    ? PartRefusal<I, N, L>
+    : `${L} does not return a list at ${PathText<E>}`
+
+type TextRefusal<C, T, L extends string> = C extends {
+  readonly output: { readonly text: infer X extends { readonly line: readonly unknown[] } }
+}
+  ? LinesRefusal<T, X extends { readonly each: infer E } ? E : object, X['line'][number], L>
+  : never
+
+type CheckedResult<C, T, F extends CommandFailure, L extends string> = [Refusal<FormOf<C>, T, L> | TextRefusal<C, T, L>] extends [never]
   ? CheckedExits<C, F, L>
-  : Refusal<FormOf<C>, T, L>
+  : Refusal<FormOf<C>, T, L> | TextRefusal<C, T, L>
 
 type CheckedReturn<C, R, L extends string> =
   FormOf<C> extends 'json-stream' | 'line-stream'

@@ -80,6 +80,15 @@ const ECHO: Calls = { calls: { list: structuredClone, get: structuredClone } }
 
 const PING: Ping = { ping: structuredClone }
 
+interface Call {
+  readonly call: (answer: { readonly ok: true; readonly value: { readonly day: string } }) => {
+    readonly ok: true
+    readonly value: { readonly day: string }
+  }
+}
+
+const CALL: Call = { call: structuredClone }
+
 let terminal: MemoryTerminal
 let process: MemoryOwnProcess
 
@@ -103,6 +112,38 @@ describe('a command of a CLI file', () => {
   })
 })
 
+describe('a command of a CLI file with a text form and a json switch', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess({ exitCodes: [] })
+    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+      { ...INPUT, argv: ['call', 'monday', '--json'] },
+      {
+        name: 'calls',
+        description: 'Reads phone calls.',
+        jsonSwitch: { flag: '--json', description: 'Print JSON.' },
+        commands: {
+          call: {
+            call: {
+              description: 'Prints one call.',
+              input: {
+                ok: { constant: { value: true as const } },
+                value: { day: { string: { position: 1, description: 'The day.' } } },
+              },
+              output: { text: { line: [{ text: 'on ' }, { field: { day: {} } }] } },
+            },
+          },
+        },
+      },
+      () => ({ ok: true, value: CALL }),
+    )
+  })
+
+  it('the switch of the file prints JSON', () => {
+    expect(terminal.state().output).toMatchObject([{ text: '{"day":"monday"}\n' }])
+  })
+})
+
 describe('an operation that takes two arguments and fails', () => {
   beforeAll(async () => {
     terminal = createMemoryTerminal(OPEN)
@@ -118,6 +159,26 @@ describe('an operation that takes two arguments and fails', () => {
   })
 
   it('exits the code the file gives that failure', () => {
+    expect(process.state().exitCodes).toStrictEqual([3])
+  })
+})
+
+describe('an operation that fails with the json switch of the file', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess({ exitCodes: [] })
+    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+      { ...INPUT, argv: ['--json', 'calls', 'get', 'call-9'] },
+      { ...DATA, jsonSwitch: { flag: '--json', description: 'Print JSON.' } },
+      () => ({ ok: true, value: ECHO }),
+    )
+  })
+
+  it('prints the failure as JSON', () => {
+    expect(terminal.state().output).toMatchObject([{ text: '{"error":{"message":"call-9","kind":"lost"}}\n' }])
+  })
+
+  it('with the json switch a failure keeps its exit code', () => {
     expect(process.state().exitCodes).toStrictEqual([3])
   })
 })

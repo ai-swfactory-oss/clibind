@@ -37,6 +37,29 @@ describe('a CLI whose parts do not fit together', () => {
     ).toStrictEqual([issue])
   })
 
+  it('a json switch spelled like a global option is refused naming the flag', () => {
+    expect(
+      cliIssues({
+        ...CALLS,
+        commands: [],
+        groups: {},
+        jsonSwitch: { kind: 'given', value: { flag: '--account', description: 'Print JSON.' } },
+      }),
+    ).toStrictEqual(['the global option --account is declared twice'])
+  })
+
+  it('a json switch spelled like a flag of a command is refused naming the flag', () => {
+    expect(
+      cliIssues({ ...CALLS, commands: [LIST], jsonSwitch: { kind: 'given', value: { flag: '--since', description: 'Print JSON.' } } }),
+    ).toStrictEqual(["the command 'calls list' declares the flag --since, which is taken"])
+  })
+
+  it('a json switch spelled like a flag of the runtime is refused naming the flag', () => {
+    expect(cliIssues({ ...CALLS, jsonSwitch: { kind: 'given', value: { flag: '--opencli', description: 'Print JSON.' } } })).toStrictEqual([
+      'the flag --opencli belongs to the runtime',
+    ])
+  })
+
   it('a negation spelled like another flag of the command is refused naming the flag', () => {
     expect(
       cliIssues({

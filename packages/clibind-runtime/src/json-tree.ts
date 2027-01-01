@@ -9,7 +9,7 @@ export interface Leaf {
   readonly value: DataValue
 }
 
-const isList = (value: DataValue): value is readonly DataValue[] => Array.isArray(value)
+export const isList = (value: DataValue): value is readonly DataValue[] => Array.isArray(value)
 
 export const isObject = (value: DataValue): value is DataObject => typeof value === 'object' && value !== null && !isList(value)
 

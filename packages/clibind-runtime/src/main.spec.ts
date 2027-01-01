@@ -7,6 +7,7 @@ import { assert, beforeAll, describe, expect, it } from 'vitest'
 import type { GlobalInputs } from './globals'
 import { type CommandArgument, createClibindRuntime, type MainInput } from './main'
 import type { Report } from './progress'
+import type { TextForm } from './text-form'
 
 const INSTALLED = createMemoryFiles({
   entries: [{ path: 'calls/package.json', kind: 'file', content: btoa('{"name":"calls","version":"1.2.3"}'), executable: false, links: 1 }],
@@ -38,6 +39,7 @@ const CALLS = {
     },
   },
   globals: { account: { kind: 'option', flag: '--account', env: 'CALLS_ACCOUNT', type: 'string', presence: { kind: 'required' } } },
+  jsonSwitch: { kind: 'absent' },
 } satisfies MainInput<GlobalInputs>
 
 interface Account {
@@ -697,6 +699,7 @@ describe('main passes the inputs of a command to its operation', () => {
 const PIN = {
   ...CALLS,
   globals: { pin: { kind: 'environment', env: 'CALLS_PIN', type: 'number', presence: { kind: 'required' } } },
+  jsonSwitch: { kind: 'absent' },
 } satisfies MainInput<GlobalInputs>
 
 interface Pin {
@@ -767,6 +770,205 @@ describe('main with a setting that is read only from the environment', () => {
 
     it('exits 0', () => {
       expect(process.state().exitCodes).toStrictEqual([0])
+    })
+  })
+})
+
+const TEXT = {
+  ...CALLS,
+  jsonSwitch: { kind: 'given', value: { flag: '--json', description: 'Print JSON.' } },
+} satisfies MainInput<GlobalInputs>
+
+const CALL_LINES: TextForm = {
+  kind: 'text',
+  each: ['calls'],
+  line: [
+    { kind: 'field', field: ['id'] },
+    { kind: 'text', text: '  ' },
+    { kind: 'field', field: ['missed'] },
+  ],
+}
+
+const TEXT_COMMANDS: readonly CommandArgument<Account>[] = [
+  command =>
+    command({ words: ['calls', 'list'], input: {}, output: CALL_LINES, exits: [] }, async () => ({
+      ok: true,
+      value: await Promise.resolve({
+        calls: [
+          { id: 'call-1', missed: true },
+          { id: 'call-2', missed: false },
+        ],
+      }),
+    })),
+  command =>
+    command({ words: ['calls', 'odd'], input: {}, output: CALL_LINES, exits: [] }, async () => ({
+      ok: true,
+      value: await Promise.resolve({ calls: [{ id: 'call-1' }] }),
+    })),
+  command =>
+    command({ words: ['calls', 'lost'], input: {}, output: CALL_LINES, exits: [] }, async () => ({
+      ok: false,
+      error: await Promise.resolve({ kind: 'not-found', message: 'there is no such call' }),
+    })),
+  command =>
+    command({ words: ['numbers', 'list'], input: {}, output: 'lines', exits: [] }, async () => ({
+      ok: true,
+      value: await Promise.resolve(['+15550100', '+15550101']),
+    })),
+  command =>
+    command({ words: ['numbers', 'release'], input: {}, output: 'exit-code', exits: [] }, async () => ({
+      ok: true,
+      value: await Promise.resolve(null),
+    })),
+  (_, stream) =>
+    stream({ words: ['numbers', 'follow'], input: {}, output: 'line-stream', exits: [] }, async function* () {
+      await Promise.resolve()
+      yield { ok: true, value: '+15550100' }
+      yield { ok: true, value: '+15550101' }
+    }),
+]
+
+describe('main with a text form and the json switch', () => {
+  describe('a text form', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...TEXT, argv: ['calls', 'list'] },
+        config => ({ ok: true, value: config }),
+        ...TEXT_COMMANDS,
+      )
+    })
+
+    it('a text form prints one line for each item of its list', () => {
+      expect(terminal.state().output).toStrictEqual([{ stream: 'stdout', text: 'call-1  true\ncall-2  false\n' }])
+    })
+  })
+
+  describe('a text form of a result with other fields', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...TEXT, argv: ['calls', 'odd'] },
+        config => ({ ok: true, value: config }),
+        ...TEXT_COMMANDS,
+      )
+    })
+
+    it('says so on stderr', () => {
+      expect(terminal.state().output).toStrictEqual([{ stream: 'stderr', text: 'the text result does not have the fields of its lines\n' }])
+    })
+
+    it('exits 1', () => {
+      expect(process.state().exitCodes).toStrictEqual([1])
+    })
+  })
+
+  describe('a text form with the json switch', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...TEXT, argv: ['calls', 'list', '--json'] },
+        config => ({ ok: true, value: config }),
+        ...TEXT_COMMANDS,
+      )
+    })
+
+    it('with the json switch a text result is one line of JSON', () => {
+      expect(terminal.state().output).toStrictEqual([
+        { stream: 'stdout', text: '{"calls":[{"id":"call-1","missed":true},{"id":"call-2","missed":false}]}\n' },
+      ])
+    })
+
+    it('exits 0 with the json switch', () => {
+      expect(process.state().exitCodes).toStrictEqual([0])
+    })
+  })
+
+  describe('a lines result with the json switch', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...TEXT, argv: ['--json', 'numbers', 'list'] },
+        config => ({ ok: true, value: config }),
+        ...TEXT_COMMANDS,
+      )
+    })
+
+    it('with the json switch a lines result is one line of JSON', () => {
+      expect(terminal.state().output).toStrictEqual([{ stream: 'stdout', text: '["+15550100","+15550101"]\n' }])
+    })
+  })
+
+  describe('an exit-code result with the json switch', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...TEXT, argv: ['numbers', 'release', '--json'] },
+        config => ({ ok: true, value: config }),
+        ...TEXT_COMMANDS,
+      )
+    })
+
+    it('writes nothing with the json switch', () => {
+      expect(terminal.state().output).toStrictEqual([])
+    })
+  })
+
+  describe('a failure of a text command', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...TEXT, argv: ['calls', 'lost'] },
+        config => ({ ok: true, value: config }),
+        ...TEXT_COMMANDS,
+      )
+    })
+
+    it('writes the message of the failure to stderr', () => {
+      expect(terminal.state().output).toStrictEqual([{ stream: 'stderr', text: 'there is no such call\n' }])
+    })
+  })
+
+  describe('a failure of a text command with the json switch', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...TEXT, argv: ['calls', 'lost', '--json'] },
+        config => ({ ok: true, value: config }),
+        ...TEXT_COMMANDS,
+      )
+    })
+
+    it('with the json switch a failure of a text command is JSON on stderr', () => {
+      expect(terminal.state().output).toStrictEqual([
+        { stream: 'stderr', text: '{"error":{"kind":"not-found","message":"there is no such call"}}\n' },
+      ])
+    })
+  })
+
+  describe('a line stream with the json switch', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...TEXT, argv: ['numbers', 'follow', '--json'] },
+        config => ({ ok: true, value: config }),
+        ...TEXT_COMMANDS,
+      )
+    })
+
+    it('with the json switch each item of a line stream is one line of JSON', () => {
+      expect(terminal.state().output).toStrictEqual([
+        { stream: 'stdout', text: '"+15550100"\n' },
+        { stream: 'stdout', text: '"+15550101"\n' },
+      ])
     })
   })
 })
@@ -1171,6 +1373,7 @@ const NOTES: MainInput<Readonly<Record<string, never>>> = {
     },
   },
   globals: {},
+  jsonSwitch: { kind: 'absent' },
 }
 
 const NOTES_COMMANDS: readonly CommandArgument<object>[] = [

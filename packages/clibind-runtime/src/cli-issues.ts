@@ -22,7 +22,7 @@ const flagsOf = (input: InputData | GlobalData): readonly string[] => {
 }
 
 const flagIssues = (cli: CliData): readonly string[] => {
-  const globals = cli.globals.flatMap(flagsOf)
+  const globals = [...cli.globals.flatMap(flagsOf), ...(cli.jsonSwitch.kind === 'absent' ? [] : [cli.jsonSwitch.value.flag])]
   const all = [...new Set([...globals, ...cli.commands.flatMap(command => command.input.flatMap(flagsOf))])]
   return [
     ...all.filter(flag => RUNTIME_FLAGS.includes(flag)).map(flag => `the flag ${flag} belongs to the runtime`),

@@ -1,7 +1,9 @@
 import type { OptionInput, PositionalInput, SwitchInput } from './command'
 import type { OutputForm, StreamForm } from './ending'
 import type { EnvironmentInput, GlobalOptionInput, GlobalSwitchInput } from './globals'
+import type { JsonSwitch } from './json-switch'
 import type { DataValue } from './json-tree'
+import type { GivenOrAbsent } from './presence'
 
 interface Described {
   readonly field: readonly string[]
@@ -37,6 +39,7 @@ export interface CliData {
   readonly name: string
   readonly description: string
   readonly globals: readonly GlobalData[]
+  readonly jsonSwitch: GivenOrAbsent<JsonSwitch>
   readonly groups: Readonly<Record<string, string>>
   readonly commands: readonly CommandData[]
 }

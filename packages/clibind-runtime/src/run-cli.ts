@@ -118,7 +118,7 @@ export const createCliRunner = ({ ports }: ClibindRuntimeOptions): CliRunner => 
     const cli = read.value
     const globals: GlobalInputs = named(cli.globals)
     await createClibindRuntime({ ports }).main(
-      { argv, env, versionFrom, opencli: openCliOf(cli), globals },
+      { argv, env, versionFrom, opencli: openCliOf(cli), globals, jsonSwitch: cli.jsonSwitch },
       (values, report): Result<Sdk, F | UnfilledConfig> => {
         const config = fieldsOf(fillsOf(cli.globals, values))
         return isConfig<D>(cli, config)

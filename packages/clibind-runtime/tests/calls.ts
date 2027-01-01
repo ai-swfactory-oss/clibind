@@ -90,6 +90,7 @@ export const CALLS: CliData = {
       description: 'The account to read.',
     },
   ],
+  jsonSwitch: { kind: 'absent' },
   groups: { calls: 'Reads calls.' },
   commands: [
     {

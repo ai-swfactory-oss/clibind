@@ -17,6 +17,7 @@ describe('a CLI file that is valid', () => {
         name: 'calls',
         description: 'Reads phone calls.',
         globals: [],
+        jsonSwitch: { kind: 'absent' },
         groups: {},
         commands: [
           {
@@ -58,6 +59,43 @@ describe('a CLI file that is valid', () => {
             hidden: true,
             output: 'lines',
             exits: { 'not-found': 3 },
+          },
+        ],
+      },
+    })
+  })
+
+  it('a json switch and a text form are read as data', () => {
+    expect(
+      readCli({
+        ...FILE,
+        jsonSwitch: { flag: '--json', description: 'Print JSON.' },
+        commands: {
+          list: {
+            list: {
+              description: 'Lists calls.',
+              output: {
+                text: { each: { page: { calls: {} } }, line: [{ field: { id: {} } }, { text: '  ' }, { field: { caller: { name: {} } } }] },
+              },
+            },
+          },
+        },
+      }),
+    ).toMatchObject({
+      ok: true,
+      value: {
+        jsonSwitch: { kind: 'given', value: { flag: '--json', description: 'Print JSON.' } },
+        commands: [
+          {
+            output: {
+              kind: 'text',
+              each: ['page', 'calls'],
+              line: [
+                { kind: 'field', field: ['id'] },
+                { kind: 'text', text: '  ' },
+                { kind: 'field', field: ['caller', 'name'] },
+              ],
+            },
           },
         ],
       },
@@ -171,6 +209,33 @@ describe('a CLI file that is not valid is refused naming the place', () => {
     expect(
       readCli({ ...FILE, commands: { ping: { ping: { description: 'Says if it answers.', output: { json: {}, lines: {} } } } } }),
     ).toMatchObject({ ok: false, error: { issues: ['commands.ping.ping.output: A command has one output form'] } })
+  })
+
+  it('a text form whose path names two fields, and one with no line', () => {
+    expect(
+      readCli({
+        ...FILE,
+        commands: {
+          list: { list: { description: 'Lists calls.', output: { text: { each: { calls: {}, page: {} }, line: [{ text: 'call' }] } } } },
+          ping: { ping: { description: 'Says if it answers.', output: { text: { line: [] } } } },
+        },
+      }),
+    ).toMatchObject({
+      ok: false,
+      error: {
+        issues: [
+          'commands.list.list.output.text.each: A path names one field',
+          'commands.ping.ping.output.text.line: Too small: expected array to have >=1 items',
+        ],
+      },
+    })
+  })
+
+  it('a json switch with no dash', () => {
+    expect(readCli({ ...FILE, jsonSwitch: { flag: 'json', description: 'Print JSON.' } })).toMatchObject({
+      ok: false,
+      error: { kind: 'invalid-cli' },
+    })
   })
 
   it('a command under no operation, and words with two spaces between them', () => {
