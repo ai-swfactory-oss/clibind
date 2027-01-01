@@ -13,6 +13,7 @@ import type {
   OpenCliTemplate,
 } from './opencli'
 import { ROOT_COMMAND } from './root-command'
+import { type PathOrStdinType, type StdinFormat, takesDash } from './stdin-input'
 import type { InputType, TypedInput } from './typed-value'
 
 const startsWith = (segments: readonly string[], prefix: readonly string[]): boolean =>
@@ -50,7 +51,8 @@ const switchMetadataOf = (input: SwitchInput | GlobalSwitchInput): readonly Open
 
 const REPEATABLE: readonly OpenCliMetadata[] = [{ name: 'repeatable', value: true }]
 
-const acceptedValuesOf = (type: InputType): readonly string[] => (typeof type === 'string' ? [] : type.values)
+const acceptedValuesOf = (type: InputType | PathOrStdinType): readonly string[] =>
+  typeof type === 'string' || type.kind === 'path-or-stdin' ? [] : type.values
 
 interface FromVariables {
   readonly description: string
@@ -60,17 +62,25 @@ interface FromVariables {
 const readFrom = ({ description, env }: FromVariables): string =>
   env.length === 0 ? description : `${description} Read from ${env.join(', then ')} when absent.`
 
+interface Worded {
+  readonly type: InputType | PathOrStdinType
+  readonly description: string
+}
+
+const wordedOf = ({ type, description }: Worded): string => (takesDash({ type }) ? `${description} Use - to read stdin.` : description)
+
 const optionsOf = (command: CommandData, input: InputData): readonly OpenCliOption[] => {
   switch (input.kind) {
     case 'positional':
     case 'repeated-positional':
+    case 'stdin':
       return []
     case 'option':
       return [
         {
           name: input.flag,
           aliases: input.aliases,
-          description: readFrom(input),
+          description: readFrom({ description: wordedOf(input), env: input.env }),
           hidden: input.hidden,
           required: input.presence.kind === 'required' && input.env.length === 0,
           arguments: [{ name: nameIn(command.input, input.field), required: true, acceptedValues: acceptedValuesOf(input.type) }],
@@ -82,7 +92,7 @@ const optionsOf = (command: CommandData, input: InputData): readonly OpenCliOpti
         {
           name: input.flag,
           aliases: input.aliases,
-          description: input.description,
+          description: wordedOf(input),
           hidden: input.hidden,
           required: input.presence.kind === 'required',
           arguments: [{ name: nameIn(command.input, input.field), required: true, acceptedValues: acceptedValuesOf(input.type) }],
@@ -109,7 +119,7 @@ const argumentsOf = (command: CommandData, input: InputData): readonly OpenCliAr
     ? [
         {
           name: nameIn(command.input, input.field),
-          description: input.description,
+          description: wordedOf(input),
           hidden: input.hidden,
           required: input.presence.kind === 'required',
           acceptedValues: acceptedValuesOf(input.type),
@@ -124,8 +134,14 @@ const groupDescription = (cli: CliData, words: readonly string[]): string =>
     .map(([, description]) => description)
     .join('')
 
-const descriptionOf = ({ description, needsTerminal }: CommandData): string =>
-  needsTerminal ? `${description} Needs a terminal.` : description
+const READS: Readonly<Record<StdinFormat, string>> = { text: 'Reads stdin', json: 'Reads stdin as JSON' }
+
+const descriptionOf = ({ description, input, needsTerminal }: CommandData): string =>
+  [
+    description,
+    ...input.flatMap(read => (read.kind === 'stdin' ? [`${READS[read.format]}: ${read.description}`] : [])),
+    ...(needsTerminal ? ['Needs a terminal.'] : []),
+  ].join(' ')
 
 const exitCodesOf = (declared: readonly ExitMeaning[]): readonly OpenCliExitCode[] => {
   const exits = [...RUNTIME_EXITS, ...declared]

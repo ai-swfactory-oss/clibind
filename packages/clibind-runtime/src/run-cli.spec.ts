@@ -4,6 +4,7 @@ import type { TerminalState } from '@ai-swfactory-oss/terminal'
 import { createMemoryTerminal, type MemoryTerminal } from '@ai-swfactory-oss/terminal/memory'
 import { assert, beforeAll, describe, expect, it } from 'vitest'
 
+import type { DataValue } from './json-tree'
 import type { GivenOrAbsent } from './presence'
 import { createCliRunner } from './run-cli'
 
@@ -1045,5 +1046,386 @@ describe('a command that does not require a terminal, with no terminal', () => {
 
   it('exits 0', () => {
     expect(process.state().exitCodes).toStrictEqual([0])
+  })
+})
+
+type PathOrContent = { readonly kind: 'path'; readonly path: string } | { readonly kind: 'content'; readonly text: string }
+
+interface Merged {
+  readonly base: GivenOrAbsent<PathOrContent>
+  readonly sources: readonly PathOrContent[]
+}
+
+interface Merger {
+  readonly merge: (answer: Answer<Merged>) => Answer<Merged>
+  readonly read: (answer: Answer<{ readonly file: PathOrContent }>) => Answer<{ readonly file: PathOrContent }>
+  readonly note: (answer: Answer<{ readonly text: string }>) => Answer<{ readonly text: string }>
+  readonly store: (answer: Answer<{ readonly value: DataValue }>) => Answer<{ readonly value: DataValue }>
+}
+
+const MERGER: Merger = { merge: structuredClone, read: structuredClone, note: structuredClone, store: structuredClone }
+
+const MERGE_DATA = {
+  name: 'merger',
+  description: 'Merges files.',
+  jsonSwitch: { flag: '--json', description: 'Print JSON.' },
+  commands: {
+    merge: {
+      merge: {
+        description: 'Merges files.',
+        input: {
+          ok: { constant: { value: true as const } },
+          value: {
+            base: { 'optional-string': { flag: '--base', aliases: ['-b'], stdin: {}, description: 'The first file.' } },
+            sources: { strings: { flag: '--input', stdin: {}, description: 'A file to merge.' } },
+          },
+        },
+        usageExit: 2,
+      },
+    },
+    read: {
+      read: {
+        description: 'Reads a file.',
+        input: {
+          ok: { constant: { value: true as const } },
+          value: { file: { string: { position: 1, stdin: {}, description: 'The file.' } } },
+        },
+      },
+    },
+    note: {
+      note: {
+        description: 'Stores a note.',
+        input: { ok: { constant: { value: true as const } }, value: { text: { 'stdin-text': { description: 'The note.' } } } },
+      },
+    },
+    store: {
+      store: {
+        description: 'Stores a value.',
+        input: { ok: { constant: { value: true as const } }, value: { value: { 'stdin-json': { description: 'The value to store.' } } } },
+        usageExit: 2,
+      },
+    },
+  },
+}
+
+const READ_HELP = `Usage: merger [global options] read [options] <file>
+
+Reads a file.
+
+Arguments:
+  file  The file. Use - to read stdin.
+
+Global options:
+  [--json]    Print JSON.
+  -h, --help  Print this help.
+  --version   Print the version.
+  --opencli   Print the OpenCLI document.
+
+Exit codes:
+  0    success
+  1    failed
+  64   usage
+  141  broken-pipe
+`
+
+describe('an option that is given a dash', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal({ ...OPEN, input: 'a\nb\n' })
+    process = createMemoryOwnProcess({ exitCodes: [] })
+    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+      { ...INPUT, argv: ['merge', '-b', '-'], stdinIsTerminal: false },
+      MERGE_DATA,
+      () => ({ ok: true, value: MERGER }),
+    )
+  })
+
+  it('an option passes a dash as the content of stdin', () => {
+    expect(terminal.state().output).toMatchObject([
+      { text: '{"base":{"kind":"given","value":{"kind":"content","text":"a\\nb\\n"}},"sources":[]}\n' },
+    ])
+  })
+})
+
+describe('an option that is given a dash after an equals sign', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal({ ...OPEN, input: 'a' })
+    process = createMemoryOwnProcess({ exitCodes: [] })
+    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+      { ...INPUT, argv: ['merge', '--base=-'], stdinIsTerminal: false },
+      MERGE_DATA,
+      () => ({ ok: true, value: MERGER }),
+    )
+  })
+
+  it('a dash after an equals sign is the content of stdin', () => {
+    expect(terminal.state().output).toMatchObject([
+      { text: '{"base":{"kind":"given","value":{"kind":"content","text":"a"}},"sources":[]}\n' },
+    ])
+  })
+})
+
+describe('an option that can read stdin and is given a path', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal({ ...OPEN, input: 'left' })
+    process = createMemoryOwnProcess({ exitCodes: [] })
+    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+      { ...INPUT, argv: ['merge', '--base', 'a.json'], stdinIsTerminal: false },
+      MERGE_DATA,
+      () => ({ ok: true, value: MERGER }),
+    )
+  })
+
+  it('an option that can read stdin passes another word as a path', () => {
+    expect(terminal.state().output).toMatchObject([
+      { text: '{"base":{"kind":"given","value":{"kind":"path","path":"a.json"}},"sources":[]}\n' },
+    ])
+  })
+
+  it('an input that can read stdin leaves it unread when it is given a path', () => {
+    expect(terminal.state().input).toBe('left')
+  })
+})
+
+describe('a positional that is given a dash', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal({ ...OPEN, input: 'a' })
+    process = createMemoryOwnProcess({ exitCodes: [] })
+    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+      { ...INPUT, argv: ['read', '-', '--json'], stdinIsTerminal: false },
+      MERGE_DATA,
+      () => ({ ok: true, value: MERGER }),
+    )
+  })
+
+  it('a positional passes a dash as the content of stdin', () => {
+    expect(terminal.state().output).toMatchObject([{ text: '{"file":{"kind":"content","text":"a"}}\n' }])
+  })
+})
+
+describe('a positional that is given a dash after a double dash', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal({ ...OPEN, input: 'a' })
+    process = createMemoryOwnProcess({ exitCodes: [] })
+    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+      { ...INPUT, argv: ['read', '--', '-'], stdinIsTerminal: false },
+      MERGE_DATA,
+      () => ({ ok: true, value: MERGER }),
+    )
+  })
+
+  it('a dash after a double dash is the content of stdin', () => {
+    expect(terminal.state().output).toMatchObject([{ text: '{"file":{"kind":"content","text":"a"}}\n' }])
+  })
+})
+
+describe('a repeated option that is given a dash between two paths', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal({ ...OPEN, input: 'x' })
+    process = createMemoryOwnProcess({ exitCodes: [] })
+    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+      { ...INPUT, argv: ['merge', '--input', 'a.json', '--input', '-', '--input', 'b.json'], stdinIsTerminal: false },
+      MERGE_DATA,
+      () => ({ ok: true, value: MERGER }),
+    )
+  })
+
+  it('a repeated option passes the content of stdin in the place of its dash', () => {
+    expect(terminal.state().output).toMatchObject([
+      {
+        text: '{"base":{"kind":"absent"},"sources":[{"kind":"path","path":"a.json"},{"kind":"content","text":"x"},{"kind":"path","path":"b.json"}]}\n',
+      },
+    ])
+  })
+})
+
+describe('a dash with an empty stdin', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal({ ...OPEN, input: '' })
+    process = createMemoryOwnProcess({ exitCodes: [] })
+    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+      { ...INPUT, argv: ['read', '-'], stdinIsTerminal: false },
+      MERGE_DATA,
+      () => ({ ok: true, value: MERGER }),
+    )
+  })
+
+  it('empty stdin is passed as the empty text', () => {
+    expect(terminal.state().output).toMatchObject([{ text: '{"file":{"kind":"content","text":""}}\n' }])
+  })
+})
+
+describe('a repeated option that is given two dashes', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal({ ...OPEN, input: 'left' })
+    process = createMemoryOwnProcess({ exitCodes: [] })
+    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+      { ...INPUT, argv: ['merge', '--input', '-', '--input', '-'], stdinIsTerminal: false },
+      MERGE_DATA,
+      () => ({ ok: true, value: MERGER }),
+    )
+  })
+
+  it('a second dash of a repeated option is refused naming the flag', () => {
+    expect(terminal.state().output).toMatchObject([{ text: 'the option --input reads stdin a second time\n' }])
+  })
+
+  it('a second dash exits the usage code of the command', () => {
+    expect(process.state().exitCodes).toStrictEqual([2])
+  })
+
+  it('a second dash leaves stdin unread', () => {
+    expect(terminal.state().input).toBe('left')
+  })
+})
+
+describe('two options that are given a dash', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal({ ...OPEN, input: 'left' })
+    process = createMemoryOwnProcess({ exitCodes: [] })
+    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+      { ...INPUT, argv: ['merge', '--input', '-', '-b', '-'], stdinIsTerminal: false },
+      MERGE_DATA,
+      () => ({ ok: true, value: MERGER }),
+    )
+  })
+
+  it('a second dash of another input is refused naming the later one', () => {
+    expect(terminal.state().output).toMatchObject([{ text: 'the option --base reads stdin a second time\n' }])
+  })
+})
+
+describe('an unknown option beside a dash', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal({ ...OPEN, input: 'left' })
+    process = createMemoryOwnProcess({ exitCodes: [] })
+    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+      { ...INPUT, argv: ['read', '-', '--all'], stdinIsTerminal: false },
+      MERGE_DATA,
+      () => ({ ok: true, value: MERGER }),
+    )
+  })
+
+  it('an unknown option beside a dash leaves stdin unread', () => {
+    expect(terminal.state().input).toBe('left')
+  })
+})
+
+describe('a dash in front of an SDK that refuses its config', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal({ ...OPEN, input: 'left' })
+    process = createMemoryOwnProcess({ exitCodes: [] })
+    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+      { ...INPUT, argv: ['read', '-'], stdinIsTerminal: false },
+      MERGE_DATA,
+      () => ({ ok: false, error: { kind: 'closed', message: 'the sdk is closed' } }),
+    )
+  })
+
+  it('a config that is refused leaves stdin unread', () => {
+    expect(terminal.state().input).toBe('left')
+  })
+})
+
+describe('a command that is given the whole of stdin', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal({ ...OPEN, input: 'a\n' })
+    process = createMemoryOwnProcess({ exitCodes: [] })
+    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+      { ...INPUT, argv: ['note'], stdinIsTerminal: false },
+      MERGE_DATA,
+      () => ({ ok: true, value: MERGER }),
+    )
+  })
+
+  it('an input that is the whole of stdin passes its text', () => {
+    expect(terminal.state().output).toMatchObject([{ text: '{"text":"a\\n"}\n' }])
+  })
+})
+
+describe('a command that is given the JSON of stdin', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal({ ...OPEN, input: '{"theme":["dark",1,null]}\n' })
+    process = createMemoryOwnProcess({ exitCodes: [] })
+    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+      { ...INPUT, argv: ['store'], stdinIsTerminal: false },
+      MERGE_DATA,
+      () => ({ ok: true, value: MERGER }),
+    )
+  })
+
+  it('an input that is the JSON of stdin passes the parsed value', () => {
+    expect(terminal.state().output).toMatchObject([{ text: '{"value":{"theme":["dark",1,null]}}\n' }])
+  })
+})
+
+describe('a command that is given the JSON of a stdin that is not JSON', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal({ ...OPEN, input: 'secret' })
+    process = createMemoryOwnProcess({ exitCodes: [] })
+    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+      { ...INPUT, argv: ['store'], stdinIsTerminal: false },
+      MERGE_DATA,
+      () => ({ ok: true, value: MERGER }),
+    )
+  })
+
+  it('stdin that is not JSON is refused without printing it', () => {
+    expect(terminal.state().output).toMatchObject([{ text: 'stdin is not valid JSON\n' }])
+  })
+
+  it('stdin that is not JSON exits the usage code of the command', () => {
+    expect(process.state().exitCodes).toStrictEqual([2])
+  })
+})
+
+describe('a command that is given the JSON of an empty stdin', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal({ ...OPEN, input: '' })
+    process = createMemoryOwnProcess({ exitCodes: [] })
+    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+      { ...INPUT, argv: ['store'], stdinIsTerminal: false },
+      MERGE_DATA,
+      () => ({ ok: true, value: MERGER }),
+    )
+  })
+
+  it('empty stdin is not JSON', () => {
+    expect(terminal.state().output).toMatchObject([{ text: 'stdin is not valid JSON\n' }])
+  })
+})
+
+describe('a command that is given the JSON of a stdin that is not JSON, with the json switch', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal({ ...OPEN, input: 'secret' })
+    process = createMemoryOwnProcess({ exitCodes: [] })
+    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+      { ...INPUT, argv: ['store', '--json'], stdinIsTerminal: false },
+      MERGE_DATA,
+      () => ({ ok: true, value: MERGER }),
+    )
+  })
+
+  it('with the json switch stdin that is not JSON is JSON on stderr', () => {
+    expect(terminal.state().output).toMatchObject([{ text: '{"error":{"kind":"stdin-not-json","message":"stdin is not valid JSON"}}\n' }])
+  })
+})
+
+describe('the help of a command with an input that can read stdin', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal({ ...OPEN, input: 'left' })
+    process = createMemoryOwnProcess({ exitCodes: [] })
+    await createCliRunner({ ports: { terminal, process, files } }).runCli(
+      { ...INPUT, argv: ['read', '--help'], stdinIsTerminal: false },
+      MERGE_DATA,
+      () => ({ ok: true, value: MERGER }),
+    )
+  })
+
+  it('the help of an input that can read stdin says so', () => {
+    expect(terminal.state().output).toMatchObject([{ text: READ_HELP }])
+  })
+
+  it('the help leaves stdin unread', () => {
+    expect(terminal.state().input).toBe('left')
   })
 })

@@ -3,6 +3,7 @@ import { describe, expectTypeOf, it } from 'vitest'
 
 import type { Checked, ConfigFrom } from './checked-data'
 import type { CommandFailure } from './ending'
+import type { DataValue } from './json-tree'
 import type { GivenOrAbsent } from './presence'
 
 interface NotFound extends CommandFailure {
@@ -42,6 +43,24 @@ interface Sdk {
   readonly verify: () => Promise<Result<Verdict, NotFound>>
   readonly audit: () => Promise<Result<Audit, NotFound>>
   readonly isOpen: () => Promise<Result<boolean, NotFound>>
+  readonly merge: (request: {
+    readonly base: PathOrContent
+    readonly schema: GivenOrAbsent<PathOrContent>
+    readonly sources: readonly PathOrContent[]
+  }) => Promise<Result<number, NotFound>>
+  readonly note: (text: string) => Promise<Result<number, NotFound>>
+  readonly store: (path: string, value: DataValue) => Promise<Result<number, NotFound>>
+}
+
+type PathOrContent = { readonly kind: 'path'; readonly path: string } | { readonly kind: 'content'; readonly text: string }
+
+interface FromStdin {
+  readonly stdin: object
+  readonly description: string
+}
+
+interface Described {
+  readonly description: string
 }
 
 interface Since {
@@ -194,6 +213,28 @@ describe('a CLI file that matches the SDK', () => {
     >()
   })
 
+  it('an input that can read stdin is accepted for a field that takes a path or content', () => {
+    expectTypeOf<
+      RunOf<'merge', { input: { base: { string: FromStdin }; schema: { 'optional-string': FromStdin }; sources: { strings: FromStdin } } }>
+    >().toEqualTypeOf<
+      { input: { base: { string: FromStdin }; schema: { 'optional-string': FromStdin }; sources: { strings: FromStdin } } } & {
+        readonly description: string
+      }
+    >()
+  })
+
+  it('the text of stdin is accepted for a field that takes a string', () => {
+    expectTypeOf<RunOf<'note', { input: { '0': { 'stdin-text': Described } } }>>().toEqualTypeOf<
+      { input: { '0': { 'stdin-text': Described } } } & { readonly description: string }
+    >()
+  })
+
+  it('the JSON of stdin is accepted for a field that takes every JSON value', () => {
+    expectTypeOf<RunOf<'store', { input: { '0': { string: Described }; '1': { 'stdin-json': Described } } }>>().toEqualTypeOf<
+      { input: { '0': { string: Described }; '1': { 'stdin-json': Described } } } & { readonly description: string }
+    >()
+  })
+
   it('the globals are the config, by their fields', () => {
     expectTypeOf<
       ConfigFrom<{ globals: { auth: { token: { string: { description: string } } }; color: { switch: { description: string } } } }>
@@ -229,6 +270,24 @@ describe('a CLI file that does not match the SDK is refused naming the operation
     expectTypeOf<
       RunOf<'list', { input: { since: Since; state: { choice: { description: string; values: { open: object; shut: object } } } } }>
     >().toEqualTypeOf<'the input does not fill what the operation list takes'>()
+  })
+
+  it('an input that can read stdin for a field that takes a string', () => {
+    expectTypeOf<
+      RunOf<'note', { input: { '0': { string: FromStdin } } }>
+    >().toEqualTypeOf<'the input does not fill what the operation note takes'>()
+  })
+
+  it('an input that cannot read stdin for a field that takes a path or content', () => {
+    expectTypeOf<
+      RunOf<'merge', { input: { base: { string: Described }; schema: { 'optional-string': FromStdin }; sources: { strings: FromStdin } } }>
+    >().toEqualTypeOf<'the input does not fill what the operation merge takes'>()
+  })
+
+  it('the JSON of stdin for a field that takes a string', () => {
+    expectTypeOf<
+      RunOf<'note', { input: { '0': { 'stdin-json': Described } } }>
+    >().toEqualTypeOf<'the input does not fill what the operation note takes'>()
   })
 
   it('a required field with no value', () => {

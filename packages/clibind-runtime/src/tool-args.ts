@@ -1,8 +1,7 @@
 import { err, ok, type Result } from '@ai-swfactory-oss/fp'
 
-import type { InputData } from './cli-data'
 import { isTypedList, isTypedValue } from './is-typed-value'
-import type { ToolOperationData } from './tool-data'
+import type { ToolInputData, ToolOperationData } from './tool-data'
 import type { InvalidInput } from './tool-failure'
 import type { TypedList, TypedValue } from './typed-value'
 
@@ -25,7 +24,7 @@ const textsOf = (value: TypedValue | TypedList | boolean): readonly string[] => 
   return value.kind === 'given' ? [String(value.value)] : []
 }
 
-const wordsOf = (input: InputData, given: ToolInput): Result<Words, InvalidInput> => {
+const wordsOf = (input: ToolInputData, given: ToolInput): Result<Words, InvalidInput> => {
   const name = input.field.join('.')
   const value = given[name]
   if (value === undefined) return invalid(`the input ${name} is missing`)

@@ -32,6 +32,7 @@ export type {
 export { type CheckedFailureCode, type FailureCode, failureCodeOf } from './failure-code'
 export type { ConfigOf, EnvironmentInput, GlobalInput, GlobalInputs, GlobalOptionInput, GlobalSwitchInput } from './globals'
 export type { Env } from './input-source'
+export type { JsonValue } from './json'
 export type { JsonSwitch } from './json-switch'
 export type { DataObject, DataValue, FileObject, FileValue } from './json-tree'
 export {
@@ -80,6 +81,8 @@ export { type InvalidCli, readCli } from './read-cli'
 export type { InvalidTool } from './read-tool'
 export { type CliInput, type CliRunner, createCliRunner } from './run-cli'
 export type { ScalarOf, ScalarType } from './scalar'
+export type { ReadStdin, StdinValueOf } from './stdin'
+export type { PathOrContent, PathOrStdinInput, PathOrStdinType, StdinFormat, StdinInput } from './stdin-input'
 export type { DefineStreamCommand, StreamDefinition, StreamFormOf } from './stream-command'
 export type { Negation, Switch } from './switch-flags'
 export type { LinePart, TextForm } from './text-form'
@@ -107,4 +110,4 @@ export type {
   TypedValueOf,
   ValueOfType,
 } from './typed-value'
-export type { CommandUsageError } from './usage'
+export type { CommandUsageError, StdinReader } from './usage'

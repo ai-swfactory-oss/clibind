@@ -1,10 +1,16 @@
 import type { Result } from '@ai-swfactory-oss/fp'
 
 import type { CommandFailure } from './ending'
+import type { JsonValue } from './json'
 import type { GivenOrAbsent } from './presence'
+import type { PathOrContent } from './stdin-input'
 
 interface Described {
   readonly description: string
+}
+
+interface FromStdin extends Described {
+  readonly stdin: object
 }
 
 export type Keys<T> = T extends unknown ? Extract<keyof T, string> : never
@@ -15,7 +21,19 @@ type Fielded<T> = T extends Memberless ? object : T
 
 type Under<T, K> = T extends unknown ? (K extends keyof T ? NonNullable<T[K]> : never) : never
 
-type Kind<T> = T extends { readonly 'optional-string': Described }
+type Kind<T> = T extends { readonly 'optional-string': FromStdin }
+  ? GivenOrAbsent<PathOrContent>
+  : T extends { readonly string: FromStdin }
+    ? PathOrContent
+    : T extends { readonly strings: FromStdin }
+      ? readonly PathOrContent[]
+      : T extends { readonly 'stdin-text': Described }
+        ? string
+        : T extends { readonly 'stdin-json': Described }
+          ? JsonValue
+          : ValueKind<T>
+
+type ValueKind<T> = T extends { readonly 'optional-string': Described }
   ? GivenOrAbsent<string>
   : T extends { readonly 'optional-number': Described }
     ? GivenOrAbsent<number>

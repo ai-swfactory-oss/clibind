@@ -1,12 +1,13 @@
 import type { Found } from './found'
 import type { DataValue } from './json-tree'
+import type { ContentValue } from './stdin'
 import type { TypedValue } from './typed-value'
 
 export interface Fields {
   readonly [name: string]: FieldValue
 }
 
-export type FieldValue = DataValue | TypedValue | Fields
+export type FieldValue = DataValue | TypedValue | ContentValue | Fields
 
 export type Operation<R> = (...args: readonly FieldValue[]) => R
 

@@ -2,7 +2,15 @@ import { type DataObject, type DataValue, isObject } from './json-tree'
 
 const SHARED_NAMES: readonly string[] = ['string', 'number', 'choice', 'strings', 'numbers', 'choices', 'switch']
 
-const OWN_NAMES: readonly string[] = ['optional-string', 'optional-number', 'optional-choice', 'constant', 'constant-word']
+const OWN_NAMES: readonly string[] = [
+  'optional-string',
+  'optional-number',
+  'optional-choice',
+  'constant',
+  'constant-word',
+  'stdin-text',
+  'stdin-json',
+]
 
 const holdsOnlyObjects = (value: DataValue): boolean => isObject(value) && Object.values(value).every(isObject)
 

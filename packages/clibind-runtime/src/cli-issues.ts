@@ -1,5 +1,6 @@
 import type { CliData, CommandData, GlobalData, InputData } from './cli-data'
 import { RUNTIME_FLAGS } from './runtime-flags'
+import { takesDash } from './stdin-input'
 import { flagsOf, switchFlagsOf } from './switch-flags'
 
 const isRoot = ({ words }: CommandData): boolean => words.length === 0
@@ -21,6 +22,7 @@ const inputFlags = (input: InputData | GlobalData): readonly string[] => {
     case 'positional':
     case 'repeated-positional':
     case 'environment':
+    case 'stdin':
       return []
     case 'option':
     case 'repeated-option':
@@ -83,6 +85,17 @@ const positionalIssues = (command: CommandData): readonly string[] =>
     .filter(({ kind }) => isRoot(command) && (kind === 'positional' || kind === 'repeated-positional'))
     .map(({ field }) => `${labelOf(command)} takes the positional ${field.join('.')}, which a mistyped command would fill`)
 
+const readsStdin = (input: InputData): boolean => input.kind === 'stdin' || (input.kind !== 'switch' && takesDash(input))
+
+const stdinIssues = (command: CommandData): readonly string[] => {
+  const whole = command.input.filter(({ kind }) => kind === 'stdin').slice(0, 1)
+  return whole.flatMap(first =>
+    command.input
+      .filter(input => input !== first && readsStdin(input))
+      .map(other => `${labelOf(command)} reads stdin for both ${first.field.join('.')} and ${other.field.join('.')}`),
+  )
+}
+
 const groupsAbove = (command: CommandData): readonly string[] =>
   command.words.slice(1).map((_, index) => command.words.slice(0, index + 1).join(' '))
 
@@ -100,5 +113,10 @@ const groupIssues = (cli: CliData): readonly string[] => {
 export const cliIssues = (cli: CliData): readonly string[] => [
   ...flagIssues(cli),
   ...groupIssues(cli),
-  ...cli.commands.flatMap(command => [...argumentIssues(command), ...orderIssues(command), ...positionalIssues(command)]),
+  ...cli.commands.flatMap(command => [
+    ...argumentIssues(command),
+    ...orderIssues(command),
+    ...positionalIssues(command),
+    ...stdinIssues(command),
+  ]),
 ]

@@ -126,3 +126,103 @@ describe('the globals of a CLI', () => {
     })
   })
 })
+
+describe('an input that can read stdin', () => {
+  it('an option that can read stdin is read as data', () => {
+    expect(readInput(['input'], { sources: { strings: { flag: '--input', stdin: {}, description: 'A file to merge.' } } })).toMatchObject({
+      items: [
+        {
+          input: [
+            {
+              kind: 'repeated-option',
+              flag: '--input',
+              type: {},
+              field: ['sources'],
+              description: 'A file to merge.',
+            },
+          ],
+        },
+      ],
+      issues: [],
+    })
+  })
+
+  it('a positional that can read stdin is read as data', () => {
+    expect(readInput(['input'], { file: { string: { position: 1, stdin: {}, description: 'The file.' } } })).toMatchObject({
+      items: [{ input: [{ kind: 'positional', type: {}, field: ['file'] }] }],
+      issues: [],
+    })
+  })
+
+  it('a stdin that is true is refused naming its path', () => {
+    expect(readInput(['input'], { file: { string: { position: 1, stdin: true, description: 'The file.' } } })).toMatchObject({
+      issues: ['input.file.string.stdin: Invalid input: expected object, received boolean'],
+    })
+  })
+
+  it('an input that can read stdin and has a default is refused naming its path', () => {
+    expect(
+      readInput(['input'], { file: { string: { flag: '--file', stdin: {}, default: 'a.json', description: 'The file.' } } }),
+    ).toMatchObject({ issues: ['input.file.string: An input that can read stdin has no default'] })
+  })
+
+  it('an input that can read stdin and has a variable is refused naming its path', () => {
+    expect(
+      readInput(['input'], { file: { 'optional-string': { flag: '--file', stdin: {}, env: 'FILE', description: 'The file.' } } }),
+    ).toMatchObject({ issues: ['input.file.optional-string: An input that can read stdin is not read from the environment'] })
+  })
+
+  it('a number that can read stdin is refused naming its path', () => {
+    expect(readInput(['input'], { limit: { number: { flag: '--limit', stdin: {}, description: 'How many.' } } })).toMatchObject({
+      issues: ['input.limit.number: Unrecognized key: "stdin"'],
+    })
+  })
+
+  it('a global that can read stdin is refused naming its path', () => {
+    expect(readGlobals({ account: { string: { flag: '--account', stdin: {}, description: 'The account.' } } })).toMatchObject({
+      issues: ['globals.account: A global is not read from stdin'],
+    })
+  })
+})
+
+describe('an input that is the whole of stdin', () => {
+  it('the whole of stdin is read as an input with its format', () => {
+    expect(
+      readInput(['input'], {
+        note: { 'stdin-text': { description: 'The note.' } },
+        value: { 'stdin-json': { description: 'The value to store.' } },
+      }),
+    ).toMatchObject({
+      items: [
+        {
+          input: [
+            { kind: 'stdin', format: 'text', field: ['note'], description: 'The note.' },
+            { kind: 'stdin', format: 'json', field: ['value'], description: 'The value to store.' },
+          ],
+        },
+      ],
+      issues: [],
+    })
+  })
+
+  it('the whole of stdin that is a whole argument needs no name', () => {
+    expect(
+      readInput(['input'], {
+        '0': { string: { position: 1, name: 'path', description: 'Where to store it.' } },
+        '1': { 'stdin-json': { description: 'The value to store.' } },
+      }),
+    ).toMatchObject({ items: [{ arguments: ['path', '1'], input: [{ field: ['path'] }, { field: ['1'] }] }], issues: [] })
+  })
+
+  it('the whole of stdin with a flag is refused naming its path', () => {
+    expect(readInput(['input'], { note: { 'stdin-text': { flag: '--note', description: 'The note.' } } })).toMatchObject({
+      issues: ['input.note.stdin-text: Unrecognized key: "flag"'],
+    })
+  })
+
+  it('a global that is the whole of stdin is refused naming its path', () => {
+    expect(readGlobals({ token: { 'stdin-text': { description: 'The token.' } } })).toMatchObject({
+      issues: ['globals.token: A global is not read from stdin'],
+    })
+  })
+})

@@ -98,6 +98,8 @@ The keys above an input are its field in what the operation takes. Below them, o
 | `switch`                                                | `true` or `false`                                                                   |
 | `constant`                                              | its `value`, which the user cannot change                                           |
 | `constant-word`                                         | the one word that is its key, as a literal type                                     |
+| `stdin-text`                                            | all of stdin as text, empty when stdin is empty                                     |
+| `stdin-json`                                            | all of stdin as a parsed JSON value of any shape                                    |
 
 An input of a command has a `flag` or a `position`, which counts from 1. `aliases` lists its other flags, such as `["-o"]` beside `"--output"`, for an input or a global, and messages name the `flag`. A value is the next word or follows an equals sign, as in `--output=out.txt`, and a switch takes none. A word right after an option that takes a value is always that value, even `--help`. An option given twice is a usage error.
 
@@ -108,6 +110,24 @@ An option of a command can name an environment variable with `env`, as in `"env"
 A word that is not in a choice is a usage error that lists the accepted ones, and upper and lower case matter.
 
 A switch is off unless its `default` is `true`, and then it needs a `negation`, the flag that turns it off, such as `"--no-color"`. When both flags are given, the last one wins.
+
+An input that takes a path can also read stdin. With `"stdin": {}` on a `string`, an `optional-string` or a `strings`, the word `-` means all of stdin, as in `merge --input a.json --input - < b.json`:
+
+```json
+{ "sources": { "strings": { "flag": "--input", "stdin": {}, "description": "A file to merge." } } }
+```
+
+The SDK then receives `{ kind: 'path', path }` for any other word and `{ kind: 'content', text }` for `-`, in the order of the words. It reads the file of a path itself and never reads stdin. A file that is named `-` is given as `./-`. A second `-` in one command is a usage error, because stdin can be read only once. Such an input has no `default` and no `env`.
+
+An input that is always the whole of stdin has the type `stdin-text` or `stdin-json` and only a `description`, as in `config set theme < theme.json`:
+
+```json
+{ "value": { "stdin-json": { "description": "The value to store." } } }
+```
+
+Text that is not valid JSON is a usage error, `stdin is not valid JSON`, and no message prints the text. An empty stdin is not valid JSON. `tsc` checks that the field takes every JSON value, and the SDK checks the shape. A command with such an input has no other input that reads stdin.
+
+Stdin is read until it ends, as UTF-8, and there is no limit on its size. At a terminal it ends when the user ends the input. It is read after the words, the globals and the config are accepted, and only when a command needs it. A global is never read from stdin.
 
 When an operation takes several arguments, the first keys of `input` are their places, `"0"`, `"1"` and so on. An input that is a whole argument has a `name`, which the help prints.
 
@@ -211,7 +231,7 @@ if (git.ok) await git.value.log({ limit: 5, revision: 'HEAD' })
 `process` is the process port of `@ai-swfactory-oss/process`, and everything beside `ports` is what that port needs to run the program. An invalid file is refused before anything is spawned.
 
 - **The argv** is `args`, then the options, then the positionals. Nothing else is added, and no shell reads it. A positional that starts with a dash is refused, because the program would read it as an option.
-- **The inputs** have the types of a command's inputs, without aliases, `env`, defaults, constants, hidden inputs or nested fields. A file with one of these is refused.
+- **The inputs** have the types of a command's inputs, without aliases, `env`, defaults, constants, stdin, hidden inputs or nested fields. A file with one of these is refused.
 - **`output`** names the parser: `lines`, `json`, `porcelain-v2` (the status of git) or `exit-code`, which reads 0 as `true` and 1 as `false`.
 - **`exits`** names exit codes, and a failure with such a code is a `named-exit` that holds the `name`. Any other code that is not a result is `failed`, with its `exitCode`. The message is what the program wrote to stderr.
 - **The other failures** are `invalid-input`, `unreadable-output`, `not-started`, `timed-out`, `signalled` and `run-failed`, when the process port could not complete the run.
@@ -238,8 +258,8 @@ For code that also uses the other types or `createClibindRuntime`:
 - `CommandData` needs `resultExits`, `usageExit`, `defectExit` and `needsTerminal`.
 - Options, switches and `OpenCliOption` need `aliases`.
 - `env` is a list of names, and an option of a command needs it too. It can be empty there.
-- `Command` has `usageExit` and `defectExit`, its `prepare` also takes the environment, and a `CommandCall` also takes a `Printing`.
-- `CommandInput`, `OutputForm`, `CommandUsageError`, the entries of `exits` and those of the root command's `metadata` in `OpenCliTemplate` have more members, so a `switch` over one of them needs more cases.
+- `Command` has `usageExit` and `defectExit`, its `prepare` also takes the environment, and a `CommandCall` also takes a `Printing` and a function that reads stdin.
+- `CommandInput`, `InputData`, `OutputForm`, `CommandUsageError`, the entries of `exits` and those of the root command's `metadata` in `OpenCliTemplate` have more members, so a `switch` over one of them needs more cases.
 
 ## Package
 

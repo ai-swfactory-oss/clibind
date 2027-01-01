@@ -4,7 +4,17 @@ import { EXIT_FAILURE, type ExitCode, type OwnProcess } from '@ai-swfactory-oss/
 import type { Terminal, TerminalStream } from '@ai-swfactory-oss/terminal'
 
 import { type Command, commandFor, createCommand, type DefineCommand } from './command'
-import { type CommandFailure, type Ending, EXIT_BROKEN_PIPE, EXIT_USAGE, failed, printed, type Printing, usageHelp } from './ending'
+import {
+  type CommandFailure,
+  type Ending,
+  EXIT_BROKEN_PIPE,
+  EXIT_USAGE,
+  failed,
+  printed,
+  type Printing,
+  refused,
+  usageHelp,
+} from './ending'
 import { firstOf, type Found } from './found'
 import { type ConfigOf, type GlobalInputs, isGlobalFlag, readGlobals } from './globals'
 import { helpText } from './help'
@@ -17,7 +27,7 @@ import { createProgress, type Report } from './progress'
 import { readArgv } from './read-argv'
 import { isOfRootCommand } from './root-command'
 import { createStreamCommand, type DefineStreamCommand } from './stream-command'
-import { type CommandUsageError, type UsageError, usageMessage } from './usage'
+import type { CommandUsageError, UsageError } from './usage'
 
 export interface ClibindRuntimePorts {
   readonly terminal: Terminal
@@ -96,9 +106,6 @@ const unmatchedError = (opencli: OpenCliTemplate, globals: GlobalInputs, words: 
   return misplaced.kind === 'found' ? { kind: 'misplaced-global-option', word: misplaced.value } : { kind: 'unknown-command', words }
 }
 
-const refused = (printing: Printing, exitCode: ExitCode, error: UsageError): Ending =>
-  failed(printing, exitCode, { kind: error.kind, message: usageMessage(error) })
-
 const unmatchedEnding = ({ opencli, globals }: MainInput<GlobalInputs>, { printing, words }: Omit<PrintingRead, 'hasValue'>): Ending => {
   if (!isComplete(opencli, words)) return refused(printing, EXIT_USAGE, unmatchedError(opencli, globals, words))
   return printing === 'json' ? refused(printing, EXIT_USAGE, { kind: 'missing-command', words }) : usageHelp(helpText(opencli, words))
@@ -155,7 +162,7 @@ const run = async <G extends GlobalInputs, Sdk, F extends CommandFailure>(
     if (!call.ok) return refused(printing, call.error.kind === 'unknown-command' ? EXIT_USAGE : command.usageExit, call.error)
     if (!config.ok) return refused(printing, command.usageExit, config.error)
     const sdk = createSdk(config.value, report)
-    return sdk.ok ? call.value(sdk.value, printing) : failed(printing, command.usageExit, sdk.error)
+    return sdk.ok ? call.value(sdk.value, printing, () => terminal.readAll()) : failed(printing, command.usageExit, sdk.error)
   }
   const ended = await fromPromise(called(), (): Defect => DEFECT)
   return ended.ok ? ended.value : failed(printing, command.defectExit, ended.error)

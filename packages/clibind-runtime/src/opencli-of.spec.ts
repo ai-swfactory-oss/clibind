@@ -990,4 +990,79 @@ describe('the OpenCLI document of a CLI', () => {
       command: { options: [{ name: '--region', description: 'The region. Read from CALLS_REGION, then REGION when absent.' }] },
     })
   })
+
+  it('the description of an input that can read stdin says so', () => {
+    expect(
+      openCliOf({
+        ...CALLS,
+        commands: [
+          {
+            ...LIST,
+            input: [
+              {
+                kind: 'positional',
+                type: { kind: 'path-or-stdin' },
+                presence: { kind: 'required' },
+                field: ['file'],
+                description: 'The file.',
+                hidden: false,
+              },
+              {
+                kind: 'repeated-option',
+                flag: '--input',
+                aliases: [],
+                type: { kind: 'path-or-stdin' },
+                presence: { kind: 'optional' },
+                field: ['sources'],
+                description: 'A file to merge.',
+                hidden: false,
+              },
+            ],
+          },
+        ],
+      }),
+    ).toMatchObject({
+      command: {
+        commands: [
+          {
+            commands: [
+              {
+                arguments: [{ name: 'file', description: 'The file. Use - to read stdin.', acceptedValues: [] }],
+                options: [
+                  {
+                    name: '--input',
+                    description: 'A file to merge. Use - to read stdin.',
+                    arguments: [{ name: 'sources', acceptedValues: [] }],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    })
+  })
+
+  it('the description of a command that is given the whole of stdin says so', () => {
+    expect(
+      openCliOf({
+        ...CALLS,
+        commands: [
+          { ...LIST, input: [{ kind: 'stdin', format: 'text', field: ['note'], description: 'The note.', hidden: false }] },
+          { ...RECENT, input: [{ kind: 'stdin', format: 'json', field: ['value'], description: 'The value.', hidden: false }] },
+        ],
+      }),
+    ).toMatchObject({
+      command: {
+        commands: [
+          {
+            commands: [
+              { description: 'Lists calls. Reads stdin: The note.', options: [], arguments: [] },
+              { description: 'Lists recent calls. Reads stdin as JSON: The value.', options: [], arguments: [] },
+            ],
+          },
+        ],
+      },
+    })
+  })
 })

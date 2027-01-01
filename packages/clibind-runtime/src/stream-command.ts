@@ -2,7 +2,7 @@ import { err, ok, type Result } from '@ai-swfactory-oss/fp'
 import { EXIT_FAILURE, EXIT_SUCCESS } from '@ai-swfactory-oss/process'
 import type { Terminal } from '@ai-swfactory-oss/terminal'
 
-import { type Command, type CommandInputs, type InputValues, readInputs } from './command'
+import { type Command, type CommandInputs, filledInputs, type InputValues, readInputs } from './command'
 import {
   type CommandExit,
   type CommandFailure,
@@ -12,10 +12,12 @@ import {
   failed,
   failureEnding,
   type Printing,
+  refused,
   type StreamForm,
   usageExitOf,
 } from './ending'
 import { jsonLine, type NotJson } from './json'
+import type { ReadStdin } from './stdin'
 
 export type StreamFormOf<T> = unknown extends T ? StreamForm : [T] extends [string] ? StreamForm : Exclude<StreamForm, 'line-stream'>
 
@@ -78,10 +80,12 @@ export const createStreamCommand =
     usageExit: usageExitOf(definition.exits),
     defectExit: defectExitOf(definition.exits),
     prepare: (words, env) => {
-      const input = readInputs(definition.input, words, env)
-      if (!input.ok) return input
-      return ok((sdk: Sdk, printing: Printing) =>
-        printItems(terminal, definition.output, printing, definition.exits, run(sdk, input.value)),
-      )
+      const read = readInputs(definition.input, words, env)
+      if (!read.ok) return read
+      return ok(async (sdk: Sdk, printing: Printing, readStdin: ReadStdin) => {
+        const input = await filledInputs(definition.input, read.value, readStdin)
+        if (!input.ok) return refused(printing, usageExitOf(definition.exits), input.error)
+        return printItems(terminal, definition.output, printing, definition.exits, run(sdk, input.value))
+      })
     },
   })

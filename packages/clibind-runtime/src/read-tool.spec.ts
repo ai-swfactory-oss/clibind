@@ -123,4 +123,19 @@ describe('a tool file is refused, naming the place', () => {
       }),
     ).toMatchObject({ error: { issues: ['operations.log.input: The inputs of an operation have names, not places'] } })
   })
+
+  it('an input of an operation that can read stdin is refused naming its path', () => {
+    expect(
+      readTool({
+        name: 'git',
+        operations: { log: { ...LINES, input: { path: { string: { position: 1, stdin: {}, description: 'A path.' } } } } },
+      }),
+    ).toMatchObject({ error: { issues: ['operations.log.input.path: An input of an operation is not read from stdin'] } })
+  })
+
+  it('an input of an operation that is the whole of stdin is refused naming its path', () => {
+    expect(
+      readTool({ name: 'git', operations: { log: { ...LINES, input: { patch: { 'stdin-text': { description: 'A patch.' } } } } } }),
+    ).toMatchObject({ error: { issues: ['operations.log.input.patch: An input of an operation is not read from stdin'] } })
+  })
 })

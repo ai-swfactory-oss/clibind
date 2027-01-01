@@ -5,6 +5,7 @@ import type { CheckedFailureCode } from './failure-code'
 import { firstOf } from './found'
 import { jsonLine, jsonValue, type NotJson } from './json'
 import { fieldText, type NotText, type TextForm, textOf } from './text-form'
+import { type UsageError, usageMessage } from './usage'
 
 export interface CommandFailure {
   readonly kind: string
@@ -86,6 +87,9 @@ export const failed = (printing: Printing, exitCode: ExitCode, { kind, message }
   text: stoppedText(printing, { kind, message }),
   exitCode,
 })
+
+export const refused = (printing: Printing, exitCode: ExitCode, error: UsageError): Ending =>
+  failed(printing, exitCode, { kind: error.kind, message: usageMessage(error) })
 
 export const usageHelp = (text: string): Ending => ({ kind: 'stopped', text, exitCode: EXIT_USAGE })
 

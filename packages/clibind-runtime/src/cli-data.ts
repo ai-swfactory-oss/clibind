@@ -4,6 +4,7 @@ import type { EnvironmentInput, GlobalOptionInput, GlobalSwitchInput } from './g
 import type { JsonSwitch } from './json-switch'
 import type { DataValue } from './json-tree'
 import type { GivenOrAbsent } from './presence'
+import type { StdinInput } from './stdin-input'
 
 interface Described {
   readonly field: readonly string[]
@@ -14,7 +15,9 @@ interface Hideable {
   readonly hidden: boolean
 }
 
-export type InputData = (PositionalInput | RepeatedPositionalInput | OptionInput | RepeatedOptionInput | SwitchInput) & Described & Hideable
+export type InputData = (PositionalInput | RepeatedPositionalInput | OptionInput | RepeatedOptionInput | SwitchInput | StdinInput) &
+  Described &
+  Hideable
 
 export type GlobalData = (GlobalOptionInput | GlobalSwitchInput | EnvironmentInput) & Described
 

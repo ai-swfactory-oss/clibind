@@ -33,7 +33,7 @@ export interface ListInput {
 
 export type ValueOfType<T extends InputType> = T extends ChoiceType ? T['values'][number] : T extends ScalarType ? ScalarOf<T> : never
 
-type PresentValue<K extends string, T> = K extends 'optional' ? GivenOrAbsent<T> : T
+export type PresentValue<K extends string, T> = K extends 'optional' ? GivenOrAbsent<T> : T
 
 export type TypedValueOf<I extends TypedInput> = I extends TypedInput ? PresentValue<I['presence']['kind'], ValueOfType<I['type']>> : never
 

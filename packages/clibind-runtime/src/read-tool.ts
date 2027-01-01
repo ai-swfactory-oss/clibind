@@ -6,7 +6,8 @@ import type { DataValue } from './json-tree'
 import type { Parser } from './output'
 import { readInput } from './read-input'
 import { checked, joined, type Read, zodIssues } from './read-issues'
-import type { ToolData, ToolOperationData } from './tool-data'
+import { takesDash } from './stdin-input'
+import type { ToolData, ToolInputData, ToolOperationData } from './tool-data'
 
 export interface InvalidTool {
   readonly kind: 'invalid-tool'
@@ -35,21 +36,23 @@ const toolSchema = z.strictObject({
   operations: z.record(text, z.json()).refine(operations => Object.keys(operations).length > 0, 'A tool needs at least one operation'),
 })
 
-const inputIssues = (path: readonly string[], input: InputData): readonly string[] =>
-  checked(
-    [...path, ...input.field],
+const isToolInput = (input: InputData): input is ToolInputData => input.kind !== 'stdin' && (input.kind === 'switch' || !takesDash(input))
+
+const inputIssues = (path: readonly string[], input: InputData): readonly string[] => {
+  const place = [...path, ...input.field]
+  if (!isToolInput(input)) return checked(place, [[true, 'An input of an operation is not read from stdin']])
+  return checked(place, [
+    [input.field.length !== 1, 'An input of an operation is one name'],
     [
-      [input.field.length !== 1, 'An input of an operation is one name'],
-      [
-        input.kind !== 'positional' && input.kind !== 'repeated-positional' && input.aliases.length > 0,
-        'An input of an operation has one flag',
-      ],
-      [input.kind === 'option' && input.env.length > 0, 'An input of an operation is not read from the environment'],
-      [input.hidden, 'An input of an operation cannot be hidden'],
-      [input.kind !== 'switch' && input.presence.kind === 'defaulted', 'An input of an operation has no default'],
-      [input.kind === 'switch' && input.default, 'A switch of an operation has no default'],
+      input.kind !== 'positional' && input.kind !== 'repeated-positional' && input.aliases.length > 0,
+      'An input of an operation has one flag',
     ],
-  )
+    [input.kind === 'option' && input.env.length > 0, 'An input of an operation is not read from the environment'],
+    [input.hidden, 'An input of an operation cannot be hidden'],
+    [input.kind !== 'switch' && input.presence.kind === 'defaulted', 'An input of an operation has no default'],
+    [input.kind === 'switch' && input.default, 'A switch of an operation has no default'],
+  ])
+}
 
 const readOperation = (name: string, value: DataValue): Read<ToolOperationData> => {
   const path = ['operations', name]
@@ -61,7 +64,14 @@ const readOperation = (name: string, value: DataValue): Read<ToolOperationData> 
   const { items, issues } = readInput([...path, 'input'], read.data.input)
   return {
     items: items.flatMap(({ input }) =>
-      PARSERS.filter(parser => named.includes(parser)).map(output => ({ name, description, args, input, output, exits })),
+      PARSERS.filter(parser => named.includes(parser)).map(output => ({
+        name,
+        description,
+        args,
+        input: input.filter(isToolInput),
+        output,
+        exits,
+      })),
     ),
     issues: [
       ...checked(

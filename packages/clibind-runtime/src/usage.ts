@@ -16,6 +16,8 @@ export type GlobalUsageError =
   | { readonly kind: 'missing-variable'; readonly env: readonly string[] }
   | { readonly kind: 'unreadable-global-options' }
 
+export type StdinReader = { readonly kind: 'option'; readonly flag: string } | { readonly kind: 'argument'; readonly name: string }
+
 export type CommandUsageError =
   | VariableUsageError
   | { readonly kind: 'missing-option'; readonly flag: string }
@@ -32,6 +34,8 @@ export type CommandUsageError =
   | { readonly kind: 'unexpected-arguments'; readonly words: readonly string[] }
   | { readonly kind: 'unreadable-input' }
   | { readonly kind: 'missing-terminal'; readonly words: readonly string[] }
+  | { readonly kind: 'stdin-read-twice'; readonly reader: StdinReader }
+  | { readonly kind: 'stdin-not-json' }
 
 export type UsageError =
   | GlobalUsageError
@@ -42,6 +46,9 @@ export type UsageError =
 const listed = (values: readonly string[]): string => values.map(value => `'${value}'`).join(', ')
 
 const either = (names: readonly string[]): string => names.join(' or ')
+
+const readerText = (reader: StdinReader): string =>
+  reader.kind === 'option' ? `the option ${reader.flag}` : `the argument <${reader.name}>`
 
 export const usageMessage = (error: UsageError): string => {
   switch (error.kind) {
@@ -95,6 +102,10 @@ export const usageMessage = (error: UsageError): string => {
       return 'the input could not be read'
     case 'missing-terminal':
       return `${error.words.length === 0 ? 'this command' : `the command '${error.words.join(' ')}'`} needs a terminal: stdin and stdout must both be one`
+    case 'stdin-read-twice':
+      return `${readerText(error.reader)} reads stdin a second time`
+    case 'stdin-not-json':
+      return 'stdin is not valid JSON'
     case 'missing-command':
       return error.words.length === 0 ? 'no command is given' : `no command is given after '${error.words.join(' ')}'`
     case 'unknown-command':

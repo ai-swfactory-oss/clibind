@@ -1,5 +1,5 @@
 import type { ConstantData, GlobalData, InputData } from './cli-data'
-import { type Field, type ListField, readField, type SwitchField, type TypedField } from './field-schema'
+import { type Field, type PlacedField, readField, type StdinField } from './field-schema'
 import { isField } from './is-field'
 import { type DataObject, type Leaf, leavesOf } from './json-tree'
 import { checked, joined, type Read } from './read-issues'
@@ -25,10 +25,12 @@ export interface ReadInput {
 
 const keyOf = (path: readonly string[]): string => path.slice(0, 1).join('')
 
-const hasOnlyAliases = ({ flag, aliases }: TypedField | ListField | SwitchField): boolean => flag === '' && aliases.length > 0
+const hasOnlyAliases = ({ flag, aliases }: PlacedField): boolean => flag === '' && aliases.length > 0
+
+const isPlaced = (field: Field): field is PlacedField => field.kind !== 'constant' && field.kind !== 'stdin'
 
 const placeIssues = (path: readonly string[], isArgument: boolean, field: Field): readonly string[] =>
-  field.kind === 'constant'
+  !isPlaced(field)
     ? []
     : checked(path, [
         [hasOnlyAliases(field), 'Only an input with a flag has aliases'],
@@ -39,12 +41,14 @@ const placeIssues = (path: readonly string[], isArgument: boolean, field: Field)
         [!isArgument && field.name !== '', 'Only an input that is a whole argument has a name'],
       ])
 
-const inputOf = (path: readonly string[], field: TypedField | ListField | SwitchField): PlacedInput => {
+const inputOf = (path: readonly string[], field: PlacedField | StdinField): PlacedInput => {
+  if (field.kind === 'stdin')
+    return { position: 0, input: { kind: 'stdin', format: field.format, field: path, description: field.description, hidden: false } }
   const { flag, aliases, position, env, description, hidden } = field
   const described = { field: path, description, hidden }
   if (field.kind === 'switch')
     return { position, input: { kind: 'switch', flag, aliases, default: field.default, negation: field.negation, ...described } }
-  if (field.kind === 'list')
+  if (field.kind === 'list' || (field.kind === 'path-or-stdin' && field.isList))
     return position === 0
       ? { position, input: { kind: 'repeated-option', flag, aliases, ...field.input, ...described } }
       : { position, input: { kind: 'repeated-positional', ...field.input, ...described } }
@@ -59,7 +63,7 @@ const isArgumentList = (input: DataObject): boolean =>
   Object.keys(input).length > 0 && Object.keys(input).every(name => POSITION.test(name))
 
 const namedOf = (isArgument: boolean, leaf: Leaf, field: Field): NamedField => {
-  const named = isArgument && field.kind !== 'constant' && field.name !== '' ? [field.name] : leaf.path
+  const named = isArgument && isPlaced(field) && field.name !== '' ? [field.name] : leaf.path
   return { key: keyOf(leaf.path), path: named, field }
 }
 
@@ -74,9 +78,7 @@ const inputDataOf = (fields: readonly NamedField[], isList: boolean): ReadInput 
 }
 
 const positionsOf = (fields: readonly NamedField[]): readonly number[] =>
-  fields
-    .flatMap(({ field }) => (field.kind === 'constant' || field.position === 0 ? [] : [field.position]))
-    .sort((left, right) => left - right)
+  fields.flatMap(({ field }) => (!isPlaced(field) || field.position === 0 ? [] : [field.position])).sort((left, right) => left - right)
 
 export const readInput = (path: readonly string[], input: DataObject): Read<ReadInput> => {
   const isList = isArgumentList(input)
@@ -100,6 +102,8 @@ export const readInput = (path: readonly string[], input: DataObject): Read<Read
 
 const globalOf = (path: readonly string[], field: Field): Read<GlobalData> => {
   if (field.kind === 'constant') return { items: [], issues: checked(path, [[true, 'A global is not a constant']]) }
+  if (field.kind === 'stdin' || field.kind === 'path-or-stdin')
+    return { items: [], issues: checked(path, [[true, 'A global is not read from stdin']]) }
   if (field.kind === 'list') return { items: [], issues: checked(path, [[true, 'A global is not a list']]) }
   const { flag, aliases, env, description } = field
   const described = { env, field: path.slice(1), description }

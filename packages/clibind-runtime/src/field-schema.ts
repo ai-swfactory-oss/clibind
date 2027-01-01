@@ -3,8 +3,9 @@ import { z } from 'zod'
 import type { DataValue } from './json-tree'
 import type { Presence } from './presence'
 import { checked, type Read, zodIssues } from './read-issues'
+import type { PathOrStdinInput, StdinFormat } from './stdin-input'
 import type { Negation } from './switch-flags'
-import type { InputType, ListInput, TypedInput } from './typed-value'
+import type { InputType, ListInput, ListPresence, TypedInput } from './typed-value'
 
 interface Placed {
   readonly description: string
@@ -16,17 +17,23 @@ interface Placed {
   readonly hidden: boolean
 }
 
-export interface TypedField extends Placed {
+interface TypedField extends Placed {
   readonly kind: 'typed'
   readonly input: TypedInput
 }
 
-export interface ListField extends Placed {
+interface ListField extends Placed {
   readonly kind: 'list'
   readonly input: ListInput
 }
 
-export interface SwitchField extends Placed {
+interface PathOrStdinField extends Placed {
+  readonly kind: 'path-or-stdin'
+  readonly input: PathOrStdinInput
+  readonly isList: boolean
+}
+
+interface SwitchField extends Placed {
   readonly kind: 'switch'
   readonly default: boolean
   readonly negation: Negation
@@ -37,7 +44,15 @@ interface ConstantField {
   readonly value: DataValue
 }
 
-export type Field = TypedField | ListField | SwitchField | ConstantField
+export interface StdinField {
+  readonly kind: 'stdin'
+  readonly format: StdinFormat
+  readonly description: string
+}
+
+export type PlacedField = TypedField | ListField | PathOrStdinField | SwitchField
+
+export type Field = PlacedField | StdinField | ConstantField
 
 const FLAG = /^--?[A-Za-z0-9][-A-Za-z0-9]*$/
 
@@ -81,15 +96,43 @@ const presenceOf = <T>(value: T | undefined): Presence<T> => (value === undefine
 
 const requiredWhenHidden = 'An input that is required cannot be hidden'
 
-const isShown = (field: TypedField | ListField): boolean => !field.hidden || field.input.presence.kind !== 'required'
+const isShown = (field: TypedField | ListField | PathOrStdinField): boolean => !field.hidden || field.input.presence.kind !== 'required'
 
 const isListed = ({ input: { type, presence } }: TypedField): boolean =>
   presence.kind !== 'defaulted' || typeof type === 'string' || type.values.some(value => value === presence.value)
 
+const readable = {
+  ...placed,
+  stdin: z
+    .strictObject({})
+    .transform(() => true)
+    .default(false),
+}
+
+interface Readable {
+  readonly env: readonly string[]
+  readonly stdin: boolean
+}
+
+const hasNoVariable = ({ env, stdin }: Readable): boolean => !stdin || env.length === 0
+
+const noVariable = 'An input that can read stdin is not read from the environment'
+
+const pathOrStdin = (place: Placed, presence: ListPresence, isList: boolean): PathOrStdinField => ({
+  ...place,
+  kind: 'path-or-stdin',
+  input: { type: { kind: 'path-or-stdin' }, presence },
+  isList,
+})
+
 const stringField = z
-  .strictObject({ ...placed, default: z.string().optional() })
-  .transform(
-    ({ default: value, ...rest }): TypedField => ({ ...rest, kind: 'typed', input: { type: 'string', presence: presenceOf(value) } }),
+  .strictObject({ ...readable, default: z.string().optional() })
+  .refine(hasNoVariable, noVariable)
+  .refine(field => !field.stdin || field.default === undefined, 'An input that can read stdin has no default')
+  .transform(({ default: value, stdin, ...rest }): TypedField | PathOrStdinField =>
+    stdin
+      ? pathOrStdin(rest, { kind: 'required' }, false)
+      : { ...rest, kind: 'typed', input: { type: 'string', presence: presenceOf(value) } },
   )
   .refine(isShown, requiredWhenHidden)
 
@@ -113,8 +156,13 @@ const choiceField = z
   .refine(isListed, 'The default is not one of the values')
 
 const optionalString = z
-  .strictObject(placed)
-  .transform((rest): TypedField => ({ ...rest, kind: 'typed', input: { type: 'string', presence: { kind: 'optional' } } }))
+  .strictObject(readable)
+  .refine(hasNoVariable, noVariable)
+  .transform(({ stdin, ...rest }): TypedField | PathOrStdinField =>
+    stdin
+      ? pathOrStdin(rest, { kind: 'optional' }, false)
+      : { ...rest, kind: 'typed', input: { type: 'string', presence: { kind: 'optional' } } },
+  )
 
 const optionalNumber = z
   .strictObject(placed)
@@ -141,8 +189,12 @@ const listFieldOf = (type: InputType, { required, ...rest }: ReadList): ListFiel
 })
 
 const stringsField = z
-  .strictObject(listed)
-  .transform((list): ListField => listFieldOf('string', list))
+  .strictObject({ ...listed, ...readable })
+  .refine(hasNoVariable, noVariable)
+  .transform(({ stdin, ...list }): ListField | PathOrStdinField => {
+    const field = listFieldOf('string', list)
+    return stdin ? pathOrStdin(field, field.input.presence, true) : field
+  })
   .refine(isShown, requiredWhenHidden)
 
 const numbersField = z
@@ -172,6 +224,9 @@ const constantWord = words
   .refine(values => values.length === 1, 'A constant has one word')
   .transform((values): ConstantField => ({ kind: 'constant', value: values.join('') }))
 
+const stdinField = (format: StdinFormat) =>
+  z.strictObject({ description: text }).transform(({ description }): StdinField => ({ kind: 'stdin', format, description }))
+
 const fieldSchema = z
   .strictObject({
     string: stringField.optional(),
@@ -186,6 +241,8 @@ const fieldSchema = z
     'optional-choice': optionalChoice.optional(),
     constant: constant.optional(),
     'constant-word': constantWord.optional(),
+    'stdin-text': stdinField('text').optional(),
+    'stdin-json': stdinField('json').optional(),
   })
   .transform((kinds): readonly Field[] => Object.values(kinds))
 

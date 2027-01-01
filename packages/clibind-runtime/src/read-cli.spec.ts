@@ -633,4 +633,39 @@ describe('a CLI file that is not valid is refused naming the place', () => {
       error: { issues: ["the group 'calls' holds no command"] },
     })
   })
+
+  it('a command with two inputs that are the whole of stdin is refused naming both', () => {
+    expect(
+      readCli({
+        ...FILE,
+        commands: {
+          store: {
+            store: {
+              description: 'Stores a value.',
+              input: { value: { 'stdin-json': { description: 'The value.' } }, note: { 'stdin-text': { description: 'The note.' } } },
+            },
+          },
+        },
+      }),
+    ).toMatchObject({ ok: false, error: { issues: ["the command 'store' reads stdin for both value and note"] } })
+  })
+
+  it('a command with the whole of stdin and an input that can read stdin is refused naming both', () => {
+    expect(
+      readCli({
+        ...FILE,
+        commands: {
+          store: {
+            store: {
+              description: 'Stores a value.',
+              input: {
+                value: { 'stdin-json': { description: 'The value.' } },
+                schema: { string: { flag: '--schema', stdin: {}, description: 'The schema.' } },
+              },
+            },
+          },
+        },
+      }),
+    ).toMatchObject({ ok: false, error: { issues: ["the command 'store' reads stdin for both value and schema"] } })
+  })
 })
