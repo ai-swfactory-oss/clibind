@@ -1,4 +1,5 @@
 import type { Result } from '@ai-swfactory-oss/fp'
+import type { AttachedEnding } from '@ai-swfactory-oss/process'
 
 import type { CommandFailure } from './ending'
 import type { JsonValue } from './json'
@@ -105,7 +106,11 @@ type Refusal<Form, T, L extends string> = Form extends 'line-stream'
     ? [T] extends [readonly string[]]
       ? never
       : `${L} does not return a list of strings`
-    : never
+    : Form extends 'child-ending'
+      ? [T] extends [AttachedEnding]
+        ? never
+        : `${L} does not return how a child ended`
+      : never
 
 type LiveKeys<P> = { [K in Keys<P>]-?: [P[K & keyof P]] extends [undefined] ? never : K }[Keys<P>]
 

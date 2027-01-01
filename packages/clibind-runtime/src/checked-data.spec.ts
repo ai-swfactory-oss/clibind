@@ -1,4 +1,5 @@
 import type { Result } from '@ai-swfactory-oss/fp'
+import type { AttachedEnding } from '@ai-swfactory-oss/process'
 import { describe, expectTypeOf, it } from 'vitest'
 
 import type { Checked, ConfigFrom } from './checked-data'
@@ -42,6 +43,7 @@ interface Sdk {
   readonly page: () => Promise<Result<Page, NotFound>>
   readonly verify: () => Promise<Result<Verdict, NotFound>>
   readonly audit: () => Promise<Result<Audit, NotFound>>
+  readonly open: () => Promise<Result<AttachedEnding, NotFound>>
   readonly isOpen: () => Promise<Result<boolean, NotFound>>
   readonly merge: (request: {
     readonly base: PathOrContent
@@ -114,6 +116,12 @@ describe('a CLI file that matches the SDK', () => {
         Sdk
       >['commands']['list']['']
     >().toEqualTypeOf<'the operation list has no field from'>()
+  })
+
+  it('the child-ending form over an operation that returns how a child ended is accepted as it is', () => {
+    expectTypeOf<RunOf<'open', { output: { 'child-ending': object } }>>().toEqualTypeOf<
+      { output: { 'child-ending': object } } & { readonly description: string }
+    >()
   })
 
   it('a command that fills its operation is accepted as it is', () => {
@@ -466,6 +474,12 @@ describe('a CLI file that does not match the SDK is refused naming the operation
 
   it('a terminal that is a text is refused naming the operation', () => {
     expectTypeOf<RunOf<'names', { terminal: string }>>().toEqualTypeOf<'the terminal of the operation names takes the one key required'>()
+  })
+
+  it('the child-ending form over an operation that returns something else is refused naming the operation', () => {
+    expectTypeOf<
+      RunOf<'names', { output: { 'child-ending': object } }>
+    >().toEqualTypeOf<'the operation names does not return how a child ended'>()
   })
 
   it('a result code of a stream', () => {

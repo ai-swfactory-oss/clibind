@@ -21,7 +21,7 @@ import { firstOf, type Found } from './found'
 import { type ConfigOf, type GlobalInputs, isGlobalFlag, readGlobals } from './globals'
 import { helpText } from './help'
 import type { Env } from './input-source'
-import { createInterruption, type StopSignal } from './interruption'
+import { createInterruption, type Interruption, type StopSignal } from './interruption'
 import { type JsonSwitch, readJsonSwitch } from './json-switch'
 import { withinLimit } from './limit'
 import { type OpenCliTemplate, openCliText } from './opencli'
@@ -175,7 +175,7 @@ const run = async <G extends GlobalInputs, Sdk, F extends CommandFailure>(
   commands: readonly CommandArgument<Sdk>[],
   report: Report,
   printer: Printer,
-  stopSignal: StopSignal,
+  interruption: Interruption,
   stdin: Stdin,
   opened: (sdk: Sdk, defectExit: ExitCode) => void,
 ): Promise<Ending> => {
@@ -183,8 +183,13 @@ const run = async <G extends GlobalInputs, Sdk, F extends CommandFailure>(
   if (answered.kind === 'found') return answered.value
   const { config, rest } = readGlobals(input.globals, words, input.env)
   const stream = createStreamCommand<Sdk>(printer)
+  const single: DefineCommand<Sdk> = (definition, call) =>
+    createCommand(definition, (sdk, values) => {
+      if (definition.output === 'child-ending') interruption.childStarts()
+      return call(sdk, values)
+    })
   const matched = commandFor(
-    commands.map(define => define(createCommand, stream)),
+    commands.map(define => define(single, stream)),
     rest,
   )
   const isUnmatched = matched.kind === 'not-found' || isMistyped(matched.value.words, rest)
@@ -198,7 +203,7 @@ const run = async <G extends GlobalInputs, Sdk, F extends CommandFailure>(
     const call = mapErr(placed(input, command.words, rest))(command.prepare(rest.slice(command.words.length), input.env))
     if (!call.ok) return refused(printing, call.error.kind === 'unknown-command' ? EXIT_USAGE : command.usageExit, call.error)
     if (!config.ok) return refused(printing, command.usageExit, config.error)
-    const sdk = createSdk(config.value, report, stopSignal)
+    const sdk = createSdk(config.value, report, interruption.stopSignal)
     if (!sdk.ok) return failed(printing, command.usageExit, sdk.error)
     opened(sdk.value, command.defectExit)
     return call.value(sdk.value, printing, stdin.read)
@@ -225,6 +230,9 @@ const written = async (print: Print, ending: Ending): Promise<ExitCode> => {
   }
 }
 
+const signalOf = (ending: Ending): Found<string> =>
+  ending.kind === 'signalled' ? { kind: 'found', value: ending.signal } : { kind: 'not-found' }
+
 const isSuccess = (ending: Ending, exitCode: ExitCode): boolean => ending.kind === 'result' && exitCode === EXIT_SUCCESS
 
 export const endProcess = async (process: OwnProcess, exitCode: ExitCode): Promise<void> => {
@@ -236,6 +244,7 @@ interface Finished {
   readonly kind: 'finished'
   readonly isSuccess: boolean
   readonly exitCode: ExitCode
+  readonly signal: Found<string>
 }
 
 const LEFT_BEHIND: CommandFailure = { kind: 'stop-timed-out', message: 'the command did not stop within 5 seconds' }
@@ -263,7 +272,7 @@ export const createClosingMain =
     }
     const command = async (): Promise<Finished> => {
       const ended = await fromPromise(
-        run(ports, input, read, createSdk, commands, progress.report, printer, interruption.stopSignal, stdin, opened),
+        run(ports, input, read, createSdk, commands, progress.report, printer, interruption, stdin, opened),
         (): Defect => DEFECT,
       )
       const ending = ended.ok ? ended.value : failed(read.printing, EXIT_FAILURE, ended.error)
@@ -272,7 +281,7 @@ export const createClosingMain =
       const exitCode = await written(printer.print, ending)
       if (ending.text !== '') await turns.settled()
       interruption.finished()
-      return { kind: 'finished', isSuccess: isSuccess(ending, exitCode), exitCode }
+      return { kind: 'finished', isSuccess: isSuccess(ending, exitCode), exitCode, signal: signalOf(ending) }
     }
     const close = async (): Promise<Found<ExitCode>> => {
       const closed = await closing.close()
@@ -286,6 +295,7 @@ export const createClosingMain =
       const outcome = await Promise.race([running, interruption.interrupted])
       if (outcome.kind === 'finished') {
         const failedClose = await close()
+        if (outcome.signal.kind === 'found') return interruption.endAs(outcome.signal.value, outcome.exitCode)
         return interruption.end(failedClose.kind === 'found' && outcome.isSuccess ? failedClose.value : outcome.exitCode)
       }
       if (interruption.canStop() && !stdin.isReading()) {

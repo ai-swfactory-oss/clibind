@@ -20,8 +20,8 @@ importers:
         specifier: 2.0.0
         version: 2.0.0
       '@ai-swfactory-oss/process':
-        specifier: 13.0.0
-        version: 13.0.0
+        specifier: 14.0.0
+        version: 14.0.0
       '@ai-swfactory-oss/terminal':
         specifier: 3.0.0
         version: 3.0.0
@@ -43,8 +43,8 @@ packages:
   '@ai-swfactory-oss/fp@2.0.0':
     resolution: {integrity: sha512-lRpN6fQkzv63kZM93g/JVbwaJjUM+Qrb1U4WS85HlepiYipWa7+cIkHWxSlyRZLqzh1dOt0cGSDPa1YJ/pjERQ==, tarball: https://npm.pkg.github.com/download/@ai-swfactory-oss/fp/2.0.0/7b3a15c2982264e79cbaed97f7c53b761a1a6381}
 
-  '@ai-swfactory-oss/process@13.0.0':
-    resolution: {integrity: sha512-Kn+9BRffSaTeGb6tBpnJ9ylZ1WHns6zGF5Vm2ZcRqEnecCd8e3ppcb+lhLd/6JIp2Q3Z+CN/n3ZDJM69KpL7Hw==, tarball: https://npm.pkg.github.com/download/@ai-swfactory-oss/process/13.0.0/c073e284b099cde31b01a9e0f67f96ee15521391}
+  '@ai-swfactory-oss/process@14.0.0':
+    resolution: {integrity: sha512-5Uc3xNxN8xAWceh/x7L1ouNhoEUCnE2yrZ3YSmb/gw0crryjQviDdgUGoik0q+n7lO6NlIOyhmof+hd/F0y5LA==, tarball: https://npm.pkg.github.com/download/@ai-swfactory-oss/process/14.0.0/aab0134ebffa79c733c4e21d82d32a1b2ab3270e}
 
   '@ai-swfactory-oss/terminal@3.0.0':
     resolution: {integrity: sha512-vz2i+r3+Kgdtv14hZU8g8H7dx9zgUWG62QoVHhpfPIjsfS/2/WX9JBGIZCniy1zyrtormrDIV8+NEBs9c/0mSQ==, tarball: https://npm.pkg.github.com/download/@ai-swfactory-oss/terminal/3.0.0/13b2d58ad0991067d23c4d51b4754fad177254e0}
@@ -69,7 +69,7 @@ snapshots:
 
   '@ai-swfactory-oss/fp@2.0.0': {}
 
-  '@ai-swfactory-oss/process@13.0.0':
+  '@ai-swfactory-oss/process@14.0.0':
     dependencies:
       '@ai-swfactory-oss/bytes': 2.0.1
       '@ai-swfactory-oss/files': 8.0.1

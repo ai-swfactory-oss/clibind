@@ -129,6 +129,12 @@ describe('a CLI file that is valid', () => {
     })
   })
 
+  it('the child-ending form is read as data', () => {
+    expect(
+      readCli({ ...FILE, commands: { open: { open: { description: 'Opens a shell.', output: { 'child-ending': {} } } } } }),
+    ).toMatchObject({ ok: true, value: { commands: [{ output: 'child-ending' }] } })
+  })
+
   it('a command that requires a terminal is read as data', () => {
     expect(
       readCli({ ...FILE, commands: { ping: { ping: { description: 'Says if it answers.', terminal: { required: {} } } } } }),
@@ -401,6 +407,26 @@ describe('a CLI file that is not valid is refused naming the place', () => {
           'commands.ping.ping.resultExits.ok.true.description: Invalid input: expected string, received undefined',
         ],
       },
+    })
+  })
+
+  it('a child-ending command with resultExits is refused', () => {
+    expect(
+      readCli({
+        ...FILE,
+        commands: {
+          open: {
+            open: {
+              description: 'Opens a shell.',
+              output: { 'child-ending': {} },
+              resultExits: { kind: { exited: { code: 3, description: 'The shell ended.' } } },
+            },
+          },
+        },
+      }),
+    ).toMatchObject({
+      ok: false,
+      error: { issues: ['commands.open.open.resultExits: A child that ended has no code for its result'] },
     })
   })
 

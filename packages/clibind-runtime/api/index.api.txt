@@ -28,7 +28,7 @@ DataObject: interface DataObject { readonly [name: string]: DataValue; }
 DataValue: type DataValue = string | number | boolean | null | readonly DataValue[] | DataObject;
 DefineCommand: type DefineCommand<Sdk> = <const I extends CommandInputs, T, F extends CommandFailure>(definition: CommandDefinition<I, T, F>, run: (sdk: Sdk, input: InputValues<I>) => Promise<Result<T, F>>) => Command<Sdk>;
 DefineStreamCommand: type DefineStreamCommand<Sdk> = <const I extends CommandInputs, T, F extends CommandFailure>(definition: StreamDefinition<I, T, F>, run: (sdk: Sdk, input: InputValues<I>) => AsyncIterable<Result<T, F>>) => Command<Sdk>;
-Ending: interface Ending { readonly kind: 'result' | 'stopped'; readonly text: string; readonly exitCode: ExitCode; }
+Ending: type Ending = { readonly exitCode: ExitCode; readonly kind: 'result' | 'stopped'; readonly text: string; } | { readonly exitCode: ExitCode; readonly kind: 'signalled'; readonly signal: string; readonly text: ''; };
 Env: type Env = Readonly<Record<string, string | undefined>>;
 EnvironmentInput: type EnvironmentInput = TypedInput & { readonly env: readonly string[]; readonly kind: 'environment'; };
 ExitCodeResult: interface ExitCodeResult { readonly parser: 'exit-code'; readonly value: boolean; }
@@ -74,8 +74,8 @@ OpenCliTemplate: interface OpenCliTemplate { readonly opencli: string; readonly 
 OperationResult: type OperationResult = LinesResult | JsonResult | PorcelainResult | ExitCodeResult;
 OptionInput: type OptionInput = (TypedInput | PathOrStdinInput) & Flagged & { readonly env: readonly string[]; readonly kind: 'option'; };
 OutputFailed: interface OutputFailed { readonly success: false; readonly category: 'failed' | 'unreadable-output'; readonly message: string; }
-OutputForm: type OutputForm = 'json' | 'lines' | 'exit-code' | TextForm;
-OutputFormOf: type OutputFormOf<T> = unknown extends T ? OutputForm : [ T ] extends [ readonly string[] ] ? OutputForm : Exclude<OutputForm, 'lines'>;
+OutputForm: type OutputForm = PrintedForm | 'child-ending';
+OutputFormOf: type OutputFormOf<T> = unknown extends T ? OutputForm : Exclude<OutputForm, ([ T ] extends [ readonly string[] ] ? never : 'lines') | ([ T ] extends [ AttachedEnding ] ? never : 'child-ending')>;
 OutputRead: interface OutputRead { readonly success: true; readonly result: OperationResult; }
 OwnToolFailure: type OwnToolFailure = UnnamedExit | UnreadableOutput | InvalidInput | ToolNotStarted | ToolTimedOut | ToolSignalled | ToolRunFailed;
 OwnVersionRequest: interface OwnVersionRequest { readonly packageName: string; readonly fromPath: string; }

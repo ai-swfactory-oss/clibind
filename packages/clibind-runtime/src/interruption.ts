@@ -15,12 +15,14 @@ export interface Interruption {
   readonly stopSignal: StopSignal
   readonly canStop: () => boolean
   readonly listen: () => void
+  readonly childStarts: () => void
   readonly canInterrupt: () => boolean
   readonly isInterrupted: () => boolean
   readonly interrupted: Promise<Interrupted>
   readonly finished: () => void
   readonly end: (exitCode: ExitCode) => Promise<void>
   readonly endBy: (signal: InterruptSignal) => Promise<void>
+  readonly endAs: (signal: string, exitCode: ExitCode) => Promise<void>
   readonly endedAtOnce: Promise<void>
 }
 
@@ -44,6 +46,7 @@ export const createInterruption = ({ process, clock }: InterruptionPorts): Inter
   const controller = new AbortController()
   let isAsked = false
   let isListening = false
+  let hasChild = false
   let isEnding = false
   let stage: Stage = 'running'
   let first: Found<FirstSignal> = { kind: 'not-found' }
@@ -64,12 +67,12 @@ export const createInterruption = ({ process, clock }: InterruptionPorts): Inter
   const end = async (exitCode: ExitCode): Promise<void> => {
     if (begin(exitCode)) await process.end(exitCode)
   }
-  const endBy = async (signal: InterruptSignal): Promise<void> => {
-    const exitCode = EXITS[signal]
+  const endAs = async (signal: string, exitCode: ExitCode): Promise<void> => {
     if (!begin(exitCode)) return
     await process.endBySignal(signal)
     await process.end(exitCode)
   }
+  const endBy = (signal: InterruptSignal): Promise<void> => endAs(signal, EXITS[signal])
   const interrupt = (signal: InterruptSignal): void => {
     first = { kind: 'found', value: { signal, at: clock.monotonic() } }
     if (stage === 'finished') return
@@ -86,8 +89,14 @@ export const createInterruption = ({ process, clock }: InterruptionPorts): Inter
       return
     }
     const next = process.receiveInterrupt()
-    if (first.kind === 'not-found') interrupt(outcome.signal)
+    const isOfChild = hasChild && outcome.signal === 'SIGINT'
+    if (first.kind === 'not-found' && !isOfChild) interrupt(outcome.signal)
     await heed(next)
+  }
+  const listen = (): void => {
+    if (isListening) return
+    isListening = true
+    void heed(process.receiveInterrupt())
   }
   return {
     stopSignal: () => {
@@ -95,18 +104,21 @@ export const createInterruption = ({ process, clock }: InterruptionPorts): Inter
       return controller.signal
     },
     canStop: () => isAsked,
-    listen: () => {
-      isListening = true
-      void heed(process.receiveInterrupt())
+    listen,
+    childStarts: () => {
+      hasChild = true
+      listen()
     },
     canInterrupt: () => isListening && stage === 'running',
     isInterrupted: () => stage === 'interrupted',
     interrupted,
     finished: () => {
+      hasChild = false
       if (stage === 'running') stage = 'finished'
     },
     end,
     endBy,
+    endAs,
     endedAtOnce,
   }
 }

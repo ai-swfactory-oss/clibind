@@ -1,7 +1,7 @@
 import type { Duration } from '@ai-swfactory-oss/clock'
 import { createMemoryClock } from '@ai-swfactory-oss/clock/memory'
 import { createMemoryFiles } from '@ai-swfactory-oss/files/memory'
-import type { OwnProcessState } from '@ai-swfactory-oss/process'
+import type { AttachedEnding, OwnProcessState } from '@ai-swfactory-oss/process'
 import { createMemoryOwnProcess, type MemoryOwnProcess } from '@ai-swfactory-oss/process/memory'
 import type { TerminalState } from '@ai-swfactory-oss/terminal'
 import { createMemoryTerminal, type MemoryTerminal } from '@ai-swfactory-oss/terminal/memory'
@@ -3281,5 +3281,517 @@ describe('a process port that cannot listen after the first signal', () => {
 
   it('a process port that cannot listen after the first signal is not asked a third time', () => {
     expect(process.state().interrupts).toStrictEqual([{ kind: 'received', signal: 'SIGINT' }])
+  })
+})
+
+type Ended =
+  | { readonly ok: true; readonly value: AttachedEnding }
+  | { readonly ok: false; readonly error: { readonly kind: 'not-started'; readonly message: string } }
+
+interface Launcher {
+  readonly open: () => Ended | Promise<Ended>
+  readonly session: { readonly end: () => Page | Promise<Page> }
+}
+
+const LAUNCHER_COMMANDS = {
+  open: {
+    open: { description: 'Opens a shell.', output: { 'child-ending': {} }, exits: { 'not-started': 4 }, defectExit: 9 },
+    trace: { description: 'Opens a shell and prints how it ended.' },
+  },
+} as const
+
+const LAUNCHER_DATA = {
+  name: 'launcher',
+  description: 'Opens programs.',
+  jsonSwitch: { flag: '--json', description: 'Print JSON.' },
+  commands: LAUNCHER_COMMANDS,
+} as const
+
+const CLOSED_LAUNCHER_DATA = { ...LAUNCHER_DATA, close: { session: { end: {} } } } as const
+
+const LAUNCHER: Launcher = {
+  open: JSON.parse.bind(JSON, '{"ok":true,"value":{"kind":"exited","exitCode":3}}'),
+  session: { end: JSON.parse.bind(JSON, BUSY) },
+}
+
+const QUIT: Launcher = { ...LAUNCHER, open: JSON.parse.bind(JSON, '{"ok":true,"value":{"kind":"signalled","signal":"SIGQUIT"}}') }
+
+const SIGNALLED: Launcher = { ...LAUNCHER, open: JSON.parse.bind(JSON, '{"ok":true,"value":{"kind":"signalled","signal":"SIGUSR1"}}') }
+
+const UNSTARTED: Launcher = {
+  ...LAUNCHER,
+  open: JSON.parse.bind(JSON, '{"ok":false,"error":{"kind":"not-started","message":"there is no shell"}}'),
+}
+
+const UNTOLD: Launcher = { ...LAUNCHER, open: JSON.parse.bind(JSON, '{"ok":true,"value":"gone"}') }
+
+const CONTENT: Launcher = { ...LAUNCHER, open: JSON.parse.bind(JSON, '{"ok":true,"value":{"kind":"exited","exitCode":0}}') }
+
+const STRAY: Launcher = { ...LAUNCHER, open: JSON.parse.bind(JSON, '{"ok":true,"value":{"kind":"exited","exitCode":999}}') }
+
+const LINGERING: Launcher = { ...LAUNCHER, session: { end: NEVER.finally.bind(NEVER) } }
+
+const BROKEN: Launcher = { ...LINGERING, open: Reflect.apply.bind(Reflect, Promise.reject.bind(Promise, 'no terminal'), undefined, []) }
+
+const LEFT: Ended = { ok: true, value: { kind: 'exited', exitCode: 3 } }
+
+const ABORTING = new AbortController()
+
+let child: Promise<Ended>
+
+let leave: (ended: Ended) => void
+
+describe('a child that exited', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock: time } }).runCli(
+      { ...INPUT, argv: ['--json', 'open'] },
+      LAUNCHER_DATA,
+      () => ({ ok: true, value: LAUNCHER }),
+    )
+  })
+
+  it('a child-ending command writes nothing', () => {
+    expect(terminal.state().output).toStrictEqual([])
+  })
+
+  it('a child-ending command exits the code of the child', () => {
+    expect(process.state().endCodes).toStrictEqual([3])
+  })
+
+  it('a child-ending command sets the code of the child before it ends', () => {
+    expect(process.state().exitCodes).toStrictEqual([3])
+  })
+})
+
+describe('a child that a signal ended', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock: time } }).runCli(
+      { ...INPUT, argv: ['open'] },
+      CLOSED_LAUNCHER_DATA,
+      () => ({
+        ok: true,
+        value: QUIT,
+      }),
+    )
+  })
+
+  it('a child-ending command ends by the signal that ended the child', () => {
+    expect(process.state().endSignals).toStrictEqual(['SIGQUIT'])
+  })
+
+  it('a child-ending command that cannot end by the signal of the child exits 128 plus its number', () => {
+    expect(process.state().endCodes).toStrictEqual([131])
+  })
+
+  it('a close that fails after a signal ended the child writes its message', () => {
+    expect(terminal.state().output).toMatchObject([{ text: 'the session is busy\n' }])
+  })
+})
+
+describe('a child that a signal without a known number ended', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock: time } }).runCli({ ...INPUT, argv: ['open'] }, LAUNCHER_DATA, () => ({
+      ok: true,
+      value: SIGNALLED,
+    }))
+  })
+
+  it('a child-ending command that cannot end by a signal without a known number exits the defect code', () => {
+    expect(process.state().endCodes).toStrictEqual([9])
+  })
+})
+
+describe('a child that cannot be started', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock: time } }).runCli({ ...INPUT, argv: ['open'] }, LAUNCHER_DATA, () => ({
+      ok: true,
+      value: UNSTARTED,
+    }))
+  })
+
+  it('a child that cannot be started is a failure of the operation', () => {
+    expect(terminal.state().output).toMatchObject([{ text: 'there is no shell\n' }])
+  })
+
+  it('a child that cannot be started exits the code of its failure', () => {
+    expect(process.state().endCodes).toStrictEqual([4])
+  })
+})
+
+describe('a child-ending command whose operation does not say how the child ended', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock: time } }).runCli({ ...INPUT, argv: ['open'] }, LAUNCHER_DATA, () => ({
+      ok: true,
+      value: UNTOLD,
+    }))
+  })
+
+  it('a result that does not say how the child ended exits the defect code', () => {
+    expect(process.state().endCodes).toStrictEqual([9])
+  })
+
+  it('a result that does not say how the child ended writes that', () => {
+    expect(terminal.state().output).toMatchObject([{ text: 'the result does not say how the child ended\n' }])
+  })
+})
+
+describe('a child-ending command with the JSON switch whose operation does not say how the child ended', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock: time } }).runCli(
+      { ...INPUT, argv: ['--json', 'open'] },
+      LAUNCHER_DATA,
+      () => ({ ok: true, value: UNTOLD }),
+    )
+  })
+
+  it('a result that does not say how the child ended is written as JSON with the JSON switch', () => {
+    expect(terminal.state().output).toMatchObject([
+      { text: '{"error":{"kind":"not-child-ending","message":"the result does not say how the child ended"}}\n' },
+    ])
+  })
+})
+
+describe('a child whose exit code is not one of a process', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock: time } }).runCli({ ...INPUT, argv: ['open'] }, LAUNCHER_DATA, () => ({
+      ok: true,
+      value: STRAY,
+    }))
+  })
+
+  it('a child-ending command whose child has an exit code that no process has exits the defect code', () => {
+    expect(process.state().endCodes).toStrictEqual([9])
+  })
+})
+
+describe('an interrupt while a child runs', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    child = new Promise(resolve => {
+      leave = resolve
+    })
+    const running = createCliRunner({ ports: { terminal, process, files, clock: time } }).runCli(
+      { ...INPUT, argv: ['open'] },
+      LAUNCHER_DATA,
+      (_config, report, stopSignal) => {
+        stopSignal().addEventListener('abort', report.bind(undefined, 'told to stop'))
+        return { ok: true, value: { ...LAUNCHER, open: child.finally.bind(child) } }
+      },
+    )
+    await TURNS.reduce(async turn => turn, DONE)
+    process.interrupt('SIGINT')
+    await TURNS.reduce(async turn => turn, DONE)
+    leave(LEFT)
+    await running
+  })
+
+  it('an interrupt does not abort a child-ending command', () => {
+    expect(terminal.state().output).toStrictEqual([])
+  })
+
+  it('a child-ending command that was interrupted exits the code of the child', () => {
+    expect(process.state().endCodes).toStrictEqual([3])
+  })
+})
+
+describe('an interrupt of a child-ending command whose create did not ask for the signal', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess({ ...RUNNING, interrupts: [{ kind: 'received', signal: 'SIGINT' }] })
+    child = new Promise(resolve => {
+      leave = resolve
+    })
+    void createCliRunner({ ports: { terminal, process, files, clock: time } }).runCli({ ...INPUT, argv: ['open'] }, LAUNCHER_DATA, () => ({
+      ok: true,
+      value: { ...LAUNCHER, open: child.finally.bind(child) },
+    }))
+    await TURNS.reduce(async turn => turn, DONE)
+  })
+
+  it('a child-ending command listens for an interrupt although create did not ask for the signal', () => {
+    expect(process.state().interrupts).toStrictEqual([])
+  })
+})
+
+describe('three interrupts while a child runs', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    child = new Promise(resolve => {
+      leave = resolve
+    })
+    const running = createCliRunner({ ports: { terminal, process, files, clock: time } }).runCli(
+      { ...INPUT, argv: ['open'] },
+      CLOSED_LAUNCHER_DATA,
+      () => ({ ok: true, value: { ...LAUNCHER, open: child.finally.bind(child) } }),
+    )
+    await TURNS.reduce(async turn => turn, DONE)
+    process.interrupt('SIGINT')
+    await TURNS.reduce(async turn => turn, DONE)
+    time.advance(durationOf('50'))
+    process.interrupt('SIGINT')
+    await TURNS.reduce(async turn => turn, DONE)
+    time.advance(durationOf('50'))
+    process.interrupt('SIGINT')
+    await TURNS.reduce(async turn => turn, DONE)
+    leave(LEFT)
+    await running
+  })
+
+  it('a child-ending command waits again after every SIGINT', () => {
+    expect(process.state()).toMatchObject({ endSignals: [], endCodes: [3] })
+  })
+})
+
+const blocked = createMemoryClock({ now: 0, monotonic: 0, pending: [] })
+
+describe('an interrupt that waits while the operation keeps the process busy', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    void blocked.abortableWait(durationOf('2'), { signal: ABORTING.signal }).then(process.interrupt.bind(process, 'SIGINT'))
+    await createCliRunner({ ports: { terminal, process, files, clock: blocked } }).runCli(
+      { ...INPUT, argv: ['open'] },
+      LAUNCHER_DATA,
+      () => ({ ok: true, value: LAUNCHER }),
+    )
+  })
+
+  it('an interrupt that is seen only after the operation returned does not change how a child-ending command ends', () => {
+    expect(process.state()).toMatchObject({ endSignals: [], endCodes: [3] })
+  })
+})
+
+const behind = createMemoryClock({ now: 0, monotonic: 0, pending: [] })
+
+describe('an interrupt that waited for the operation and one more while the close runs', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    void behind.abortableWait(durationOf('2'), { signal: ABORTING.signal }).then(process.interrupt.bind(process, 'SIGINT'))
+    const running = createCliRunner({ ports: { terminal, process, files, clock: behind } }).runCli(
+      { ...INPUT, argv: ['open'] },
+      CLOSED_LAUNCHER_DATA,
+      () => ({ ok: true, value: LINGERING }),
+    )
+    await TURNS.reduce(async turn => turn, DONE)
+    behind.advance(durationOf('50'))
+    await TURNS.reduce(async turn => turn, DONE)
+    behind.advance(durationOf('50'))
+    process.interrupt('SIGINT')
+    await TURNS.reduce(async turn => turn, DONE)
+    behind.advance(durationOf('5000'))
+    await running
+  })
+
+  it('an interrupt that the child also received does not count as the first of two during the close', () => {
+    expect(process.state()).toMatchObject({ endSignals: [], endCodes: [3] })
+  })
+})
+
+describe('two interrupts while the close after a child runs', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    const running = createCliRunner({ ports: { terminal, process, files, clock: time } }).runCli(
+      { ...INPUT, argv: ['open'] },
+      CLOSED_LAUNCHER_DATA,
+      () => ({ ok: true, value: LINGERING }),
+    )
+    await TURNS.reduce(async turn => turn, DONE)
+    process.interrupt('SIGINT')
+    await TURNS.reduce(async turn => turn, DONE)
+    time.advance(durationOf('50'))
+    process.interrupt('SIGINT')
+    await TURNS.reduce(async turn => turn, DONE)
+    time.advance(durationOf('5000'))
+    await running
+  })
+
+  it('a second SIGINT 50 ms after the first ends a child-ending command while its close runs', () => {
+    expect(process.state().endSignals).toStrictEqual(['SIGINT'])
+  })
+})
+
+describe('two interrupts while the close after a broken child-ending operation runs', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    const running = createCliRunner({ ports: { terminal, process, files, clock: time } }).runCli(
+      { ...INPUT, argv: ['open'] },
+      CLOSED_LAUNCHER_DATA,
+      () => ({ ok: true, value: BROKEN }),
+    )
+    await TURNS.reduce(async turn => turn, DONE)
+    process.interrupt('SIGINT')
+    await TURNS.reduce(async turn => turn, DONE)
+    time.advance(durationOf('50'))
+    process.interrupt('SIGINT')
+    await TURNS.reduce(async turn => turn, DONE)
+    time.advance(durationOf('5000'))
+    await running
+  })
+
+  it('a second SIGINT 50 ms after the first ends a child-ending command whose operation broke', () => {
+    expect(process.state().endSignals).toStrictEqual(['SIGINT'])
+  })
+})
+
+describe('a child-ending command of a CLI that closes its sdk', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess({
+      ...RUNNING,
+      interrupts: [
+        { kind: 'receive-failed', message: 'no signals' },
+        { kind: 'receive-failed', message: 'still no signals' },
+      ],
+    })
+    await createCliRunner({ ports: { terminal, process, files, clock: time } }).runCli(
+      { ...INPUT, argv: ['open'] },
+      CLOSED_LAUNCHER_DATA,
+      () => ({ ok: true, value: LAUNCHER }),
+    )
+  })
+
+  it('a child-ending command of a CLI that closes its sdk listens once', () => {
+    expect(process.state().interrupts).toStrictEqual([{ kind: 'receive-failed', message: 'still no signals' }])
+  })
+})
+
+describe('a child-ending command whose process port cannot listen', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess({ ...RUNNING, interrupts: [{ kind: 'receive-failed', message: 'no signals' }] })
+    child = new Promise(resolve => {
+      leave = resolve
+    })
+    const running = createCliRunner({ ports: { terminal, process, files, clock: time } }).runCli(
+      { ...INPUT, argv: ['open'] },
+      LAUNCHER_DATA,
+      () => ({ ok: true, value: { ...LAUNCHER, open: child.finally.bind(child) } }),
+    )
+    await TURNS.reduce(async turn => turn, DONE)
+    leave(LEFT)
+    await running
+  })
+
+  it('a child-ending command whose listening for a signal fails exits the code of the child', () => {
+    expect(process.state()).toMatchObject({ interrupts: [], endCodes: [3] })
+  })
+})
+
+describe('a close that fails after a child exited 0', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock: time } }).runCli(
+      { ...INPUT, argv: ['open'] },
+      CLOSED_LAUNCHER_DATA,
+      () => ({ ok: true, value: CONTENT }),
+    )
+  })
+
+  it('a close that fails after a child that exited 0 exits the defect code of the command', () => {
+    expect(process.state().endCodes).toStrictEqual([9])
+  })
+})
+
+describe('a termination while a child runs', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    child = new Promise(resolve => {
+      leave = resolve
+    })
+    const running = createCliRunner({ ports: { terminal, process, files, clock: time } }).runCli(
+      { ...INPUT, argv: ['open'] },
+      LAUNCHER_DATA,
+      (_config, report, stopSignal) => {
+        stopSignal().addEventListener('abort', report.bind(undefined, 'told to stop'))
+        return { ok: true, value: { ...LAUNCHER, open: child.finally.bind(child) } }
+      },
+    )
+    await TURNS.reduce(async turn => turn, DONE)
+    process.interrupt('SIGTERM')
+    leave(LEFT)
+    await running
+  })
+
+  it('a termination aborts a child-ending command', () => {
+    expect(terminal.state().output).toMatchObject([{ text: 'told to stop\n' }])
+  })
+
+  it('a terminated child-ending command ends by SIGTERM and not as its child', () => {
+    expect(process.state()).toMatchObject({ endSignals: ['SIGTERM'], endCodes: [143] })
+  })
+})
+
+describe('a SIGINT 50 ms after a termination while a child runs', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    child = new Promise(resolve => {
+      leave = resolve
+    })
+    const running = createCliRunner({ ports: { terminal, process, files, clock: time } }).runCli(
+      { ...INPUT, argv: ['open'] },
+      LAUNCHER_DATA,
+      (_config, _report, stopSignal) => {
+        stopSignal()
+        return { ok: true, value: { ...LAUNCHER, open: child.finally.bind(child) } }
+      },
+    )
+    await TURNS.reduce(async turn => turn, DONE)
+    process.interrupt('SIGTERM')
+    await TURNS.reduce(async turn => turn, DONE)
+    time.advance(durationOf('50'))
+    process.interrupt('SIGINT')
+    await running
+  })
+
+  it('a SIGINT 50 ms after a termination ends a child-ending command at once', () => {
+    expect(process.state().endSignals).toStrictEqual(['SIGTERM'])
+  })
+})
+
+describe('an interrupt of a command of another form while a child runs', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    child = new Promise(resolve => {
+      leave = resolve
+    })
+    const running = createCliRunner({ ports: { terminal, process, files, clock: time } }).runCli(
+      { ...INPUT, argv: ['trace'] },
+      LAUNCHER_DATA,
+      (_config, report, stopSignal) => {
+        stopSignal().addEventListener('abort', report.bind(undefined, 'told to stop'))
+        return { ok: true, value: { ...LAUNCHER, open: child.finally.bind(child) } }
+      },
+    )
+    await TURNS.reduce(async turn => turn, DONE)
+    process.interrupt('SIGINT')
+    leave(LEFT)
+    await running
+  })
+
+  it('an interrupt aborts a command of another form that attached a child', () => {
+    expect(terminal.state().output).toMatchObject([{ text: 'told to stop\n' }])
   })
 })

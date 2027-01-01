@@ -1,6 +1,7 @@
 import { err, ok, type Result } from '@ai-swfactory-oss/fp'
-import { EXIT_FAILURE, EXIT_SUCCESS, type ExitCode, exitCodeOf } from '@ai-swfactory-oss/process'
+import { type AttachedEnding, EXIT_FAILURE, EXIT_SUCCESS, type ExitCode, exitCodeOf } from '@ai-swfactory-oss/process'
 
+import { attachedEndingOf, signalCodeOf } from './child-ending'
 import type { CheckedFailureCode } from './failure-code'
 import { firstOf } from './found'
 import { jsonLine, jsonValue, type NotJson } from './json'
@@ -12,19 +13,21 @@ export interface CommandFailure {
   readonly message: string
 }
 
-export type OutputForm = 'json' | 'lines' | 'exit-code' | TextForm
+type PrintedForm = 'json' | 'lines' | 'exit-code' | TextForm
+
+export type OutputForm = PrintedForm | 'child-ending'
 
 export type StreamForm = 'line-stream' | 'json-stream'
 
 export type Printing = 'declared' | 'json'
 
-export type OutputFormOf<T> = unknown extends T ? OutputForm : [T] extends [readonly string[]] ? OutputForm : Exclude<OutputForm, 'lines'>
+export type OutputFormOf<T> = unknown extends T
+  ? OutputForm
+  : Exclude<OutputForm, ([T] extends [readonly string[]] ? never : 'lines') | ([T] extends [AttachedEnding] ? never : 'child-ending')>
 
-export interface Ending {
-  readonly kind: 'result' | 'stopped'
-  readonly text: string
-  readonly exitCode: ExitCode
-}
+export type Ending =
+  | { readonly kind: 'result' | 'stopped'; readonly text: string; readonly exitCode: ExitCode }
+  | { readonly kind: 'signalled'; readonly text: ''; readonly exitCode: ExitCode; readonly signal: string }
 
 export interface FailureExit<K extends string> {
   readonly kind: K
@@ -113,7 +116,7 @@ const writtenText = (form: TextForm, value: unknown): Result<string, NotJson | N
   return data.ok ? textOf(form, data.value) : data
 }
 
-const resultText = (form: OutputForm, value: unknown): Result<string, NotLines | NotJson | NotText> => {
+const resultText = (form: PrintedForm, value: unknown): Result<string, NotLines | NotJson | NotText> => {
   if (typeof form !== 'string') return writtenText(form, value)
   switch (form) {
     case 'json':
@@ -136,9 +139,9 @@ const unprintedMessage = (error: NotLines | NotJson | NotText): string => {
   }
 }
 
-const printedForm = (form: OutputForm, printing: Printing): OutputForm => (printing === 'json' && form !== 'exit-code' ? 'json' : form)
+const printedForm = (form: PrintedForm, printing: Printing): PrintedForm => (printing === 'json' && form !== 'exit-code' ? 'json' : form)
 
-const resultExit = (form: OutputForm, exits: readonly CommandExit<string>[], value: unknown): ExitCode => {
+const resultExit = (form: PrintedForm, exits: readonly CommandExit<string>[], value: unknown): ExitCode => {
   const coded = exits.flatMap(exit => ('on' in exit && exit.on === 'result' ? [exit] : []))
   const data = jsonValue(value)
   const listed = coded.filter(exit => {
@@ -148,12 +151,27 @@ const resultExit = (form: OutputForm, exits: readonly CommandExit<string>[], val
   return codeOr(listed, form === 'exit-code' && data.ok && data.value === false ? EXIT_FAILURE : EXIT_SUCCESS)
 }
 
+const childEnding = (printing: Printing, defectExit: ExitCode, value: unknown): Ending => {
+  const ended = attachedEndingOf(value)
+  if (!ended.ok) return failed(printing, defectExit, { kind: ended.error.kind, message: 'the result does not say how the child ended' })
+  return ended.value.kind === 'exited'
+    ? { kind: 'result', text: '', exitCode: exitCodeOr(ended.value.exitCode, defectExit) }
+    : {
+        kind: 'signalled',
+        text: '',
+        exitCode: exitCodeOr(signalCodeOf(ended.value.signal, defectExit), defectExit),
+        signal: ended.value.signal,
+      }
+}
+
 export const successEnding = <T>(form: OutputFormOf<T>, printing: Printing, exits: readonly CommandExit<string>[], value: T): Ending => {
+  const declared: OutputForm = form
+  if (declared === 'child-ending') return childEnding(printing, defectExitOf(exits), value)
   const coded = exits.some(exit => 'on' in exit && exit.on === 'result')
   const data = coded ? jsonValue(value) : ok(null)
-  const text = data.ok ? resultText(printedForm(form, printing), value) : data
+  const text = data.ok ? resultText(printedForm(declared, printing), value) : data
   return text.ok
-    ? { kind: 'result', text: text.value, exitCode: resultExit(form, exits, value) }
+    ? { kind: 'result', text: text.value, exitCode: resultExit(declared, exits, value) }
     : failed(printing, defectExitOf(exits), { kind: text.error.kind, message: unprintedMessage(text.error) })
 }
 
