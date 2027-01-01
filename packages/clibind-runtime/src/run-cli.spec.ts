@@ -3284,6 +3284,802 @@ describe('a process port that cannot listen after the first signal', () => {
   })
 })
 
+interface Echoed<V> {
+  readonly ok: true
+  readonly value: V
+}
+
+interface Vault {
+  readonly mirror: (answer: Echoed<{ readonly count: number; readonly level: 'low' | 'high' }>) => Echoed<unknown>
+  readonly build: (answer: Echoed<{ readonly done: true }>) => Echoed<unknown>
+  readonly page: (answer: Echoed<{ readonly number: number }>) => Echoed<unknown>
+  readonly key: { readonly set: (answer: Echoed<{ readonly name: string; readonly secret: string }>) => Echoed<unknown> }
+  readonly start: (answer: Echoed<{ readonly key: GivenOrAbsent<string>; readonly all: boolean }>) => Echoed<unknown>
+}
+
+const VAULT: Vault = {
+  mirror: structuredClone,
+  build: structuredClone,
+  page: structuredClone,
+  key: { set: structuredClone },
+  start: structuredClone,
+}
+
+const KEYS = {
+  name: 'vault',
+  description: 'Keeps keys.',
+  jsonSwitch: { flag: '--json', description: 'Print JSON.' },
+  globals: {
+    token: { string: { flag: '--token', env: 'VAULT_TOKEN', description: 'The token.', default: 'none' } },
+    size: { number: { flag: '--size', env: 'VAULT_SIZE', description: 'The size.', default: 1 } },
+    unit: { string: { flag: '-un', env: 'VAULT_UNIT', description: 'The unit.', default: 'kb' } },
+  },
+  groups: { key: 'Changes keys.' },
+  commands: {
+    mirror: {
+      mirror: {
+        description: 'Copies the keys.',
+        input: {
+          ok: { constant: { value: true as const } },
+          value: {
+            count: { number: { flag: '--count', description: 'How many.', default: 1 } },
+            level: { choice: { flag: '--level', description: 'Which ones.', values: { low: {}, high: {} }, default: 'low' as const } },
+          },
+        },
+      },
+    },
+    build: {
+      build: {
+        description: 'Builds the index.',
+        input: { ok: { constant: { value: true as const } }, value: { done: { constant: { value: true as const } } } },
+      },
+    },
+    page: {
+      page: {
+        description: 'Prints one page.',
+        input: {
+          ok: { constant: { value: true as const } },
+          value: { number: { number: { position: 1, description: 'The page.' } } },
+        },
+      },
+    },
+    key: {
+      set: {
+        'key set': {
+          description: 'Stores a key.',
+          input: {
+            ok: { constant: { value: true as const } },
+            value: {
+              name: { string: { position: 1, description: 'The name.' } },
+              secret: { 'stdin-text': { description: 'The secret.' } },
+            },
+          },
+        },
+      },
+    },
+  },
+}
+
+const KEYS_WITH_START = {
+  ...KEYS,
+  commands: {
+    ...KEYS.commands,
+    start: {
+      '': {
+        description: 'Starts a session.',
+        usageExit: 2,
+        input: {
+          ok: { constant: { value: true as const } },
+          value: {
+            key: { 'optional-string': { flag: '--key', aliases: ['-k'], description: 'The key.' } },
+            all: { switch: { flag: '--all', aliases: ['-al'], negation: '--no-all', description: 'Every key.' } },
+          },
+        },
+      },
+    },
+  },
+}
+
+describe('a mistyped command with an option', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
+      { ...INPUT, argv: ['miror', '--token', 'abc'] },
+      KEYS,
+      () => ({ ok: true, value: VAULT }),
+    )
+  })
+
+  it('a mistyped command is named without the words after it', () => {
+    expect(terminal.state().output).toMatchObject([{ text: "no command matches 'miror'\n" }])
+  })
+
+  it('exits 64', () => {
+    expect(process.state().exitCodes).toStrictEqual([64])
+  })
+})
+
+describe('a mistyped command with the json switch', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
+      { ...INPUT, argv: ['--json', 'miror', '--token', 'abc'] },
+      KEYS,
+      () => ({ ok: true, value: VAULT }),
+    )
+  })
+
+  it('with the json switch a mistyped command is named without the words after it', () => {
+    expect(terminal.state().output).toMatchObject([
+      { text: '{"error":{"kind":"unknown-command","message":"no command matches \'miror\'"}}\n' },
+    ])
+  })
+
+  it('exits 64', () => {
+    expect(process.state().exitCodes).toStrictEqual([64])
+  })
+})
+
+describe('a wrong word in a group with an option', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
+      { ...INPUT, argv: ['key', 'st', '--token=abc'] },
+      KEYS,
+      () => ({ ok: true, value: VAULT }),
+    )
+  })
+
+  it('a wrong word in a group is named with the group and without the words after it', () => {
+    expect(terminal.state().output).toMatchObject([{ text: "no command matches 'key st'\n" }])
+  })
+
+  it('exits 64', () => {
+    expect(process.state().exitCodes).toStrictEqual([64])
+  })
+})
+
+describe('an unknown option before the command', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
+      { ...INPUT, argv: ['--tokn=abc', 'mirror'] },
+      KEYS,
+      () => ({ ok: true, value: VAULT }),
+    )
+  })
+
+  it('an unknown option before the command is named without its value', () => {
+    expect(terminal.state().output).toMatchObject([{ text: "no command matches '--tokn'\n" }])
+  })
+
+  it('exits 64', () => {
+    expect(process.state().exitCodes).toStrictEqual([64])
+  })
+})
+
+describe('an unknown option with a value', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
+      { ...INPUT, argv: ['mirror', '--tokn=abc'] },
+      KEYS,
+      () => ({ ok: true, value: VAULT }),
+    )
+  })
+
+  it('an unknown option is named without its value', () => {
+    expect(terminal.state().output).toMatchObject([{ text: 'the option --tokn is unknown\n' }])
+  })
+
+  it('exits 64', () => {
+    expect(process.state().exitCodes).toStrictEqual([64])
+  })
+})
+
+describe('an unknown short flag with a value joined to it', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli({ ...INPUT, argv: ['mirror', '-tabc'] }, KEYS, () => ({
+      ok: true,
+      value: VAULT,
+    }))
+  })
+
+  it('a value joined to a short flag is not printed', () => {
+    expect(terminal.state().output).toMatchObject([{ text: 'the option -t… is unknown\n' }])
+  })
+
+  it('exits 64', () => {
+    expect(process.state().exitCodes).toStrictEqual([64])
+  })
+})
+
+describe('a global option with a value after the command', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
+      { ...INPUT, argv: ['mirror', '--token=abc'] },
+      KEYS,
+      () => ({ ok: true, value: VAULT }),
+    )
+  })
+
+  it('a global option after the command is named without its value', () => {
+    expect(terminal.state().output).toMatchObject([{ text: '--token is a global option: put it before the command and its options\n' }])
+  })
+
+  it('exits 64', () => {
+    expect(process.state().exitCodes).toStrictEqual([64])
+  })
+})
+
+describe('a global option with one dash and two letters after the command', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli({ ...INPUT, argv: ['mirror', '-un=abc'] }, KEYS, () => ({
+      ok: true,
+      value: VAULT,
+    }))
+  })
+
+  it('a global flag with one dash and more letters is named whole', () => {
+    expect(terminal.state().output).toMatchObject([{ text: '-un is a global option: put it before the command and its options\n' }])
+  })
+
+  it('exits 64', () => {
+    expect(process.state().exitCodes).toStrictEqual([64])
+  })
+})
+
+describe('a global option after the words of a group', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
+      { ...INPUT, argv: ['key', '--token=abc', 'set'] },
+      KEYS,
+      () => ({ ok: true, value: VAULT }),
+    )
+  })
+
+  it('a global option after the words of a group is named without its value', () => {
+    expect(terminal.state().output).toMatchObject([{ text: '--token is a global option: put it before the command and its options\n' }])
+  })
+
+  it('exits 64', () => {
+    expect(process.state().exitCodes).toStrictEqual([64])
+  })
+})
+
+describe('a number option followed by another option', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
+      { ...INPUT, argv: ['mirror', '--count', '--token=abc'] },
+      KEYS,
+      () => ({ ok: true, value: VAULT }),
+    )
+  })
+
+  it('an option that is read as the value of a number is named without its value', () => {
+    expect(terminal.state().output).toMatchObject([{ text: "the option --count takes a number, not '--token'\n" }])
+  })
+
+  it('exits 64', () => {
+    expect(process.state().exitCodes).toStrictEqual([64])
+  })
+})
+
+describe('a choice followed by another option', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
+      { ...INPUT, argv: ['mirror', '--level', '--token=abc'] },
+      KEYS,
+      () => ({ ok: true, value: VAULT }),
+    )
+  })
+
+  it('an option that is read as the value of a choice is named without its value', () => {
+    expect(terminal.state().output).toMatchObject([{ text: "the option --level takes one of 'low', 'high', not '--token'\n" }])
+  })
+
+  it('exits 64', () => {
+    expect(process.state().exitCodes).toStrictEqual([64])
+  })
+})
+
+describe('a number global followed by another option', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
+      { ...INPUT, argv: ['--size', '--token=abc', 'mirror'] },
+      KEYS,
+      () => ({ ok: true, value: VAULT }),
+    )
+  })
+
+  it('an option that is read as the value of a global is named without its value', () => {
+    expect(terminal.state().output).toMatchObject([{ text: "the global option --size takes a number, not '--token'\n" }])
+  })
+
+  it('exits 64', () => {
+    expect(process.state().exitCodes).toStrictEqual([64])
+  })
+})
+
+describe('a number argument that looks like an option', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
+      { ...INPUT, argv: ['page', '--', '--token=abc'] },
+      KEYS,
+      () => ({ ok: true, value: VAULT }),
+    )
+  })
+
+  it('an option that is read as an argument is named without its value', () => {
+    expect(terminal.state().output).toMatchObject([{ text: "the argument <number> takes a number, not '--token'\n" }])
+  })
+
+  it('exits 64', () => {
+    expect(process.state().exitCodes).toStrictEqual([64])
+  })
+})
+
+describe('a mistyped negative number', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
+      { ...INPUT, argv: ['mirror', '--count', '-5x'] },
+      KEYS,
+      () => ({ ok: true, value: VAULT }),
+    )
+  })
+
+  it('a mistyped negative number is printed whole', () => {
+    expect(terminal.state().output).toMatchObject([{ text: "the option --count takes a number, not '-5x'\n" }])
+  })
+
+  it('exits 64', () => {
+    expect(process.state().exitCodes).toStrictEqual([64])
+  })
+})
+
+describe('a word after an option of the command with no words', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
+      { ...INPUT, argv: ['--key', 'abc', 'zzz'] },
+      KEYS_WITH_START,
+      () => ({ ok: true, value: VAULT }),
+    )
+  })
+
+  it('a word after an option of the command with no words is named without the value of the option', () => {
+    expect(terminal.state().output).toMatchObject([{ text: "no command matches 'zzz'\n" }])
+  })
+
+  it('exits 64', () => {
+    expect(process.state().exitCodes).toStrictEqual([64])
+  })
+})
+
+describe('an option of the command with no words before another command', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
+      { ...INPUT, argv: ['--key', 'abc', 'build'] },
+      KEYS_WITH_START,
+      () => ({ ok: true, value: VAULT }),
+    )
+  })
+
+  it('an option of the command with no words before another command is named without its value', () => {
+    expect(terminal.state().output).toMatchObject([
+      { text: "--key is given before 'build': put the command first, then its own options\n" },
+    ])
+  })
+
+  it('exits 64', () => {
+    expect(process.state().exitCodes).toStrictEqual([64])
+  })
+})
+
+describe('an option of the command with no words with an equals sign before another command', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
+      { ...INPUT, argv: ['--key=abc', 'build', '--zzz=abc'] },
+      KEYS_WITH_START,
+      () => ({ ok: true, value: VAULT }),
+    )
+  })
+
+  it('an option with an equals sign before another command is named without its value', () => {
+    expect(terminal.state().output).toMatchObject([
+      { text: "--key is given before 'build': put the command first, then its own options\n" },
+    ])
+  })
+
+  it('exits 64', () => {
+    expect(process.state().exitCodes).toStrictEqual([64])
+  })
+})
+
+describe('an option before another command with the json switch', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
+      { ...INPUT, argv: ['--json', '--key=abc', 'build'] },
+      KEYS_WITH_START,
+      () => ({ ok: true, value: VAULT }),
+    )
+  })
+
+  it('with the json switch an option before another command has its own kind', () => {
+    expect(terminal.state().output).toMatchObject([
+      {
+        text: '{"error":{"kind":"option-before-command","message":"--key is given before \'build\': put the command first, then its own options"}}\n',
+      },
+    ])
+  })
+
+  it('exits 64', () => {
+    expect(process.state().exitCodes).toStrictEqual([64])
+  })
+})
+
+describe('an alias before another command', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
+      { ...INPUT, argv: ['-k', 'abc', 'build'] },
+      KEYS_WITH_START,
+      () => ({ ok: true, value: VAULT }),
+    )
+  })
+
+  it('an alias before another command is named by its flag', () => {
+    expect(terminal.state().output).toMatchObject([
+      { text: "--key is given before 'build': put the command first, then its own options\n" },
+    ])
+  })
+
+  it('exits 64', () => {
+    expect(process.state().exitCodes).toStrictEqual([64])
+  })
+})
+
+describe('a switch before another command', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
+      { ...INPUT, argv: ['--no-all', 'build'] },
+      KEYS_WITH_START,
+      () => ({ ok: true, value: VAULT }),
+    )
+  })
+
+  it('a switch before another command is named', () => {
+    expect(terminal.state().output).toMatchObject([
+      { text: "--all is given before 'build': put the command first, then its own options\n" },
+    ])
+  })
+
+  it('exits 64', () => {
+    expect(process.state().exitCodes).toStrictEqual([64])
+  })
+})
+
+describe('a global before an option that stands before a command', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
+      { ...INPUT, argv: ['--token', 'abc', '--key', 'abc', 'build'] },
+      KEYS_WITH_START,
+      () => ({ ok: true, value: VAULT }),
+    )
+  })
+
+  it('a global before an option that stands before a command is not named', () => {
+    expect(terminal.state().output).toMatchObject([
+      { text: "--key is given before 'build': put the command first, then its own options\n" },
+    ])
+  })
+
+  it('exits 64', () => {
+    expect(process.state().exitCodes).toStrictEqual([64])
+  })
+})
+
+describe('an option before the name of a group', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
+      { ...INPUT, argv: ['--key', 'abc', 'key'] },
+      KEYS_WITH_START,
+      () => ({ ok: true, value: VAULT }),
+    )
+  })
+
+  it('an option before the name of a group is named', () => {
+    expect(terminal.state().output).toMatchObject([{ text: "--key is given before 'key': put the command first, then its own options\n" }])
+  })
+
+  it('exits 64', () => {
+    expect(process.state().exitCodes).toStrictEqual([64])
+  })
+})
+
+describe('an option before a command of a group with an argument', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
+      { ...INPUT, argv: ['--key', 'abc', 'key', 'set', 'billing'] },
+      KEYS_WITH_START,
+      () => ({ ok: true, value: VAULT }),
+    )
+  })
+
+  it('an option before a command of a group is named with the words of the command only', () => {
+    expect(terminal.state().output).toMatchObject([
+      { text: "--key is given before 'key set': put the command first, then its own options\n" },
+    ])
+  })
+
+  it('exits 64', () => {
+    expect(process.state().exitCodes).toStrictEqual([64])
+  })
+})
+
+describe('an option before a wrong word in a group', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
+      { ...INPUT, argv: ['--key', 'abc', 'key', 'zzz'] },
+      KEYS_WITH_START,
+      () => ({ ok: true, value: VAULT }),
+    )
+  })
+
+  it('a wrong word in a group after an option is the mistake', () => {
+    expect(terminal.state().output).toMatchObject([{ text: "no command matches 'key zzz'\n" }])
+  })
+
+  it('exits 64', () => {
+    expect(process.state().exitCodes).toStrictEqual([64])
+  })
+})
+
+describe('a command name after a double dash', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
+      { ...INPUT, argv: ['--key=abc', '--', 'build', 'abc'] },
+      KEYS_WITH_START,
+      () => ({ ok: true, value: VAULT }),
+    )
+  })
+
+  it('a command name after a double dash is not read as a command', () => {
+    expect(terminal.state().output).toMatchObject([{ text: "no command matches '-- build'\n" }])
+  })
+
+  it('exits 64', () => {
+    expect(process.state().exitCodes).toStrictEqual([64])
+  })
+})
+
+describe('a word before an unknown option with a value', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
+      { ...INPUT, argv: ['--all', 'zzz', '--tokn=abc'] },
+      KEYS_WITH_START,
+      () => ({ ok: true, value: VAULT }),
+    )
+  })
+
+  it('a word before an unknown option with a value is still the mistake', () => {
+    expect(terminal.state().output).toMatchObject([{ text: "no command matches 'zzz'\n" }])
+  })
+
+  it('exits 64', () => {
+    expect(process.state().exitCodes).toStrictEqual([64])
+  })
+})
+
+describe('a switch with a value before a global and its value', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
+      { ...INPUT, argv: ['--all=true', '--token', 'abc'] },
+      KEYS_WITH_START,
+      () => ({ ok: true, value: VAULT }),
+    )
+  })
+
+  it('a global option after a switch with a value is named without its value', () => {
+    expect(terminal.state().output).toMatchObject([{ text: "no command matches '--token'\n" }])
+  })
+
+  it('exits 64', () => {
+    expect(process.state().exitCodes).toStrictEqual([64])
+  })
+})
+
+describe('a switch with a value before a global and another command', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
+      { ...INPUT, argv: ['--all=true', '--token', 'abc', 'build'] },
+      KEYS_WITH_START,
+      () => ({ ok: true, value: VAULT }),
+    )
+  })
+
+  it('a global option between a switch with a value and a command is named without its value', () => {
+    expect(terminal.state().output).toMatchObject([{ text: "no command matches '--token'\n" }])
+  })
+
+  it('exits 64', () => {
+    expect(process.state().exitCodes).toStrictEqual([64])
+  })
+})
+
+describe('a switch with a value before an unknown option and its value', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
+      { ...INPUT, argv: ['--all=true', '--tokn', 'abc'] },
+      KEYS_WITH_START,
+      () => ({ ok: true, value: VAULT }),
+    )
+  })
+
+  it('an unknown option after a switch with a value is named without its value', () => {
+    expect(terminal.state().output).toMatchObject([{ text: "no command matches '--tokn'\n" }])
+  })
+
+  it('exits 64', () => {
+    expect(process.state().exitCodes).toStrictEqual([64])
+  })
+})
+
+describe('a word between two options that start with the same letter', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
+      { ...INPUT, argv: ['-al', 'zzz', '-abc'] },
+      KEYS_WITH_START,
+      () => ({ ok: true, value: VAULT }),
+    )
+  })
+
+  it('a word after an option that starts with the same letter as an unknown one is still the mistake', () => {
+    expect(terminal.state().output).toMatchObject([{ text: "no command matches 'zzz'\n" }])
+  })
+
+  it('exits 64', () => {
+    expect(process.state().exitCodes).toStrictEqual([64])
+  })
+})
+
+describe('an unknown option that starts with the same letter as a global that is read as a value', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
+      { ...INPUT, argv: ['mirror', '--count', '-un', '-uabc'] },
+      KEYS,
+      () => ({ ok: true, value: VAULT }),
+    )
+  })
+
+  it('a global option that is read as a value is not misplaced', () => {
+    expect(terminal.state().output).toMatchObject([{ text: 'the option -u… is unknown\n' }])
+  })
+
+  it('exits 64', () => {
+    expect(process.state().exitCodes).toStrictEqual([64])
+  })
+})
+
+describe('an argument too many', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
+      { ...INPUT, argv: ['key', 'set', 'billing', 'abc'] },
+      KEYS,
+      () => ({ ok: true, value: VAULT }),
+    )
+  })
+
+  it('an argument too many is counted and not printed', () => {
+    expect(terminal.state().output).toMatchObject([{ text: "the command 'key set' takes 1 argument, but 2 are given\n" }])
+  })
+
+  it('exits 64', () => {
+    expect(process.state().exitCodes).toStrictEqual([64])
+  })
+})
+
+describe('an argument too many with the json switch', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
+      { ...INPUT, argv: ['--json', 'key', 'set', 'billing', 'abc'] },
+      KEYS,
+      () => ({ ok: true, value: VAULT }),
+    )
+  })
+
+  it('with the json switch an argument too many is counted and not printed', () => {
+    expect(terminal.state().output).toMatchObject([
+      {
+        text: '{"error":{"kind":"unexpected-arguments","message":"the command \'key set\' takes 1 argument, but 2 are given"}}\n',
+      },
+    ])
+  })
+
+  it('exits 64', () => {
+    expect(process.state().exitCodes).toStrictEqual([64])
+  })
+})
+
+describe('a mistyped variable', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess(RUNNING)
+    await createCliRunner({ ports: { terminal, process, files, clock } }).runCli(
+      { ...INPUT, argv: ['mirror'], env: { VAULT_SIZE: 'abc' } },
+      KEYS,
+      () => ({ ok: true, value: VAULT }),
+    )
+  })
+
+  it('the value of a mistyped variable is not printed', () => {
+    expect(terminal.state().output).toMatchObject([{ text: 'the environment variable VAULT_SIZE does not hold a number\n' }])
+  })
+
+  it('exits 64', () => {
+    expect(process.state().exitCodes).toStrictEqual([64])
+  })
+})
+
 interface ProbeConfig {
   readonly settings: string
   readonly level: 'low' | 'high'

@@ -10,7 +10,7 @@ export interface ReadArgv {
   readonly others: readonly string[]
 }
 
-const flagsIn = ({ name, aliases, metadata }: OpenCliOption): readonly string[] => [
+export const flagsIn = ({ name, aliases, metadata }: OpenCliOption): readonly string[] => [
   name,
   ...aliases,
   ...metadata.filter(entry => entry.name === 'negation').map(({ value }) => String(value)),

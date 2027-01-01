@@ -380,7 +380,7 @@ describe('main', () => {
     })
 
     it('writes a usage error to stderr and creates no sdk', () => {
-      expect(terminal.state().output).toStrictEqual([{ stream: 'stderr', text: "no command matches 'numbers delete'\n" }])
+      expect(terminal.state().output).toStrictEqual([{ stream: 'stderr', text: "no command matches 'numbers'\n" }])
     })
 
     it('exits 64', () => {
@@ -1145,7 +1145,7 @@ describe('main with a usage error and the json switch', () => {
 
     it('with the json switch an unknown command is JSON on stderr', () => {
       expect(terminal.state().output).toStrictEqual([
-        { stream: 'stderr', text: '{"error":{"kind":"unknown-command","message":"no command matches \'numbers delete\'"}}\n' },
+        { stream: 'stderr', text: '{"error":{"kind":"unknown-command","message":"no command matches \'numbers\'"}}\n' },
       ])
     })
   })
@@ -1263,7 +1263,9 @@ describe('main with a usage error and the json switch', () => {
     })
 
     it('the json switch after a double dash leaves usage errors as text', () => {
-      expect(terminal.state().output).toStrictEqual([{ stream: 'stderr', text: "the argument '--json' is unexpected\n" }])
+      expect(terminal.state().output).toStrictEqual([
+        { stream: 'stderr', text: "the command 'calls list' takes no arguments, but 1 is given\n" },
+      ])
     })
   })
 })
@@ -1999,12 +2001,30 @@ describe('main with a command that has no words', () => {
       )
     })
 
-    it('an option of the root command before another command says that no command matches', () => {
-      expect(terminal.state().output).toStrictEqual([{ stream: 'stderr', text: "no command matches '--topic x notes add --yes'\n" }])
+    it('an option of the root command before another command is refused naming the option', () => {
+      expect(terminal.state().output).toStrictEqual([
+        { stream: 'stderr', text: "--topic is given before 'notes add': put the command first, then its own options\n" },
+      ])
     })
 
     it('exits 64', () => {
       expect(process.state().exitCodes).toStrictEqual([64])
+    })
+  })
+
+  describe('an option of the root command that the OpenCLI document leaves out', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess(RUNNING)
+      await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
+        { ...NOTES, env: { CALLS_ACCOUNT: 'acme' }, globals: CALLS.globals, argv: ['--topic', 'x', 'zzz'] },
+        config => ({ ok: true, value: config }),
+        ...TOPIC_COMMANDS,
+      )
+    })
+
+    it('an option that the OpenCLI document leaves out is named without its value', () => {
+      expect(terminal.state().output).toStrictEqual([{ stream: 'stderr', text: "no command matches '--topic'\n" }])
     })
   })
 
@@ -2020,7 +2040,9 @@ describe('main with a command that has no words', () => {
     })
 
     it('an option of the root command before another command with no flag says the same', () => {
-      expect(terminal.state().output).toStrictEqual([{ stream: 'stderr', text: "no command matches '--topic x notes add'\n" }])
+      expect(terminal.state().output).toStrictEqual([
+        { stream: 'stderr', text: "--topic is given before 'notes add': put the command first, then its own options\n" },
+      ])
     })
 
     it('exits 64', () => {
@@ -2126,7 +2148,7 @@ describe('main with a command that has no words', () => {
     })
 
     it('a word that matches no command writes that no command matches and does not call the root command', () => {
-      expect(terminal.state().output).toStrictEqual([{ stream: 'stderr', text: "no command matches 'nots --topic x'\n" }])
+      expect(terminal.state().output).toStrictEqual([{ stream: 'stderr', text: "no command matches 'nots'\n" }])
     })
 
     it('exits 64', () => {
@@ -2176,14 +2198,14 @@ describe('main with a command that has no words', () => {
       terminal = createMemoryTerminal(OPEN)
       process = createMemoryOwnProcess(RUNNING)
       await createClibindRuntime({ ports: { terminal, process, files, clock } }).main(
-        { ...NOTES, globals: CALLS.globals, argv: ['--account', 'acme', '--topic', 'x', 'nots'] },
+        { ...WITH_TOPIC, argv: ['--account', 'acme', '--topic', 'x', 'nots'] },
         config => ({ ok: true, value: config }),
-        ...ROOT_COMMANDS,
+        ...TOPIC_COMMANDS,
       )
     })
 
     it('a word after an option of the root command writes that no command matches', () => {
-      expect(terminal.state().output).toStrictEqual([{ stream: 'stderr', text: "no command matches '--topic x nots'\n" }])
+      expect(terminal.state().output).toStrictEqual([{ stream: 'stderr', text: "no command matches 'nots'\n" }])
     })
 
     it('exits 64', () => {

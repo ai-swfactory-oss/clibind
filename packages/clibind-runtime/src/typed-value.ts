@@ -1,9 +1,10 @@
-import { err, ok, type Result } from '@ai-swfactory-oss/fp'
+import { err, mapErr, ok, type Result } from '@ai-swfactory-oss/fp'
 
 import { choiceOf, type ChoiceType, type Unlisted } from './choice'
 import type { Found } from './found'
 import { absent, given, type GivenOrAbsent, type Presence } from './presence'
 import { type Mistyped, type ScalarOf, scalarOf, type ScalarType } from './scalar'
+import { shownWord } from './shown-word'
 
 export interface StringInput {
   readonly type: 'string'
@@ -58,8 +59,10 @@ const leftOut = (presence: TypedInput['presence']): Result<TypedValue, Missing> 
   }
 }
 
+const shown = (error: Mistyped | Unlisted): Mistyped | Unlisted => ({ ...error, text: shownWord(error.text) })
+
 const valueOf = (type: InputType, text: string): Result<string | number, Mistyped | Unlisted> =>
-  typeof type === 'string' ? scalarOf(type, text) : choiceOf(type, text)
+  mapErr(shown)(typeof type === 'string' ? scalarOf(type, text) : choiceOf(type, text))
 
 export const typedValueOf = ({ type, presence }: TypedInput, text: Found<string>): Result<TypedValue, InputError> => {
   if (text.kind === 'not-found') return leftOut(presence)
