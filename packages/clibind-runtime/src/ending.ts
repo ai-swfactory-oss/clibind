@@ -4,7 +4,7 @@ import { EXIT_FAILURE, EXIT_SUCCESS, type ExitCode, exitCodeOf } from '@ai-swfac
 import type { CheckedFailureCode } from './failure-code'
 import { firstOf } from './found'
 import { jsonLine, jsonValue, type NotJson } from './json'
-import { type NotText, type TextForm, textOf } from './text-form'
+import { fieldText, type NotText, type TextForm, textOf } from './text-form'
 
 export interface CommandFailure {
   readonly kind: string
@@ -30,6 +30,20 @@ export interface FailureExit<K extends string> {
   readonly code: CheckedFailureCode
 }
 
+export interface ResultExit {
+  readonly on: 'result'
+  readonly field: readonly string[]
+  readonly value: string
+  readonly code: CheckedFailureCode
+}
+
+export interface StopExit {
+  readonly on: 'usage' | 'defect'
+  readonly code: CheckedFailureCode
+}
+
+export type CommandExit<K extends string> = FailureExit<K> | ResultExit | StopExit
+
 interface NotLines {
   readonly kind: 'not-lines'
 }
@@ -39,9 +53,26 @@ const exitCodeOr = (value: number, otherwise: ExitCode): ExitCode => {
   return checked.ok ? checked.value : otherwise
 }
 
-const EXIT_USAGE = exitCodeOr(64, EXIT_FAILURE)
+export const EXIT_USAGE = exitCodeOr(64, EXIT_FAILURE)
 
 export const EXIT_BROKEN_PIPE = exitCodeOr(141, EXIT_FAILURE)
+
+const codeOr = (exits: readonly CommandExit<string>[], otherwise: ExitCode): ExitCode => {
+  const exit = firstOf(exits)
+  return exit.kind === 'found' && exit.value.code.kind === 'failure-code' ? exitCodeOr(exit.value.code.failureCode, otherwise) : otherwise
+}
+
+export const usageExitOf = (exits: readonly CommandExit<string>[]): ExitCode =>
+  codeOr(
+    exits.filter(exit => 'on' in exit && exit.on === 'usage'),
+    EXIT_USAGE,
+  )
+
+export const defectExitOf = (exits: readonly CommandExit<string>[]): ExitCode =>
+  codeOr(
+    exits.filter(exit => 'on' in exit && exit.on === 'defect'),
+    EXIT_FAILURE,
+  )
 
 export const printed = (text: string): Ending => ({ kind: 'result', text, exitCode: EXIT_SUCCESS })
 
@@ -50,16 +81,13 @@ const stoppedText = (printing: Printing, failure: CommandFailure): string => {
   return printing === 'json' && json.ok ? json.value : `${failure.message}\n`
 }
 
-export const failed = (printing: Printing, { kind, message }: CommandFailure): Ending => ({
+export const failed = (printing: Printing, exitCode: ExitCode, { kind, message }: CommandFailure): Ending => ({
   kind: 'stopped',
   text: stoppedText(printing, { kind, message }),
-  exitCode: EXIT_FAILURE,
+  exitCode,
 })
 
 export const usageHelp = (text: string): Ending => ({ kind: 'stopped', text, exitCode: EXIT_USAGE })
-
-export const usageEnding = (printing: Printing, { kind, message }: CommandFailure): Ending =>
-  usageHelp(stoppedText(printing, { kind, message }))
 
 const linesText = (value: unknown): Result<string, NotLines> => {
   if (!Array.isArray(value)) return err({ kind: 'not-lines' })
@@ -102,16 +130,28 @@ const unprintedMessage = (error: NotLines | NotJson | NotText): string => {
 
 const printedForm = (form: OutputForm, printing: Printing): OutputForm => (printing === 'json' && form !== 'exit-code' ? 'json' : form)
 
-export const successEnding = <T>(form: OutputFormOf<T>, printing: Printing, value: T): Ending => {
-  const text = resultText(printedForm(form, printing), value)
-  return text.ok ? printed(text.value) : failed(printing, { kind: text.error.kind, message: unprintedMessage(text.error) })
+const resultExit = (form: OutputForm, exits: readonly CommandExit<string>[], value: unknown): ExitCode => {
+  const coded = exits.flatMap(exit => ('on' in exit && exit.on === 'result' ? [exit] : []))
+  const data = jsonValue(value)
+  const listed = coded.filter(exit => {
+    const text = data.ok ? fieldText(data.value, exit.field) : data
+    return text.ok && text.value === exit.value
+  })
+  return codeOr(listed, form === 'exit-code' && data.ok && data.value === false ? EXIT_FAILURE : EXIT_SUCCESS)
 }
 
-const declaredCode = (exits: readonly FailureExit<string>[], kind: string): ExitCode => {
-  const exit = firstOf(exits.filter(declared => declared.kind === kind))
-  if (exit.kind === 'not-found' || exit.value.code.kind === 'invalid-failure-code') return EXIT_FAILURE
-  return exitCodeOr(exit.value.code.failureCode, EXIT_FAILURE)
+export const successEnding = <T>(form: OutputFormOf<T>, printing: Printing, exits: readonly CommandExit<string>[], value: T): Ending => {
+  const text = resultText(printedForm(form, printing), value)
+  return text.ok
+    ? { kind: 'result', text: text.value, exitCode: resultExit(form, exits, value) }
+    : failed(printing, defectExitOf(exits), { kind: text.error.kind, message: unprintedMessage(text.error) })
 }
+
+const declaredCode = (exits: readonly CommandExit<string>[], kind: string): ExitCode =>
+  codeOr(
+    exits.filter(exit => !('on' in exit) && exit.kind === kind),
+    EXIT_FAILURE,
+  )
 
 const failurePrinting = (form: OutputForm | StreamForm, printing: Printing): Printing =>
   form === 'json' || form === 'json-stream' ? 'json' : printing
@@ -119,7 +159,7 @@ const failurePrinting = (form: OutputForm | StreamForm, printing: Printing): Pri
 export const failureEnding = (
   form: OutputForm | StreamForm,
   printing: Printing,
-  exits: readonly FailureExit<string>[],
+  exits: readonly CommandExit<string>[],
   failure: CommandFailure,
 ): Ending => ({
   kind: 'stopped',

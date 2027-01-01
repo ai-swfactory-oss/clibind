@@ -402,6 +402,9 @@ describe('the OpenCLI document of a CLI', () => {
               },
             ],
             exits: { 'not-found': 4 },
+            resultExits: [],
+            usageExit: 64,
+            defectExit: 1,
           },
         ],
       }),
@@ -572,6 +575,40 @@ describe('the OpenCLI document of a CLI', () => {
             ],
           },
         ],
+      },
+    })
+  })
+
+  it('the codes of a result, a usage error and a defect are listed with their meaning', () => {
+    expect(
+      openCliOf({
+        ...CALLS,
+        commands: [
+          {
+            ...LIST,
+            words: ['verify'],
+            exits: {},
+            resultExits: [{ field: ['ok'], value: 'false', code: 3, description: 'There are findings.' }],
+            usageExit: 2,
+            defectExit: 4,
+          },
+        ],
+      }),
+    ).toMatchObject({
+      command: {
+        commands: [
+          {
+            exitCodes: [
+              { code: 0, description: 'success' },
+              { code: 1, description: 'failed' },
+              { code: 2, description: 'usage' },
+              { code: 3, description: 'There are findings.' },
+              { code: 4, description: 'defect' },
+              { code: 141, description: 'broken-pipe' },
+            ],
+          },
+        ],
+        exitCodes: [{ code: 0 }, { code: 1 }, { code: 2 }, { code: 3 }, { code: 4 }, { code: 64, description: 'usage' }, { code: 141 }],
       },
     })
   })

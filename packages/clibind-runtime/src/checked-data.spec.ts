@@ -9,6 +9,11 @@ interface NotFound extends CommandFailure {
   readonly kind: 'not-found'
 }
 
+interface Verdict {
+  readonly ok: boolean
+  readonly report: { readonly state: 'clean' | 'blocked' }
+}
+
 interface Page {
   readonly lines: readonly string[]
   readonly total: number
@@ -25,6 +30,8 @@ interface Sdk {
   readonly names: () => Promise<Result<readonly string[], NotFound>>
   readonly follow: () => AsyncIterable<Result<number, NotFound>>
   readonly page: () => Promise<Result<Page, NotFound>>
+  readonly verify: () => Promise<Result<Verdict, NotFound>>
+  readonly isOpen: () => Promise<Result<boolean, NotFound>>
 }
 
 interface Since {
@@ -45,6 +52,11 @@ interface OneCommand<Operation extends string, Command> {
 
 interface TextOf<Line> {
   readonly output: { readonly text: { readonly each: { readonly calls: object }; readonly line: readonly Line[] } }
+}
+
+interface Code {
+  readonly code: number
+  readonly description: string
 }
 
 type RunOf<Operation extends keyof Sdk, Command> = Checked<OneCommand<Operation, Command>, Sdk>['commands'][Operation]['run']
@@ -122,6 +134,24 @@ describe('a CLI file that matches the SDK', () => {
   it('a text form with no line prints the items of a named list of texts', () => {
     expectTypeOf<RunOf<'page', { output: { text: { each: { lines: object } } } }>>().toEqualTypeOf<
       { output: { text: { each: { lines: object } } } } & { readonly description: string }
+    >()
+  })
+
+  it('result codes of a true or false field are accepted as they are', () => {
+    expectTypeOf<RunOf<'verify', { resultExits: { ok: { true: Code; false: Code } } }>>().toEqualTypeOf<
+      { resultExits: { ok: { true: Code; false: Code } } } & { readonly description: string }
+    >()
+  })
+
+  it('result codes of a field in an object of the result are accepted as they are', () => {
+    expectTypeOf<RunOf<'verify', { resultExits: { report: { state: { blocked: Code } } } }>>().toEqualTypeOf<
+      { resultExits: { report: { state: { blocked: Code } } } } & { readonly description: string }
+    >()
+  })
+
+  it('result codes of a result that is true or false are accepted as they are', () => {
+    expectTypeOf<RunOf<'isOpen', { resultExits: { false: Code } }>>().toEqualTypeOf<
+      { resultExits: { false: Code } } & { readonly description: string }
     >()
   })
 
@@ -204,6 +234,24 @@ describe('a CLI file that does not match the SDK is refused naming the operation
     expectTypeOf<
       RunOf<'page', { output: { text: object } }>
     >().toEqualTypeOf<'an item of the operation page is not a text, a number or a boolean, so the text form needs a line'>()
+  })
+
+  it('a result code of a field the result does not have', () => {
+    expectTypeOf<
+      RunOf<'verify', { resultExits: { verdict: { blocked: Code } } }>
+    >().toEqualTypeOf<'the result of the operation verify has no field verdict'>()
+  })
+
+  it('a result code of a value the field cannot hold', () => {
+    expectTypeOf<
+      RunOf<'verify', { resultExits: { report: { state: { blocked: Code; lost: Code } } } }>
+    >().toEqualTypeOf<'the field report.state of the operation verify cannot be lost'>()
+  })
+
+  it('a result code of a stream', () => {
+    expectTypeOf<
+      RunOf<'follow', { output: { 'json-stream': object }; resultExits: { '1': Code } }>
+    >().toEqualTypeOf<'the operation follow returns a stream, which has no code for its result'>()
   })
 
   it('a text form whose each is not a list', () => {

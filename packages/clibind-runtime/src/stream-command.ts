@@ -4,14 +4,16 @@ import type { Terminal } from '@ai-swfactory-oss/terminal'
 
 import { type Command, type CommandInputs, type InputValues, readInputs } from './command'
 import {
+  type CommandExit,
   type CommandFailure,
+  defectExitOf,
   type Ending,
   EXIT_BROKEN_PIPE,
   failed,
   failureEnding,
-  type FailureExit,
   type Printing,
   type StreamForm,
+  usageExitOf,
 } from './ending'
 import { jsonLine, type NotJson } from './json'
 
@@ -21,7 +23,7 @@ export interface StreamDefinition<I extends CommandInputs, T, F extends CommandF
   readonly words: readonly string[]
   readonly input: I
   readonly output: StreamFormOf<T>
-  readonly exits: readonly FailureExit<F['kind']>[]
+  readonly exits: readonly CommandExit<F['kind']>[]
 }
 
 export type DefineStreamCommand<Sdk> = <const I extends CommandInputs, T, F extends CommandFailure>(
@@ -55,13 +57,13 @@ const printItems = async <T, F extends CommandFailure>(
   terminal: Terminal,
   form: StreamForm,
   printing: Printing,
-  exits: readonly FailureExit<string>[],
+  exits: readonly CommandExit<string>[],
   items: AsyncIterable<Result<T, F>>,
 ): Promise<Ending> => {
   for await (const item of items) {
     if (!item.ok) return failureEnding(form, printing, exits, item.error)
     const text = itemText(printing === 'json' ? 'json-stream' : form, item.value)
-    if (!text.ok) return failed(printing, { kind: text.error.kind, message: unprintedMessage(text.error) })
+    if (!text.ok) return failed(printing, defectExitOf(exits), { kind: text.error.kind, message: unprintedMessage(text.error) })
     const outcome = await terminal.write('stdout', text.value)
     if (outcome.kind === 'closed') return { kind: 'stopped', text: '', exitCode: EXIT_BROKEN_PIPE }
     if (outcome.kind === 'failed') return { kind: 'stopped', text: '', exitCode: EXIT_FAILURE }
@@ -73,6 +75,8 @@ export const createStreamCommand =
   <Sdk>(terminal: Terminal): DefineStreamCommand<Sdk> =>
   (definition, run) => ({
     words: definition.words,
+    usageExit: usageExitOf(definition.exits),
+    defectExit: defectExitOf(definition.exits),
     prepare: (words, env) => {
       const input = readInputs(definition.input, words, env)
       if (!input.ok) return input

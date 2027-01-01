@@ -17,7 +17,18 @@ export type {
   SwitchInput,
 } from './command'
 export { createTool, type ToolOptions, type ToolPorts, type ToolProgram } from './create-tool'
-export type { CommandFailure, Ending, FailureExit, OutputForm, OutputFormOf, Printing, StreamForm } from './ending'
+export type {
+  CommandExit,
+  CommandFailure,
+  Ending,
+  FailureExit,
+  OutputForm,
+  OutputFormOf,
+  Printing,
+  ResultExit,
+  StopExit,
+  StreamForm,
+} from './ending'
 export { type CheckedFailureCode, type FailureCode, failureCodeOf } from './failure-code'
 export type { ConfigOf, EnvironmentInput, GlobalInput, GlobalInputs, GlobalOptionInput, GlobalSwitchInput } from './globals'
 export type { Env } from './input-source'

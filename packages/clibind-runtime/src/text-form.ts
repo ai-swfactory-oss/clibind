@@ -31,12 +31,14 @@ const itemsAt = (value: DataValue, each: readonly string[]): Result<readonly Dat
   return each.length === 0 ? ok([found.value]) : err(NOT_TEXT)
 }
 
-const partText = (part: LinePart, item: DataValue): Result<string, NotText> => {
-  if (part.kind === 'text') return ok(part.text)
-  const found = valueAt(item, part.field)
+export const fieldText = (value: DataValue, field: readonly string[]): Result<string, NotText> => {
+  const found = valueAt(value, field)
   if (!found.ok) return found
   return typeof found.value === 'object' ? err(NOT_TEXT) : ok(String(found.value))
 }
+
+const partText = (part: LinePart, item: DataValue): Result<string, NotText> =>
+  part.kind === 'text' ? ok(part.text) : fieldText(item, part.field)
 
 export const textOf = ({ each, line }: TextForm, value: DataValue): Result<string, NotText> => {
   const items = itemsAt(value, each)

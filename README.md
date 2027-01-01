@@ -32,7 +32,7 @@ Every name that belongs to the SDK is a key, because TypeScript keeps the keys o
 
 ## Commands
 
-The keys above a command are the path of its operation in the SDK, here `calls.list`. The command's own key is its words. An operation returns a `Result<T, F>` or a promise of one, where every failure in `F` has a `kind` and a `message`. `exits` gives a failure kind its exit code, from 1 to 125.
+The keys above a command are the path of its operation in the SDK, here `calls.list`. The command's own key is its words. An operation returns a `Result<T, F>` or a promise of one, where every failure in `F` has a `kind` and a `message`. `exits` gives a failure kind its exit code.
 
 `output` says how the result is printed: `json`, which is the default, `lines` (a list of strings, one per line) or `exit-code`, which prints nothing. With `json-stream` or `line-stream`, the operation returns `AsyncIterable<Result<T, F>>` instead, and each item is one line, written as it arrives. The first failure ends the stream and gives the exit code. When stdout is closed, no more items are read.
 
@@ -48,6 +48,22 @@ The keys above a command are the path of its operation in the SDK, here `calls.l
 ```
 
 There are no conditions. Text that depends on the result, such as a heading, comes from the SDK as finished lines. For `{"items":["a","b"],"lines":["2 items","a","b"]}`, the form `{ "text": { "each": { "lines": {} } } }` prints the three lines, and the JSON switch prints the whole result.
+
+Three more keys choose exit codes. Every code is an integer from 0 to 125, and 0 lets a program that calls the CLI, such as a hook, go on after a failure.
+
+```json
+{
+  "resultExits": { "ok": { "false": { "code": 1, "description": "There are findings." } } },
+  "usageExit": 2,
+  "defectExit": 2
+}
+```
+
+- `resultExits` names one field of the result and gives a code to some of its values, here `ok` when it is `false`. The result is still printed, and a value that is not listed exits 0. The values of a result that is itself a string, a number or a boolean stand right under `resultExits`. `--help` lists each code with its description. A stream has no `resultExits`.
+- `usageExit` is the code of a usage error of the command, 64 by default. It covers its inputs, the global options and a config that `create` refuses. Words that match no command always exit 64.
+- `defectExit` is the code when the command stops on an unexpected error or its result cannot be printed, 1 by default.
+
+An `exit-code` command exits 1 when its result is `false`, and 0 for any other result that `resultExits` does not list.
 
 `groups` describes each group of commands. A CLI called with no command, or with only the words of a group, writes the help of that level to stderr and exits 64.
 

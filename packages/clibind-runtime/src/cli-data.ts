@@ -23,6 +23,13 @@ export interface ConstantData {
   readonly value: DataValue
 }
 
+export interface ResultExitData {
+  readonly field: readonly string[]
+  readonly value: string
+  readonly code: number
+  readonly description: string
+}
+
 export interface CommandData {
   readonly words: readonly string[]
   readonly operation: readonly string[]
@@ -33,6 +40,9 @@ export interface CommandData {
   readonly constants: readonly ConstantData[]
   readonly output: OutputForm | StreamForm
   readonly exits: Readonly<Record<string, number>>
+  readonly resultExits: readonly ResultExitData[]
+  readonly usageExit: number
+  readonly defectExit: number
 }
 
 export interface CliData {

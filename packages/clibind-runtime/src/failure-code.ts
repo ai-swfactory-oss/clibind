@@ -4,7 +4,7 @@ export type CheckedFailureCode =
   | { readonly kind: 'failure-code'; readonly failureCode: FailureCode }
   | { readonly kind: 'invalid-failure-code'; readonly value: number }
 
-const LOWEST = 1
+const LOWEST = 0
 
 const HIGHEST = 125
 

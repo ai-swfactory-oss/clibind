@@ -224,6 +224,175 @@ describe('a command of a CLI file whose result holds its lines', () => {
   })
 })
 
+interface Verifier {
+  readonly parse: (text: string) => Answer<string>
+  readonly verify: (
+    answer: Answer<{ readonly ok: boolean; readonly file: string }>,
+  ) => Answer<{ readonly ok: boolean; readonly file: string }>
+}
+
+const VERIFIER: Verifier = { verify: structuredClone, parse: JSON.parse }
+
+const CHECKS = {
+  name: 'tool',
+  description: 'Checks files.',
+  commands: {
+    parse: {
+      parse: {
+        description: 'Parses a text.',
+        input: { '0': { string: { position: 1, name: 'text', description: 'The text.' } } },
+        usageExit: 2,
+        defectExit: 0,
+      },
+    },
+    verify: {
+      verify: {
+        description: 'Checks one file.',
+        input: {
+          ok: { constant: { value: true as const } },
+          value: {
+            file: { string: { position: 1, description: 'The file.' } },
+            ok: { switch: { flag: '--ok', description: 'Whether the file is good.' } },
+          },
+        },
+        resultExits: { ok: { false: { code: 3, description: 'There are findings.' } } },
+      },
+    },
+  },
+}
+
+const VERIFY_HELP = `Usage: tool verify [options] <file>
+
+Checks one file.
+
+Arguments:
+  file  The file.
+
+Options:
+  [--ok]  Whether the file is good.
+
+Global options:
+  -h, --help  Print this help.
+  --version   Print the version.
+  --opencli   Print the OpenCLI document.
+
+Exit codes:
+  0    success
+  1    failed
+  3    There are findings.
+  64   usage
+  141  broken-pipe
+`
+
+describe('a command of a CLI file whose result has a listed value', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess({ exitCodes: [] })
+    await createCliRunner({ ports: { terminal, process, files } }).runCli({ ...INPUT, argv: ['verify', 'a.txt'] }, CHECKS, () => ({
+      ok: true,
+      value: VERIFIER,
+    }))
+  })
+
+  it('a result whose field holds a listed value is written to stdout', () => {
+    expect(terminal.state().output).toMatchObject([{ text: '{"file":"a.txt","ok":false}\n' }])
+  })
+
+  it('a result whose field holds a listed value exits its code', () => {
+    expect(process.state().exitCodes).toStrictEqual([3])
+  })
+})
+
+describe('a command of a CLI file whose result has another value', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess({ exitCodes: [] })
+    await createCliRunner({ ports: { terminal, process, files } }).runCli({ ...INPUT, argv: ['verify', 'a.txt', '--ok'] }, CHECKS, () => ({
+      ok: true,
+      value: VERIFIER,
+    }))
+  })
+
+  it('a result whose field holds another value exits 0', () => {
+    expect(process.state().exitCodes).toStrictEqual([0])
+  })
+})
+
+describe('the help of a command of a CLI file with result codes', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess({ exitCodes: [] })
+    await createCliRunner({ ports: { terminal, process, files } }).runCli({ ...INPUT, argv: ['verify', '--help'] }, CHECKS, () => ({
+      ok: true,
+      value: VERIFIER,
+    }))
+  })
+
+  it('the help of a command lists the codes of its result with their descriptions', () => {
+    expect(terminal.state().output).toMatchObject([{ text: VERIFY_HELP }])
+  })
+})
+
+describe('an unknown option of a command with its own usage code', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess({ exitCodes: [] })
+    await createCliRunner({ ports: { terminal, process, files } }).runCli({ ...INPUT, argv: ['parse', '{}', '--all'] }, CHECKS, () => ({
+      ok: true,
+      value: VERIFIER,
+    }))
+  })
+
+  it('an unknown option of a command with its own usage code exits that code', () => {
+    expect(process.state().exitCodes).toStrictEqual([2])
+  })
+})
+
+describe('a config that is refused for a command with its own usage code', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess({ exitCodes: [] })
+    await createCliRunner({ ports: { terminal, process, files } }).runCli({ ...INPUT, argv: ['parse', '{}'] }, CHECKS, () => ({
+      ok: false,
+      error: { kind: 'closed', message: 'the tool is closed' },
+    }))
+  })
+
+  it('a config the sdk refuses exits the usage code of the command', () => {
+    expect(process.state().exitCodes).toStrictEqual([2])
+  })
+})
+
+describe('an operation that throws for a command with its own defect code', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess({ exitCodes: [] })
+    await createCliRunner({ ports: { terminal, process, files } }).runCli({ ...INPUT, argv: ['parse', '{'] }, CHECKS, () => ({
+      ok: true,
+      value: VERIFIER,
+    }))
+  })
+
+  it('an operation that rejects exits the defect code of its command', () => {
+    expect(process.state().exitCodes).toStrictEqual([0])
+  })
+})
+
+describe('an argv that matches no command', () => {
+  beforeAll(async () => {
+    terminal = createMemoryTerminal(OPEN)
+    process = createMemoryOwnProcess({ exitCodes: [] })
+    await createCliRunner({ ports: { terminal, process, files } }).runCli({ ...INPUT, argv: ['delete'] }, CHECKS, () => ({
+      ok: true,
+      value: VERIFIER,
+    }))
+  })
+
+  it('an argv that matches no command exits 64 when the commands have another usage code', () => {
+    expect(process.state().exitCodes).toStrictEqual([64])
+  })
+})
+
 describe('an operation that takes two arguments and fails', () => {
   beforeAll(async () => {
     terminal = createMemoryTerminal(OPEN)

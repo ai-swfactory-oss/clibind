@@ -129,15 +129,35 @@ type TextRefusal<C, T, L extends string> = C extends {
   ? LinesRefusal<T, X extends { readonly each: infer E } ? E : object, PartOf<X>, L>
   : never
 
-type CheckedResult<C, T, F extends CommandFailure, L extends string> = [Refusal<FormOf<C>, T, L> | TextRefusal<C, T, L>] extends [never]
+type WordOf<T> = T extends string | number | boolean ? `${T}` : never
+
+type FieldOf<P extends string, L extends string> = P extends '' ? `the result of ${L}` : `the field ${P} of ${L}`
+
+type ResultCodeRefusal<E, T, L extends string, P extends string = ''> = {
+  [K in Keys<E>]: E[K & keyof E] extends { readonly code: number }
+    ? K extends WordOf<T>
+      ? never
+      : `${FieldOf<P, L>} cannot be ${K}`
+    : K extends Keys<T>
+      ? ResultCodeRefusal<E[K & keyof E], Under<T, K>, L, P extends '' ? K : `${P}.${K}`>
+      : `${FieldOf<P, L>} has no field ${K}`
+}[Keys<E>]
+
+type ResultExitRefusal<C, T, L extends string> = C extends { readonly resultExits: infer E } ? ResultCodeRefusal<E, T, L> : never
+
+type ResultRefusal<C, T, L extends string> = Refusal<FormOf<C>, T, L> | TextRefusal<C, T, L> | ResultExitRefusal<C, T, L>
+
+type CheckedResult<C, T, F extends CommandFailure, L extends string> = [ResultRefusal<C, T, L>] extends [never]
   ? CheckedExits<C, F, L>
-  : Refusal<FormOf<C>, T, L> | TextRefusal<C, T, L>
+  : ResultRefusal<C, T, L>
 
 type CheckedReturn<C, R, L extends string> =
   FormOf<C> extends 'json-stream' | 'line-stream'
-    ? R extends AsyncIterable<Result<infer T, infer F extends CommandFailure>>
-      ? CheckedResult<C, T, F, L>
-      : `${L} does not return a stream of results`
+    ? C extends { readonly resultExits: object }
+      ? `${L} returns a stream, which has no code for its result`
+      : R extends AsyncIterable<Result<infer T, infer F extends CommandFailure>>
+        ? CheckedResult<C, T, F, L>
+        : `${L} does not return a stream of results`
     : Awaited<R> extends Result<infer T, infer F extends CommandFailure>
       ? CheckedResult<C, T, F, L>
       : `${L} does not return a result`

@@ -10,11 +10,12 @@ CliRunner: interface CliRunner { readonly runCli: <const D extends FileObject, S
 ClibindRuntime: interface ClibindRuntime { readonly main: <const G extends GlobalInputs, Sdk, F extends CommandFailure>(input: MainInput<G>, createSdk: CreateSdk<G, Sdk, F>, ...commands: readonly CommandArgument<Sdk>[]) => Promise<void>; }
 ClibindRuntimeOptions: interface ClibindRuntimeOptions { readonly ports: ClibindRuntimePorts; }
 ClibindRuntimePorts: interface ClibindRuntimePorts { readonly terminal: Terminal; readonly process: OwnProcess; readonly files: Files; }
-Command: interface Command<Sdk> { readonly words: readonly string[]; readonly prepare: (words: readonly string[], env: Env) => Result<CommandCall<Sdk>, CommandUsageError>; }
+Command: interface Command<Sdk> { readonly words: readonly string[]; readonly usageExit: ExitCode; readonly defectExit: ExitCode; readonly prepare: (words: readonly string[], env: Env) => Result<CommandCall<Sdk>, CommandUsageError>; }
 CommandArgument: type CommandArgument<Sdk> = (command: DefineCommand<Sdk>, stream: DefineStreamCommand<Sdk>) => Command<Sdk>;
 CommandCall: type CommandCall<Sdk> = (sdk: Sdk, printing: Printing) => Promise<Ending>;
-CommandData: interface CommandData { readonly words: readonly string[]; readonly operation: readonly string[]; readonly arguments: readonly string[]; readonly description: string; readonly hidden: boolean; readonly input: readonly InputData[]; readonly constants: readonly ConstantData[]; readonly output: OutputForm | StreamForm; readonly exits: Readonly<Record<string, number>>; }
-CommandDefinition: interface CommandDefinition<I extends CommandInputs, T, F extends CommandFailure> { readonly words: readonly string[]; readonly input: I; readonly output: OutputFormOf<T>; readonly exits: readonly FailureExit<F['kind']>[]; }
+CommandData: interface CommandData { readonly words: readonly string[]; readonly operation: readonly string[]; readonly arguments: readonly string[]; readonly description: string; readonly hidden: boolean; readonly input: readonly InputData[]; readonly constants: readonly ConstantData[]; readonly output: OutputForm | StreamForm; readonly exits: Readonly<Record<string, number>>; readonly resultExits: readonly ResultExitData[]; readonly usageExit: number; readonly defectExit: number; }
+CommandDefinition: interface CommandDefinition<I extends CommandInputs, T, F extends CommandFailure> { readonly words: readonly string[]; readonly input: I; readonly output: OutputFormOf<T>; readonly exits: readonly CommandExit<F['kind']>[]; }
+CommandExit: type CommandExit<K extends string> = FailureExit<K> | ResultExit | StopExit;
 CommandFailure: interface CommandFailure { readonly kind: string; readonly message: string; }
 CommandInput: type CommandInput = PositionalInput | RepeatedPositionalInput | OptionInput | RepeatedOptionInput | SwitchInput;
 CommandInputs: type CommandInputs = Readonly<Record<string, CommandInput>>;
@@ -89,9 +90,11 @@ Printing: type Printing = 'declared' | 'json';
 RepeatedOptionInput: type RepeatedOptionInput = ListInput & Flagged & { readonly kind: 'repeated-option'; };
 RepeatedPositionalInput: type RepeatedPositionalInput = ListInput & { readonly kind: 'repeated-positional'; };
 Report: type Report = (message: string) => void;
+ResultExit: interface ResultExit { readonly on: 'result'; readonly field: readonly string[]; readonly value: string; readonly code: CheckedFailureCode; }
 ScalarOf: type ScalarOf<T extends ScalarType> = T extends 'number' ? number : string;
 ScalarType: type ScalarType = 'string' | 'number';
-StreamDefinition: interface StreamDefinition<I extends CommandInputs, T, F extends CommandFailure> { readonly words: readonly string[]; readonly input: I; readonly output: StreamFormOf<T>; readonly exits: readonly FailureExit<F['kind']>[]; }
+StopExit: interface StopExit { readonly on: 'usage' | 'defect'; readonly code: CheckedFailureCode; }
+StreamDefinition: interface StreamDefinition<I extends CommandInputs, T, F extends CommandFailure> { readonly words: readonly string[]; readonly input: I; readonly output: StreamFormOf<T>; readonly exits: readonly CommandExit<F['kind']>[]; }
 StreamForm: type StreamForm = 'line-stream' | 'json-stream';
 StreamFormOf: type StreamFormOf<T> = unknown extends T ? StreamForm : [ T ] extends [ string ] ? StreamForm : Exclude<StreamForm, 'line-stream'>;
 StringInput: interface StringInput { readonly type: 'string'; readonly presence: Presence<string>; }

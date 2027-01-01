@@ -1173,6 +1173,36 @@ describe('main with a usage error and the json switch', () => {
   })
 })
 
+const CHECK_COMMANDS: readonly CommandArgument<Account>[] = [
+  command =>
+    command({ words: ['calls', 'open'], input: {}, output: 'exit-code', exits: [] }, async () => ({
+      ok: true,
+      value: await Promise.resolve(false),
+    })),
+]
+
+describe('main with an exit-code command', () => {
+  describe('an exit-code result that is false', () => {
+    beforeAll(async () => {
+      terminal = createMemoryTerminal(OPEN)
+      process = createMemoryOwnProcess({ exitCodes: [] })
+      await createClibindRuntime({ ports: { terminal, process, files } }).main(
+        { ...CALLS, argv: ['calls', 'open'] },
+        config => ({ ok: true, value: config }),
+        ...CHECK_COMMANDS,
+      )
+    })
+
+    it('an exit-code command that returns false exits 1', () => {
+      expect(process.state().exitCodes).toStrictEqual([1])
+    })
+
+    it('writes nothing for false', () => {
+      expect(terminal.state().output).toStrictEqual([])
+    })
+  })
+})
+
 interface Reporting {
   readonly report: Report
 }

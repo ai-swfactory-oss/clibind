@@ -22,6 +22,9 @@ export const LIST: CommandData = {
   constants: [{ field: ['options', 'details'], value: false }],
   output: 'json',
   exits: { 'not-found': 3 },
+  resultExits: [],
+  usageExit: 64,
+  defectExit: 1,
 }
 
 export const RECENT: CommandData = {
@@ -58,6 +61,9 @@ export const RECENT: CommandData = {
   constants: [],
   output: 'json',
   exits: {},
+  resultExits: [],
+  usageExit: 64,
+  defectExit: 1,
 }
 
 export const BY_STATE: CommandData = {
@@ -82,6 +88,9 @@ export const BY_STATE: CommandData = {
   constants: [],
   output: 'json',
   exits: {},
+  resultExits: [],
+  usageExit: 64,
+  defectExit: 1,
 }
 
 export const CALLS: CliData = {
@@ -124,6 +133,9 @@ export const CALLS: CliData = {
       constants: [{ field: ['options', 'details'], value: false }],
       output: 'json',
       exits: { 'not-found': 3 },
+      resultExits: [],
+      usageExit: 64,
+      defectExit: 1,
     },
     {
       words: ['calls', 'get'],
@@ -137,6 +149,9 @@ export const CALLS: CliData = {
       constants: [{ field: ['options', 'details'], value: true }],
       output: 'json',
       exits: {},
+      resultExits: [],
+      usageExit: 64,
+      defectExit: 1,
     },
   ],
 }

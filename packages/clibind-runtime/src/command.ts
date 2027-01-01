@@ -1,13 +1,16 @@
 import { err, mapErr, ok, type Result } from '@ai-swfactory-oss/fp'
+import type { ExitCode } from '@ai-swfactory-oss/process'
 
 import {
+  type CommandExit,
   type CommandFailure,
+  defectExitOf,
   type Ending,
   failureEnding,
-  type FailureExit,
   type OutputFormOf,
   type Printing,
   successEnding,
+  usageExitOf,
 } from './ending'
 import { flagWordOf, type OptionGiven, type SwitchGiven } from './flag-word'
 import { firstOf, type Found } from './found'
@@ -57,13 +60,15 @@ export interface CommandDefinition<I extends CommandInputs, T, F extends Command
   readonly words: readonly string[]
   readonly input: I
   readonly output: OutputFormOf<T>
-  readonly exits: readonly FailureExit<F['kind']>[]
+  readonly exits: readonly CommandExit<F['kind']>[]
 }
 
 export type CommandCall<Sdk> = (sdk: Sdk, printing: Printing) => Promise<Ending>
 
 export interface Command<Sdk> {
   readonly words: readonly string[]
+  readonly usageExit: ExitCode
+  readonly defectExit: ExitCode
   readonly prepare: (words: readonly string[], env: Env) => Result<CommandCall<Sdk>, CommandUsageError>
 }
 
@@ -224,13 +229,15 @@ export const createCommand = <Sdk, const I extends CommandInputs, T, F extends C
   run: (sdk: Sdk, input: InputValues<I>) => Promise<Result<T, F>>,
 ): Command<Sdk> => ({
   words: definition.words,
+  usageExit: usageExitOf(definition.exits),
+  defectExit: defectExitOf(definition.exits),
   prepare: (words, env) => {
     const input = readInputs(definition.input, words, env)
     if (!input.ok) return input
     return ok(async (sdk: Sdk, printing: Printing) => {
       const result = await run(sdk, input.value)
       return result.ok
-        ? successEnding(definition.output, printing, result.value)
+        ? successEnding(definition.output, printing, definition.exits, result.value)
         : failureEnding(definition.output, printing, definition.exits, result.error)
     })
   },

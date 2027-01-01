@@ -30,6 +30,9 @@ describe('a CLI file that is valid', () => {
             constants: [],
             output: 'json',
             exits: {},
+            resultExits: [],
+            usageExit: 64,
+            defectExit: 1,
           },
         ],
       },
@@ -59,6 +62,9 @@ describe('a CLI file that is valid', () => {
             hidden: true,
             output: 'lines',
             exits: { 'not-found': 3 },
+            resultExits: [],
+            usageExit: 64,
+            defectExit: 1,
           },
         ],
       },
@@ -74,6 +80,42 @@ describe('a CLI file that is valid', () => {
     ).toMatchObject({
       ok: true,
       value: { commands: [{ output: { kind: 'text', each: ['lines'], line: [{ kind: 'field', field: [] }] } }] },
+    })
+  })
+
+  it('the codes of a result, a usage error and a defect are read as data', () => {
+    expect(
+      readCli({
+        ...FILE,
+        commands: {
+          ping: {
+            ping: {
+              description: 'Says if it answers.',
+              resultExits: { report: { verdict: { blocked: { code: 2, description: 'The call is blocked.' } } } },
+              usageExit: 2,
+              defectExit: 0,
+            },
+          },
+        },
+      }),
+    ).toMatchObject({
+      ok: true,
+      value: {
+        commands: [
+          {
+            resultExits: [{ field: ['report', 'verdict'], value: 'blocked', code: 2, description: 'The call is blocked.' }],
+            usageExit: 2,
+            defectExit: 0,
+          },
+        ],
+      },
+    })
+  })
+
+  it('a command with no codes has 64 for a usage error and 1 for a defect', () => {
+    expect(readCli({ ...FILE, commands: { ping: { ping: { description: 'Says if it answers.' } } } })).toMatchObject({
+      ok: true,
+      value: { commands: [{ resultExits: [], usageExit: 64, defectExit: 1 }] },
     })
   })
 
@@ -221,13 +263,13 @@ describe('a CLI file that is not valid is refused naming the place', () => {
 
   it('an exit code above 125 and one below 1', () => {
     expect(
-      readCli({ ...FILE, commands: { ping: { ping: { description: 'Says if it answers.', exits: { offline: 126, lost: 0 } } } } }),
+      readCli({ ...FILE, commands: { ping: { ping: { description: 'Says if it answers.', exits: { offline: 126, lost: -1 } } } } }),
     ).toMatchObject({
       ok: false,
       error: {
         issues: [
           'commands.ping.ping.exits.offline: Too big: expected number to be <=125',
-          'commands.ping.ping.exits.lost: Too small: expected number to be >=1',
+          'commands.ping.ping.exits.lost: Too small: expected number to be >=0',
         ],
       },
     })
@@ -254,6 +296,90 @@ describe('a CLI file that is not valid is refused naming the place', () => {
         issues: [
           'commands.list.list.output.text.each: A path names one field',
           'commands.ping.ping.output.text.line: Too small: expected array to have >=1 items',
+        ],
+      },
+    })
+  })
+
+  it('an exit code of -1, 126 or 1.5 is refused naming the entry', () => {
+    expect(
+      readCli({
+        ...FILE,
+        commands: {
+          ping: {
+            ping: {
+              description: 'Says if it answers.',
+              resultExits: { ok: { false: { code: -1, description: 'It is down.' } } },
+              usageExit: 126,
+              defectExit: 1.5,
+            },
+          },
+        },
+      }),
+    ).toMatchObject({
+      ok: false,
+      error: {
+        issues: [
+          'commands.ping.ping.usageExit: Too big: expected number to be <=125',
+          'commands.ping.ping.defectExit: Invalid input: expected int, received number',
+        ],
+      },
+    })
+  })
+
+  it('a result code that is out of range, or has no description, is refused naming the entry', () => {
+    expect(
+      readCli({
+        ...FILE,
+        commands: {
+          ping: {
+            ping: {
+              description: 'Says if it answers.',
+              resultExits: { ok: { false: { code: -1, description: 'It is down.' }, true: { code: 3 } } },
+            },
+          },
+        },
+      }),
+    ).toMatchObject({
+      ok: false,
+      error: {
+        issues: [
+          'commands.ping.ping.resultExits.ok.false.code: Too small: expected number to be >=0',
+          'commands.ping.ping.resultExits.ok.true.description: Invalid input: expected string, received undefined',
+        ],
+      },
+    })
+  })
+
+  it('result codes of two fields, and those of a stream, are refused', () => {
+    expect(
+      readCli({
+        ...FILE,
+        commands: {
+          ping: {
+            ping: {
+              description: 'Says if it answers.',
+              resultExits: {
+                ok: { false: { code: 1, description: 'It is down.' } },
+                late: { true: { code: 2, description: 'It is late.' } },
+              },
+            },
+          },
+          follow: {
+            follow: {
+              description: 'Prints calls.',
+              output: { 'json-stream': {} },
+              resultExits: { missed: { true: { code: 1, description: 'A call is missed.' } } },
+            },
+          },
+        },
+      }),
+    ).toMatchObject({
+      ok: false,
+      error: {
+        issues: [
+          'commands.ping.ping.resultExits: The codes of a result are for the values of one field',
+          'commands.follow.follow.resultExits: A stream has no code for its result',
         ],
       },
     })

@@ -26,8 +26,16 @@ interface ExitMeaning {
 const RUNTIME_EXITS: readonly ExitMeaning[] = [
   { code: 0, meaning: 'success' },
   { code: 1, meaning: 'failed' },
-  { code: 64, meaning: 'usage' },
   { code: 141, meaning: 'broken-pipe' },
+]
+
+const UNMATCHED: ExitMeaning = { code: 64, meaning: 'usage' }
+
+const meaningsOf = ({ exits, resultExits, usageExit, defectExit }: CommandData): readonly ExitMeaning[] => [
+  ...Object.entries(exits).map(([kind, code]): ExitMeaning => ({ code, meaning: kind })),
+  ...resultExits.map(({ code, description }): ExitMeaning => ({ code, meaning: description })),
+  { code: usageExit, meaning: 'usage' },
+  { code: defectExit, meaning: defectExit === 1 ? 'failed' : 'defect' },
 ]
 
 const metadataOf = (presence: TypedInput['presence']): readonly OpenCliMetadata[] =>
@@ -114,8 +122,7 @@ const groupDescription = (cli: CliData, words: readonly string[]): string =>
     .map(([, description]) => description)
     .join('')
 
-const exitCodesOf = (commands: readonly CommandData[]): readonly OpenCliExitCode[] => {
-  const declared = commands.flatMap(command => Object.entries(command.exits).map(([kind, code]): ExitMeaning => ({ code, meaning: kind })))
+const exitCodesOf = (declared: readonly ExitMeaning[]): readonly OpenCliExitCode[] => {
   const exits = [...RUNTIME_EXITS, ...declared]
   return [...new Set(exits.map(exit => exit.code))]
     .sort((left, right) => left - right)
@@ -140,7 +147,7 @@ const commandsUnder = (cli: CliData, path: readonly string[]): readonly OpenCliC
       options: own.flatMap(command => command.input.flatMap(input => optionsOf(command, input))),
       arguments: own.flatMap(command => command.input.flatMap(input => argumentsOf(command, input))),
       commands: commandsUnder(cli, words),
-      exitCodes: isGroup ? [] : exitCodesOf(own),
+      exitCodes: isGroup ? [] : exitCodesOf(own.flatMap(meaningsOf)),
     }
   })
 }
@@ -222,7 +229,7 @@ export const openCliOf = (cli: CliData): OpenCliTemplate => ({
     options: globalOptionsOf(cli),
     arguments: [],
     commands: commandsUnder(cli, []),
-    exitCodes: exitCodesOf(cli.commands),
+    exitCodes: exitCodesOf([UNMATCHED, ...cli.commands.flatMap(meaningsOf)]),
     metadata: settingsOf(cli),
   },
 })

@@ -4,7 +4,7 @@ import { EXIT_FAILURE } from '@ai-swfactory-oss/process'
 import type { Checked, ConfigFrom } from './checked-data'
 import type { CliData, CommandData } from './cli-data'
 import type { CommandInputs, InputValues } from './command'
-import type { CommandFailure, FailureExit } from './ending'
+import type { CommandExit, CommandFailure } from './ending'
 import { failureCodeOf } from './failure-code'
 import { fieldsOf, type Fill } from './filled'
 import type { ConfigOf, GlobalInputs } from './globals'
@@ -63,8 +63,12 @@ const argumentsOf = (command: CommandData, values: InputValues<CommandInputs>): 
   return command.arguments.flatMap(name => Object.entries(fields).flatMap(([key, value]) => (key === name ? [value] : [])))
 }
 
-const exitsOf = ({ exits }: CommandData): readonly FailureExit<string>[] =>
-  Object.entries(exits).map(([kind, code]) => ({ kind, code: failureCodeOf(code) }))
+const exitsOf = ({ exits, resultExits, usageExit, defectExit }: CommandData): readonly CommandExit<string>[] => [
+  ...Object.entries(exits).map(([kind, code]): CommandExit<string> => ({ kind, code: failureCodeOf(code) })),
+  ...resultExits.map(({ field, value, code }): CommandExit<string> => ({ on: 'result', field, value, code: failureCodeOf(code) })),
+  { on: 'usage', code: failureCodeOf(usageExit) },
+  { on: 'defect', code: failureCodeOf(defectExit) },
+]
 
 const missing = ({ operation }: CommandData): Result<never, MissingOperation> =>
   err({ kind: 'missing-operation', message: `the sdk has no operation ${operation.join('.')}` })
